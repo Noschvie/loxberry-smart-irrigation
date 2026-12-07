@@ -586,11 +586,11 @@ zusaetzlich gelieferten Felder.
 | `POST /api/settings/config` | `weather`, `zones:[{id,name}]` | `success`, `message` |
 | `POST /api/setup/test-connection` | ohne | `success`, ggf. `error` |
 | `POST /api/weather/test` | `{"weather":{...}}` | `success`, `provider`, `currentTemperature`, `forecastRainMm` |
-| `GET /api/settings/winter-mode` | ohne | `enabled:boolean`, `activatedAt:string|null` |
+| `GET /api/settings/winter-mode` | ohne | `enabled:boolean`, `activatedAt:string\|null` |
 | `POST /api/settings/winter-mode` | `enabled:boolean` | `success`, `message`, `winterMode` |
 | `GET /api/seasonal-factors` | ohne | Array aus `month`, `factor`, ggf. `description`, `updated_at` |
 | `POST /api/seasonal-factors/bulk` | `factors:number[12]` | `success`, `message` |
-| `GET /api/settings/daily-check` | ohne | `enabled:boolean`, `time`, `mode`, `sequence_id:number|null` |
+| `GET /api/settings/daily-check` | ohne | `enabled:boolean`, `time`, `mode`, `sequence_id:number\|null` |
 | `POST /api/settings/daily-check` | `enabled`, `time`, `mode`, `sequence_id` | `success`, `message`, `config` |
 | `GET /api/mqtt/status` | ohne | `enabled`, `connected`, `broker`, `baseTopic` |
 | `POST /api/mqtt/config` | `enabled:true`, `baseTopic` | `success`, `config` mit MQTT-Status |
@@ -716,7 +716,7 @@ Backend; ihre Uebernahme ist beim Viewer-Abgleich explizit festzuhalten.
 |---|---|
 | Sequenz-POST gilt im alten Frontend auch ohne `success:true` als Erfolg; Einzelstopp prueft die Antwort nicht | Empfehlung: HTTP-Status und Antwortvertrag pruefen, Fehler sichtbar machen, keine falsche Erfolgsanzeige |
 | Viele Lade-/Speicherfehler landen nur in der Browserkonsole | Empfehlung: sichtbare Lade-, Fehler-, Leer- und veraltete Datenzustaende je Bereich |
-| `moisture` und Schwellwerte werden teilweise mit Truthiness/`||` ausgewertet | Empfehlung: gueltige 0 anzeigen; fehlend/null getrennt behandeln. Backend-Feuchtigkeitsentscheidung nicht in der GUI korrigieren |
+| `moisture` und Schwellwerte werden teilweise mit Truthiness/`\|\|` ausgewertet | Empfehlung: gueltige 0 anzeigen; fehlend/null getrennt behandeln. Backend-Feuchtigkeitsentscheidung nicht in der GUI korrigieren |
 | Dashboard-WebSocket aendert DOM, nicht die gecachte Zonenliste | Empfehlung: zentralen lokalen Zustand aktualisieren und nach Reconnect per REST abgleichen |
 | HTTP-Erreichbarkeit wird teilweise vorschnell als "Verbunden" angezeigt | Empfehlung: erst nach erfolgreichem Abruf; REST-, WS-, Wetter- und MQTT-Status unterscheiden |
 | Wall-Panel verwendet immer `ws://` und bricht bei fehlgeschlagener Portabfrage ohne Retry ab | Empfehlung: gleiche Protokollauswahl und Wiederverbindung wie Dashboard |

@@ -128,6 +128,10 @@ http://localhost:8030
 
 Complete REST API documentation is available in [API.md](docs/API.md).
 
+The layout-independent functional specification for a future Go web GUI is
+available in [Web GUI specification](docs/WEB-GUI-SPEZIFIKATION.md). It preserves
+the existing backend interface.
+
 ### Quick Start
 
 **Start zone:**
