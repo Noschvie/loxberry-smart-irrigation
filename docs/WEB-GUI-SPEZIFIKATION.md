@@ -11,6 +11,10 @@ Praesentationsschicht, nicht Bewaesserungssteuerung, Datenbank, Scheduler,
 MQTT-Anbindung oder Wetterdienst. Es werden keine neuen Backend-Endpunkte,
 Payloads, Datenbankfelder oder Ereignistypen vorausgesetzt.
 
+Moegliche spaetere Korrekturen und additive Erweiterungen sind separat in der
+[Backend-Issue-Liste](BACKEND-ISSUES-WEB-GUI.md) erfasst. Sie sind Vorschlaege
+und aendern den hier beschriebenen aktuellen Backend-Vertrag nicht.
+
 **Das bestehende Layout ist nicht Bestandteil dieser Spezifikation.** Anordnung,
 Navigationselemente, Karten, Dialogdarstellung, Farben, Schriftarten, Icons,
 Breakpoints und Diagrammbibliothek koennen ersetzt werden. Die Gestaltung soll
@@ -166,12 +170,16 @@ manuelle Dauer, obwohl die API `{"duration":15}` unterstuetzt.
 Aktive Zone: `POST /api/zones/{id}/stop`, ohne Body.
 Nach dem Aufruf wird die Zonenliste im Bestand nach etwa zwei Sekunden neu
 geladen; WebSocket-Ereignisse koennen den angezeigten Status vorher aktualisieren.
+Ein Einzelstopp bricht eine laufende Sequenz oder einen Daily-Check nicht
+notwendigerweise ab; spaetere Schritte koennen weiterlaufen.
 
 Backend-Grenze: Manuelle Einzelstarts sind wetterunabhaengig und nicht saisonal
 skaliert. Wintersperre verhindert Starts; der Einzelstart-Endpunkt liefert
 dafuer HTTP 423 mit `success:false`, `error` und `message`.
-Weitere Steuerungsfehler werden vom Backend entschieden und angezeigt.
-Die GUI implementiert keine eigene Ventilinterlock-Logik.
+Weitere vom Backend gemeldete Steuerungsfehler sind anzuzeigen. Bekannte
+Fehler bei der Ventilsteuerung koennen derzeit jedoch auch bei einer
+Erfolgsantwort lediglich protokolliert werden; siehe BE-02. Die GUI
+implementiert keine eigene Ventilinterlock-Logik.
 
 ### 4.3 Globaler Stopp
 
@@ -179,6 +187,12 @@ Nach Bestaetigung: `POST /api/operations/stop-all`, ohne Body.
 Rueckmeldung anhand von `zones_stopped` und `sequences_stopped`, einschliesslich
 des Falls, dass keine aktive Zone/Sequenz vorhanden war. Anschliessend Zonen
 nachladen.
+
+Backend-Grenze: Ein laufender Daily-Check im Einzelzonenmodus wird nicht als
+gesamter Ablauf abgebrochen und kann nach dem Stopp weitere Zonen starten.
+Auch konkurrierende Starts und noch laufende Sequenzwartezeiten begrenzen die
+Abbruchgarantie. Die GUI darf den Endpunkt nicht als garantierten Not-Aus
+darstellen; Verbesserung siehe BE-01.
 
 **Nicht durch `/api/zones/stopall` ersetzen:** Dieser alternative Endpunkt
 stoppt nicht die Sequenzsteuerung. Fuer die GUI-Funktion ist der gemeinsame
@@ -193,6 +207,8 @@ Anzuzeigen sind Standort, Temperatur, Beschreibung/Icon, Luftfeuchtigkeit,
 Wind, historische Regenmenge 24h/48h und die ersten drei Eintraege von
 `forecast.daily`. Die derzeitigen Beschriftungen lauten Heute/Morgen/Uebermorgen;
 die Backendwerte sind nicht bei jedem Provider echte Kalendertagesprognosen.
+OpenWeatherMap liefert fuer die beiden letzten Werte Platzhalter `0`, keine
+nachgewiesene Regenwahrscheinlichkeit von 0 %. Siehe BE-09.
 
 Regenwarnung bei
 `forecast.rainAmountForecastMm >= weather.rain.thresholdMm`.
@@ -322,6 +338,8 @@ Gesamtkonfiguration speichern: erneut Wettertest ausfuehren; nur bei Erfolg
 Im Bestand folgt nach Erfolg eine Rueckkehr zum Dashboard nach etwa zwei
 Sekunden. Die bisherige Meldung "Server wird neu geladen" ist keine
 Backend-Neustartgarantie.
+Auch Dateischreibfehler koennen derzeit trotz Erfolgsantwort nur protokolliert
+werden; siehe BE-07.
 
 ```json
 {
@@ -368,6 +386,11 @@ Die zurueckgelieferte `id` bzw. die anschliessend geladene Liste ist massgeblich
 ID und automatisch vorgeschlagener Ventilname koennen nach Loeschungen
 auseinanderfallen.
 
+Backend-Grenze: Bei der aktuellen Tabellendefinition wird fuer neu erstellte
+Zonen `tasmota` als Steuerungsart vorbelegt, obwohl dieser GUI-Aufruf einen
+Loxone-Ausgang, aber kein Tasmota-Topic sendet. Der angezeigte Ausgang allein
+belegt deshalb keine funktionierende Zuordnung; siehe BE-03.
+
 Loeschen nach Bestaetigung via `DELETE /api/zones/{id}`. Listen danach nachladen.
 Kein bestehendes Eingabefeld fuer Ausgangs-/Sensorzuordnung; die README nennt
 hier mehr Moeglichkeiten, als die aktuelle Setup-Seite implementiert.
@@ -394,6 +417,9 @@ Die GUI konfiguriert nur, sie skaliert keine Startpayloads. Sequenzen werden im
 Backend saisonal angepasst, einschliesslich manuell gestarteter Sequenzen.
 Die pauschale Bestandshilfe "0% bedeutet keine Bewaesserung" gilt nicht fuer
 alle Ausfuehrungspfade; siehe Abschnitt 10.
+Insbesondere kann der Daily-Check im Einzelzonenmodus bei Faktor 0 weiterhin
+eine Minute starten. Der Bulk-Endpunkt kann ausserdem bei einem Fehler bereits
+einzelne Monate gespeichert haben; siehe BE-06 und BE-08.
 
 ### 5.7 Setup: Taegliche Bewaesserungspruefung
 
@@ -423,6 +449,8 @@ MQTT-Status anzeigen: verbunden/nicht verbunden und Basis-Topic.
 Basis-Topic erforderlich; Speichern sendet
 `{"enabled":true,"baseTopic":"irrigation"}` an `/api/mqtt/config`.
 Danach Status nach etwa einer Sekunde nachladen.
+Der Status nach dem Speichern bestaetigt derzeit nicht die Persistenz ueber
+einen Backend-Neustart; siehe BE-04.
 
 Backend-Grenze: Die bestehende GUI bearbeitet **keine Brokeradresse,
 Benutzer-/Passwortdaten oder Sensor-Topics** und besitzt keinen MQTT-Aus-
@@ -441,6 +469,10 @@ Analog `{"moisture_optimal":60}` und `{"auto_water_enabled":1|0}`.
 Kein Voll-Neuladen der Zonen nach Feldwechsel, damit der Eingabefokus erhalten
 bleibt. Der sichtbare Hilfetext erklaert Bewaesserung unter dem Schwellwert und
 ohne erwarteten Regen; die tatsaechliche Entscheidung verbleibt beim Backend.
+Eine gemessene 0 % wird in der aktuellen feuchtigkeitsbasierten Backend-Logik
+wie ein Ersatzwert behandelt; zugleich ist 0 der Initialwert neuer Zonen.
+Die GUI kann daher nicht aus diesem Zahlenfeld allein sicher erkennen, ob eine
+Messung vorliegt; siehe BE-05.
 
 ### 5.9 Export
 
