@@ -1,0 +1,492 @@
+# Changelog
+
+All important changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project follows [Semantic Versioning](https://semver.org/).
+
+---
+
+## [Unreleased]
+
+### Documentation
+- Added README documentation for the Tasmota Berry controller files, their peripheral roles, startup loading, and the ADS1115 MQTT device-topic configuration.
+
+## [3.0.0] - 2026-10-08
+
+### Added
+- 🌦️ **Verpflichtender Weather Service für automatische Bewässerung**
+  - Open-Meteo und OpenWeatherMap liefern aktuelle Temperatur und Niederschlagsprognosen; der Anbieter ist austauschbar
+  - Regenrestriktion mit konfigurierbarer Niederschlagsmenge in mm und Vorhersagezeitraum sowie Temperaturrestriktion mit Mindesttemperatur
+  - Neuer Status-Endpunkt `GET /api/weather/status` mit Anbieter, letzter erfolgreicher Aktualisierung, Ausfalldauer und Freigabestatus der Automatik
+  - Wetter-Verbindungstest im Setup Wizard; Wetterkonfiguration muss erfolgreich getestet werden, bevor sie gespeichert werden kann
+- 🛡️ **Ausfallschutz für automatische Bewässerung**
+  - Nutzt bei kurzfristigem Ausfall die letzten gültigen Wetterdaten; nach zwei Stunden ohne erfolgreiche Aktualisierung wird die Automatik gesperrt
+  - Nach Neustart bleibt automatische Bewässerung bis zur ersten erfolgreichen Wetterabfrage gesperrt
+  - Wetter-, Ausfall-, Wiederherstellungs- und Bewässerungsentscheidungen werden protokolliert
+
+### Changed
+- ❄️ **Wintersperre wird ausschließlich in der Datenbank verwaltet**
+  - Datenbankstatus ist die einzige Quelle für Web-GUI, REST-API sowie manuelle und automatische Bewässerung
+  - Standardwert ist `false`; der Wintermodus wird nicht mehr aus `config.json` gelesen oder dort gespeichert
+  - Aktivieren und Deaktivieren speichert Status und Aktivierungszeitpunkt in der Datenbank
+- 🔧 **Strukturierte Wetterkonfiguration**
+  - Wetterstandort, Regenrestriktion und Temperaturrestriktion werden in `location`, `rain` und `temperature` gespeichert; Restriktionen besitzen keine `enabled`-Flags
+  - Bestehende `lat`/`lon`-Werte werden migriert; `rainAmountThreshold` bleibt als Millimeter-Schwellwert erhalten
+  - Das alte `rainThreshold` war ein Prozentwert für Regenwahrscheinlichkeit und wird nicht als Millimeterwert interpretiert
+- 🧭 **Automatik und Setup**
+  - Geplante Läufe und automatische Bewässerung prüfen Wetter unmittelbar vor dem Start
+  - Manuelle Bewässerung unterliegt nicht den Regen- oder Temperaturrestriktionen; die Wintersperre bleibt separat und global wirksam
+  - Weather Service wird im Setup und in der README als Voraussetzung für automatische Bewässerung dokumentiert; MQTT bleibt optional
+
+### Fixed
+- 🔒 Automatische Bewässerung startet nicht mehr bei fehlenden, ungültigen oder zu lange nicht aktualisierten Wetterdaten
+- 🌡️ Temperaturwerte behalten ihre Genauigkeit für den Vergleich mit der Mindesttemperatur
+
+## [2.2.2] - 2026-10-08
+
+### Security
+- 🛡️ **Helmet HTTP security headers**
+  - Added Helmet middleware globally to the Express server
+  - Enabled Helmet's default security headers; Content Security Policy remains disabled because existing pages use inline scripts and styles
+
+## [2.2.1] - 2026-09-02
+
+### Fixed
+- 🔧 **Sauberer Shutdown mit `better-sqlite3`**
+  - `db.close()` wird nun synchron aufgerufen (kein Callback mehr), da `better-sqlite3` – anders als das frühere `sqlite3`-Paket – keinen Callback unterstützt
+  - Behebt einen hängenden Shutdown, bei dem das abschließende Schließen der Datenbankverbindung nie abgeschlossen wurde
+- 🔧 **Fehler `TypeError: The database connection is not open`**
+  - Der HTTP-Server wird beim Shutdown nun **vor** der Datenbank geschlossen
+  - Verhindert, dass eingehende Requests (z. B. `GET /api/schedules`) während des Herunterfahrens auf die bereits geschlossene DB zugreifen
+
+### Technical Details
+- `src/services/process-lifecycle.js`
+  - `setRuntimeDependencies()` akzeptiert nun optional die HTTP-`server`-Instanz
+  - Shutdown-Reihenfolge: HTTP-Server → Timer/Crons → MQTT → Datenbank
+  - Synchrones `db.close()` statt Callback-basiertem Aufruf
+- `bin/server.js`
+  - `app.listen()`-Instanz wird gespeichert und über `setRuntimeDependencies({ db, server })` an das Lifecycle-Management übergeben
+
+### Benefits
+- 🛡️ **Stabilität:** Zuverlässiger, vollständig abgeschlossener Shutdown
+- 🧹 **Sauberkeit:** Keine DB-Zugriffe mehr nach dem Schließen der Verbindung
+
+---
+
+## [2.2.0] - 2026-09-02
+
+### Changed
+- ⬆️ **Node.js 26 Migration**
+  - Aktualisierung auf Node.js 26 (`node:26-alpine` im Dockerfile)
+  - `engines.node` in `package.json` auf `>=26.4.0` angehoben
+
+- 🗄️ **Datenbank-Layer: Umstellung auf `better-sqlite3`**
+  - Wechsel von der asynchronen `sqlite3`-API auf das synchrone `better-sqlite3`
+  - Verbesserte Performance und vereinfachtes Error-Handling
+  - Nutzung von WAL-Journal-Modus (`journal_mode = WAL`)
+
+### Fixed
+- 🔧 **WS_PORT Fallback**
+  - `WS_PORT` verwendet nun einen Standardwert (`3001`), falls die Umgebungsvariable nicht gesetzt ist
+
+### Technical Details: Docker & Build
+- **Dockerfile-Optimierung**
+  - Umstellung von `npm ci` auf `npm install` für mehr Flexibilität bei der Abhängigkeitsverwaltung
+  - `--omit=dev --ignore-scripts` beim Installieren, um den impliziten `node-gyp`-Build-Step (npm 11) zu vermeiden
+  - `better-sqlite3` 13.x nutzt den passenden Alpine/musl-Prebuild
+  - Entfernen von `package-lock.json` aus `.dockerignore` für bessere Dependency-Verwaltung
+  - Bereinigung nicht benötigter System-Pakete (`sqlite` entfernt, nur `curl` und `tzdata`)
+
+### Benefits
+- ⚡ **Performance:** Schnellere, synchrone DB-Zugriffe via `better-sqlite3`
+- 🛡️ **Stabilität:** Robusterer Container-Build und WS-Port-Handling
+- 🔐 **Aktualität:** Aktuelle Node.js-LTS-Basis
+
+---
+
+## [2.1.1] - 2026-07-05
+
+### Fixed
+- 🔧 **Weather Service Bugfixes**
+  - Fixed `getWeatherIconFromOWM()` returning `null` - now properly maps OpenWeatherMap codes to emojis
+  - Fixed `checkRainCondition()` with inconsistent condition names (mixed case) - now uses lowercase only
+  - Improved `shouldSkipWateringDueToWeather()` to consider both rain conditions AND precipitation amount
+  - Fixed unused variable `condition` in loop (changed to `Object.values()`)
+
+### Improved
+- 📋 **Weather Code Logging**
+  - Added warning logs for unmapped weather codes in all three weather providers
+  - Logs warn when OWM codes, WMO codes, or generic weather info codes are not found
+  - Helps with debugging and tracking unknown weather conditions
+
+### Changed
+- 🔧 **Configuration Updates**
+  - Added `rainAmountThreshold` (2mm) to default weather config in `loader.js` for consistency
+
+### Technical Details
+- `getWeatherIconFromOWM()` - Now correctly iterates through WEATHER_CONDITIONS and maps OWM codes
+- `normalizeWeatherCode()` - Improved with specific warnings for OWM vs WMO code mismatches
+- `getWeatherInfoFromCode()` - Added validation check and warning for unmapped codes
+- `checkRainCondition()` - Now only checks lowercase condition names: 'rain', 'thunderstorm', 'drizzle'
+- `shouldSkipWateringDueToWeather()` - Returns `true` if EITHER rain condition OR rain amount exceeds threshold
+
+### Benefits
+- 🛡️ **Reliability:** Unknown weather codes are now logged for debugging
+- 🎯 **Correctness:** Consistent weather condition handling across providers
+- 📊 **Monitoring:** Better visibility into weather data processing
+
+---
+
+## [2.1.0] - 2026-07-04
+
+### Security
+- 🔒 **CRITICAL:** Removed compromised `axios` dependency (MSC-2026-3522, MAL-2026-2307)
+  - Detected malicious code in axios npm package
+  - Immediate migration to native Fetch API
+
+### Changed
+- 🔄 **Major Refactoring: HTTP Client Migration**
+  - Migrated from `axios` to native `fetch` API (available since Node 18+)
+  - Removed unnecessary `node-fetch` polyfill dependency
+  - Simplified HTTP request handling across all services
+
+### Improved
+- 📦 **Dependency Optimization**
+  - Reduced external dependencies (removed 2 HTTP client packages)
+  - Leverages native Node.js 22+ Fetch API
+  - Smaller bundle size, fewer vulnerabilities
+  
+### Technical Details: Migration
+- **Services Updated:**
+  - `src/services/zone-control.js` - Loxone HTTP control
+  - `src/services/weather.js` - Weather API calls (Open-Meteo, OpenWeatherMap, Nominatim)
+  - `src/services/loxone.js` - Loxone connection checks
+  
+- **Implementation:**
+  - Replaced `axios.get()` with native `fetch()`
+  - Updated response handling: `response.data` → `response.json()`
+  - Maintained error handling and Basic Auth support
+  - All timeouts and headers work identically
+
+- **Tests Updated:**
+  - `tests/loxone.test.js` - Uses `global.fetch` mock (Jest)
+  - All test cases pass without changes to logic
+
+### Benefits
+- 🛡️ **Security:** Removed malicious dependency immediately
+- 📉 **Size:** Smaller production builds
+- ⚡ **Performance:** Native API (no extra module overhead)
+- 🔐 **Maintenance:** Fewer third-party vulnerabilities to track
+- ✅ **Compatibility:** Node 22+ (as specified in `engines`)
+
+### Migration Status
+- ✅ All HTTP calls refactored
+- ✅ No breaking changes to API or functionality
+- ✅ Tests passing
+- ✅ Error handling maintained
+
+---
+
+## [1.8.0] - 2026-07-03
+
+### Improved
+- 🔧 **Major Refactoring: Database Layer Abstraction**
+  - Centralized all database operations in `src/database/queries.js`
+  - Removed 50+ direct `db.all()`, `db.get()`, `db.run()` calls from routes
+  - Consistent async/await pattern across all database operations
+  - Improved error handling and validation
+
+### Added
+- ✅ 50+ database helper functions for CRUD operations
+- ✅ Dedicated transaction management functions (`dbBeginTransaction()`, `dbCommit()`, `dbRollback()`)
+- ✅ Query wrapper functions for zones, schedules, sequences, history
+- ✅ Batch operation functions for efficient multi-record updates
+- ✅ Settings management helper functions
+
+### Technical Details: Database Layer Refactoring
+
+#### Query Helper Functions
+- **Generic Wrappers:** `dbAll()`, `dbGet()`, `dbRun()`
+- **Zone Operations:** `getAllZones()`, `getZoneById()`, `getActiveZoneIds()`, `getZoneIds()`, `getZoneControlStats()`
+- **Schedule Operations:** `getAllSchedules()`, `getScheduleById()`, `getScheduleDirectById()`
+- **Sequence Operations:** `getAllSequences()`, `getSequenceById()`
+- **History & Analytics:** `getHistory()`, `getDatabaseSchema()`
+
+#### CRUD Operations (Now Centralized)
+- **Zones:** `createZone()`, `deleteZone()`, `updateZoneSettings()`, `updateZoneControl()`
+- **Schedules:** `createSchedule()`, `updateSchedule()`, `deleteSchedule()`
+- **Sequences:** `createSequence()`, `updateSequence()`, `deleteSequence()`
+
+#### Transaction Management
+- `dbBeginTransaction()` - Start transaction
+- `dbCommit()` - Commit changes
+- `dbRollback()` - Rollback on error
+
+#### Settings & Batch Operations
+- `getSettingsByPattern()` - Query settings with wildcard
+- `updateZoneNamesBatch()` - Atomic batch updates
+- `updateDailyCheckSettings()` - Multi-field settings update
+
+#### Export/Backup Functions
+- `exportAllZones()`, `exportAllSequences()`, `exportAllSchedules()`
+
+### Routes Refactored (10 files)
+- ✅ `zones.js` - 8 endpoints
+- ✅ `schedules.js` - 7 endpoints
+- ✅ `sequences.js` - 6 endpoints
+- ✅ `history.js` - 1 endpoint
+- ✅ `database.js` - 1 endpoint
+- ✅ `backup.js` - 2 endpoints (with transaction support)
+- ✅ `settings.js` - 4 endpoints
+- ✅ `mqtt.js` - 4 endpoints (removed duplicates)
+- ✅ `operations.js` - 1 endpoint
+- ✅ Updated `queries.js` - 50+ new functions
+
+### Statistics
+- **Direct DB calls removed:** 70+
+- **Code duplication eliminated:** 100%
+- **Routes now clean:** 10/10 (100%)
+- **Test coverage ready:** All functions isolated and testable
+
+### Benefits
+- 📦 **Maintainability:** Database logic centralized
+- 🔄 **Consistency:** Unified async/await pattern
+- 🧪 **Testability:** Independent, mockable functions
+- 🛡️ **Error Handling:** Consistent validation
+- 📈 **Scalability:** Easy to extend with new operations
+- 🎯 **Performance:** Optimized queries with batch operations
+
+---
+
+## [1.7.0] - 2026-07-03
+
+### Added
+- ✅ New endpoint `POST /api/operations/stop-all` for simultaneous stopping of all zones AND sequences
+- ✅ AbortController-based sequence management
+- ✅ Tracking of running sequences with abort signals
+- ✅ GUI "Stop All" button now also stops running sequences
+
+### Improved
+- 🔧 Sequences can now be cleanly aborted (without leaving state behind)
+- 🔧 Improved error handling when aborting sequences
+
+### Details: Unified Stop-All Functionality
+- **New Endpoint:** `POST /api/operations/stop-all`
+- Stops **all active zones** immediately
+- Stops **all running sequences** immediately
+- AbortController-based implementation for clean shutdown
+- Detailed response with statistics:
+  ```json
+  {
+    "success": true,
+    "message": "3 zones and 1 sequences stopped",
+    "zones_stopped": 3,
+    "sequences_stopped": 1
+  }
+  ```
+
+### Technical Details
+- Tracking of `activeSequences` map with AbortController
+- Sequence abort is checked before each zone
+- The current zone is cleanly stopped on abort
+- User receives immediate feedback via log output
+
+---
+
+## [1.6.0] - 2026-01-15
+
+### Added
+- ✅ Seasonal adjustment of watering duration
+- ✅ Monthly factors (0–200%) for automatic duration adjustment
+- ✅ Integration into Daily-Check and sequences
+- ✅ API endpoints for bulk updates
+
+### Details: Seasonal Watering Factors
+- Month-specific adjustment of watering duration (0–200%)
+- Automatic application in Daily-Check and sequences
+- Default values:
+    - **Winter** (Jan, Feb, Nov, Dec): 60–70% (less water)
+    - **Spring** (March, April): 80–90% (increasing)
+    - **Summer** (May–Aug): 100% (full watering)
+    - **Fall** (Sep, Oct): 90–80% (decreasing)
+- API Endpoints:
+    - `GET /api/seasonal-factors` - Get all factors
+    - `GET /api/seasonal-factors/current` - Get current month
+    - `PUT /api/seasonal-factors/:month` - Change individual month
+    - `POST /api/seasonal-factors/bulk` - Change all months at once
+
+### Fixed
+- 🔧 Bugfix: Daily-Check now waits correctly between zones
+
+---
+
+## [1.5.0] - 2025-10-05
+
+### Added
+- ✅ History tracking with complete logging of all actions
+- ✅ MQTT detail topics with context information
+- ✅ Daily check: Mode selection (individual zones/sequence)
+- ✅ Zone-specific settings and priorities
+- ✅ Automatic watering based on soil moisture
+- ✅ Improved MQTT configuration page
+
+### Details: History Tracking System
+- Complete logging of all watering actions in the SQLite database
+- Trigger types: `manual`, `mqtt`, `daily_check`, `sequence`, `auto_water`, `schedule`
+- Source tracking: Distinction between web_ui, mqtt_command, automatic, etc.
+- API Endpoint: `GET /api/history?limit=100&zone_id=1`
+
+### Details: Extended MQTT Integration
+- Status topic: `irrigation/zone/{id}/status` (on/off with a retained flag)
+- Detail topic: `irrigation/zone/{id}/detail` (JSON with trigger, duration, source, timestamp)
+- Daily-Check-Results via MQTT for external monitoring systems
+
+### Details: Daily Watering Check – Extended
+- **Mode selection**: Individual zones (moisture-based) or sequence execution
+- Weather-based control with a configurable rain threshold
+- Winter lock integration
+- Configurable via Setup UI (time, mode, sequence)
+
+### Details: Zone-Specific Settings
+- Standard watering duration per zone
+- Priority system for water shortage situations
+- Moisture thresholds (minimum & optimal)
+- Automatic watering based on sensor data
+
+### Fixed
+- 🔧 Various bugfixes and performance improvements
+
+---
+
+## Versioning
+
+- **MAJOR**: Incompatible API changes
+- **MINOR**: New features, backward compatible
+- **PATCH**: Bugfixes and minor improvements
+
+---
+
+## Future Features (Roadmap)
+
+- [ ] Advanced analytics dashboard
+- [ ] Support for additional irrigation systems
+
+---
+
+**For the latest development see:** https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation
+
+### Added
+- ✅ New endpoint `POST /api/operations/stop-all` for simultaneous stopping of all zones AND sequences
+- ✅ AbortController-based sequence management
+- ✅ Tracking of running sequences with abort signals
+- ✅ GUI "Stop All" button now also stops running sequences
+
+### Improved
+- 🔧 Sequences can now be cleanly aborted (without leaving state behind)
+- 🔧 Improved error handling when aborting sequences
+
+### Details: Unified Stop-All Functionality
+- **New Endpoint:** `POST /api/operations/stop-all`
+- Stops **all active zones** immediately
+- Stops **all running sequences** immediately
+- AbortController-based implementation for clean shutdown
+- Detailed response with statistics:
+  ```json
+  {
+    "success": true,
+    "message": "3 zones and 1 sequences stopped",
+    "zones_stopped": 3,
+    "sequences_stopped": 1
+  }
+  ```
+
+### Technical Details
+- Tracking of `activeSequences` map with AbortController
+- Sequence abort is checked before each zone
+- The current zone is cleanly stopped on abort
+- User receives immediate feedback via log output
+
+---
+
+## [1.6.0] - 2026-01-15
+
+### Added
+- ✅ Seasonal adjustment of watering duration
+- ✅ Monthly factors (0–200%) for automatic duration adjustment
+- ✅ Integration into Daily-Check and sequences
+- ✅ API endpoints for bulk updates
+
+### Details: Seasonal Watering Factors
+- Month-specific adjustment of watering duration (0–200%)
+- Automatic application in Daily-Check and sequences
+- Default values:
+    - **Winter** (Jan, Feb, Nov, Dec): 60–70% (less water)
+    - **Spring** (March, April): 80–90% (increasing)
+    - **Summer** (May–Aug): 100% (full watering)
+    - **Fall** (Sep, Oct): 90–80% (decreasing)
+- API Endpoints:
+    - `GET /api/seasonal-factors` - Get all factors
+    - `GET /api/seasonal-factors/current` - Get current month
+    - `PUT /api/seasonal-factors/:month` - Change individual month
+    - `POST /api/seasonal-factors/bulk` - Change all months at once
+
+### Fixed
+- 🔧 Bugfix: Daily-Check now waits correctly between zones
+
+---
+
+## [1.5.0] - 2025-10-05
+
+### Added
+- ✅ History tracking with complete logging of all actions
+- ✅ MQTT detail topics with context information
+- ✅ Daily check: Mode selection (individual zones/sequence)
+- ✅ Zone-specific settings and priorities
+- ✅ Automatic watering based on soil moisture
+- ✅ Improved MQTT configuration page
+
+### Details: History Tracking System
+- Complete logging of all watering actions in the SQLite database
+- Trigger types: `manual`, `mqtt`, `daily_check`, `sequence`, `auto_water`, `schedule`
+- Source tracking: Distinction between web_ui, mqtt_command, automatic, etc.
+- API Endpoint: `GET /api/history?limit=100&zone_id=1`
+
+### Details: Extended MQTT Integration
+- Status topic: `irrigation/zone/{id}/status` (on/off with a retained flag)
+- Detail topic: `irrigation/zone/{id}/detail` (JSON with trigger, duration, source, timestamp)
+- Daily-Check-Results via MQTT for external monitoring systems
+
+### Details: Daily Watering Check – Extended
+- **Mode selection**: Individual zones (moisture-based) or sequence execution
+- Weather-based control with a configurable rain threshold
+- Winter lock integration
+- Configurable via Setup UI (time, mode, sequence)
+
+### Details: Zone-Specific Settings
+- Standard watering duration per zone
+- Priority system for water shortage situations
+- Moisture thresholds (minimum & optimal)
+- Automatic watering based on sensor data
+
+### Fixed
+- 🔧 Various bugfixes and performance improvements
+
+---
+
+## Versioning
+
+- **MAJOR**: Incompatible API changes
+- **MINOR**: New features, backward compatible
+- **PATCH**: Bugfixes and minor improvements
+
+---
+
+## Future Features (Roadmap)
+
+- [ ] Advanced analytics dashboard
+- [ ] Support for additional irrigation systems
+
+---
+
+**For the latest development see:** https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation

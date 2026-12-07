@@ -1,0 +1,2069 @@
+openapi: 3.0.3
+info:
+  title: LoxBerry Smart Irrigation API
+  description: |
+    REST API für das LoxBerry Smart Irrigation System mit Loxone-Integration, MQTT-Support und Wettersteuerung.
+    
+    ## Funktionen
+    - 🌿 Bewässerungszonen-Steuerung
+    - 🔄 Sequenzen und Zeitpläne
+    - 🌦️ Wetterbasierte Bewässerung
+    - 📡 MQTT-Sensoren Integration
+    - ❄️ Wintersperre
+    - 📊 Historische Daten und Logs
+    - 🔧 System-Konfiguration
+    
+    ## Authentifizierung
+    Aktuell keine Authentifizierung erforderlich (nur lokales Netzwerk).
+  version: 2.0.0
+  contact:
+    name: Smart Irrigation
+    url: https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:3000/api
+    description: Lokaler Entwicklungsserver
+  - url: http://{host}:3000/api
+    description: Benutzerdefinierter Server
+    variables:
+      host:
+        default: localhost
+        description: Server-Hostname oder IP-Adresse
+
+tags:
+  - name: Zones
+    description: Bewässerungszonen-Steuerung
+  - name: Operations
+    description: System-Operationen (Stop-All, etc.)
+  - name: Sequences
+    description: Sequenzen-Verwaltung
+  - name: Schedules
+    description: Zeitplan-Verwaltung
+  - name: Weather
+    description: Wetterdaten und Vorhersagen
+  - name: MQTT
+    description: MQTT-Broker Konfiguration
+  - name: Settings
+    description: System-Einstellungen
+  - name: History
+    description: Bewässerungshistorie
+  - name: Logs
+    description: System-Logs
+  - name: Health
+    description: Health Checks
+  - name: Backup
+    description: Backup und Restore
+  - name: Tasmota
+    description: Tasmota-Geräte Integration
+  - name: Database
+    description: Datenbankoperationen
+  - name: Seasonal
+    description: Saisonale Anpassungen
+
+paths:
+  # ============================================
+  # ZONES
+  # ============================================
+  /zones:
+    get:
+      tags:
+        - Zones
+      summary: Alle Bewässerungszonen abrufen
+      description: Gibt eine Liste aller konfigurierten Bewässerungszonen zurück
+      operationId: getZones
+      responses:
+        '200':
+          description: Liste der Zonen
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Zone'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Zones
+      summary: Neue Zone erstellen
+      description: Erstellt eine neue Bewässerungszone
+      operationId: createZone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneCreate'
+      responses:
+        '201':
+          description: Zone erfolgreich erstellt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{id}:
+    get:
+      tags:
+        - Zones
+      summary: Zone-Details abrufen
+      description: Gibt Details einer einzelnen Zone zurück
+      operationId: getZoneById
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      responses:
+        '200':
+          description: Zone-Details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Zone'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags:
+        - Zones
+      summary: Zone aktualisieren
+      description: Aktualisiert eine bestehende Zone
+      operationId: updateZone
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneUpdate'
+      responses:
+        '200':
+          description: Zone erfolgreich aktualisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags:
+        - Zones
+      summary: Zone löschen
+      description: Löscht eine Bewässerungszone
+      operationId: deleteZone
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      responses:
+        '200':
+          description: Zone erfolgreich gelöscht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{id}/start:
+    post:
+      tags:
+        - Zones
+      summary: Zone starten
+      description: Startet die Bewässerung für eine Zone
+      operationId: startZone
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                duration:
+                  type: integer
+                  description: Bewässerungsdauer in Minuten
+                  minimum: 1
+                  maximum: 120
+                  example: 10
+      responses:
+        '200':
+          description: Zone erfolgreich gestartet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '423':
+          description: Wintersperre aktiv
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "Wintersperre aktiv"
+                  message:
+                    type: string
+                    example: "❄️ Bewässerung im Wintermodus deaktiviert"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{id}/stop:
+    post:
+      tags:
+        - Zones
+      summary: Zone stoppen
+      description: Stoppt die Bewässerung für eine Zone
+      operationId: stopZone
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      responses:
+        '200':
+          description: Zone erfolgreich gestoppt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/stop-all:
+    post:
+      tags:
+        - Zones
+      summary: Alle Zonen stoppen
+      description: Stoppt alle aktiven Bewässerungen (Notfall-Stop)
+      operationId: stopAllZones
+      responses:
+        '200':
+          description: Alle Zonen erfolgreich gestoppt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # OPERATIONS
+  # ============================================
+  /operations/stop-all:
+    post:
+      tags:
+        - Operations
+      summary: Alle Zonen UND Sequenzen stoppen
+      description: Stoppt alle aktiven Bewässerungszonen und alle laufenden Sequenzen sofort
+      operationId: stopAllZonesAndSequences
+      responses:
+        '200':
+          description: Alle Zonen und Sequenzen erfolgreich gestoppt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopAllResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # SEQUENCES
+  # ============================================
+  /sequences:
+    get:
+      tags:
+        - Sequences
+      summary: Alle Sequenzen abrufen
+      description: Gibt eine Liste aller konfigurierten Bewässerungssequenzen zurück
+      operationId: getSequences
+      responses:
+        '200':
+          description: Liste der Sequenzen
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sequence'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Sequences
+      summary: Neue Sequenz erstellen
+      description: Erstellt eine neue Bewässerungssequenz
+      operationId: createSequence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SequenceCreate'
+      responses:
+        '201':
+          description: Sequenz erfolgreich erstellt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sequences/{id}:
+    put:
+      tags:
+        - Sequences
+      summary: Sequenz aktualisieren
+      description: Aktualisiert eine bestehende Sequenz
+      operationId: updateSequence
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Sequenz-ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SequenceCreate'
+      responses:
+        '200':
+          description: Sequenz erfolgreich aktualisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags:
+        - Sequences
+      summary: Sequenz löschen
+      description: Löscht eine Bewässerungssequenz
+      operationId: deleteSequence
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Sequenz-ID
+      responses:
+        '200':
+          description: Sequenz erfolgreich gelöscht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sequences/{id}/run:
+    post:
+      tags:
+        - Sequences
+      summary: Sequenz ausführen
+      description: Startet die Ausführung einer Bewässerungssequenz
+      operationId: runSequence
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Sequenz-ID
+      responses:
+        '200':
+          description: Sequenz erfolgreich gestartet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '423':
+          description: Wintersperre aktiv
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # SCHEDULES
+  # ============================================
+  /schedules:
+    get:
+      tags:
+        - Schedules
+      summary: Alle Zeitpläne abrufen
+      description: Gibt eine Liste aller konfigurierten Zeitpläne zurück
+      operationId: getSchedules
+      responses:
+        '200':
+          description: Liste der Zeitpläne
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Schedule'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Schedules
+      summary: Neuen Zeitplan erstellen
+      description: Erstellt einen neuen Bewässerungszeitplan
+      operationId: createSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+      responses:
+        '201':
+          description: Zeitplan erfolgreich erstellt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /schedules/{id}:
+    get:
+      tags:
+        - Schedules
+      summary: Zeitplan-Details abrufen
+      description: Gibt Details eines einzelnen Zeitplans zurück
+      operationId: getScheduleById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Zeitplan-ID
+      responses:
+        '200':
+          description: Zeitplan-Details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Schedule'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags:
+        - Schedules
+      summary: Zeitplan aktualisieren
+      description: Aktualisiert einen bestehenden Zeitplan
+      operationId: updateSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Zeitplan-ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+      responses:
+        '200':
+          description: Zeitplan erfolgreich aktualisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags:
+        - Schedules
+      summary: Zeitplan löschen
+      description: Löscht einen Bewässerungszeitplan
+      operationId: deleteSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Zeitplan-ID
+      responses:
+        '200':
+          description: Zeitplan erfolgreich gelöscht
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # WEATHER
+  # ============================================
+  /weather/status:
+    get:
+      tags:
+        - Weather
+      summary: Wetterdienststatus
+      description: Health-Status und Freigabe der automatischen Bewässerung
+      operationId: getWeatherStatus
+      responses:
+        '200':
+          description: Aktueller Wetterdienststatus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [healthy, degraded, unavailable, suspended]
+                  provider:
+                    type: string
+                  lastSuccessfulUpdate:
+                    type: string
+                    format: date-time
+                    nullable: true
+                  failureDurationMinutes:
+                    type: integer
+                    nullable: true
+                  automaticIrrigation:
+                    type: string
+                    enum: [allowed, blocked, suspended]
+
+  /weather/test:
+    post:
+      tags:
+        - Weather
+      summary: Wetteranbieter testen
+      operationId: testWeatherConfiguration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weather]
+              properties:
+                weather:
+                  type: object
+                  description: Wetterkonfiguration mit Provider, location, rain und temperature
+      responses:
+        '200':
+          description: Wetterdaten erfolgreich abgerufen
+        '400':
+          description: Provider-Verbindung oder Wetterantwort ungültig
+
+  /weather/current:
+    get:
+      tags:
+        - Weather
+      summary: Aktuelle Wetterdaten
+      description: Gibt die aktuellen Wetterdaten zurück
+      operationId: getCurrentWeather
+      responses:
+        '200':
+          description: Aktuelle Wetterdaten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherCurrent'
+        '503':
+          description: Wetterdaten nicht verfügbar
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /weather/forecast:
+    get:
+      tags:
+        - Weather
+      summary: Wettervorhersage
+      description: Gibt die Wettervorhersage zurück
+      operationId: getWeatherForecast
+      responses:
+        '200':
+          description: Wettervorhersage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherForecast'
+        '503':
+          description: Wetterdaten nicht verfügbar
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /weather/forecast-hourly:
+    get:
+      tags:
+        - Weather
+      summary: Stündliche Wettervorhersage
+      description: Gibt die stündliche Wettervorhersage zurück
+      operationId: getWeatherForecastHourly
+      responses:
+        '200':
+          description: Stündliche Wettervorhersage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherForecastHourly'
+        '503':
+          description: Wetterdaten nicht verfügbar
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /weather/complete:
+    get:
+      tags:
+        - Weather
+      summary: Vollständige Wetterdaten
+      description: Gibt alle verfügbaren Wetterdaten zurück
+      operationId: getCompleteWeather
+      responses:
+        '200':
+          description: Vollständige Wetterdaten
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherComplete'
+        '503':
+          description: Wetterdaten nicht verfügbar
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /weather/refresh:
+    post:
+      tags:
+        - Weather
+      summary: Wetterdaten aktualisieren
+      description: Erzwingt eine Aktualisierung der Wetterdaten
+      operationId: refreshWeather
+      responses:
+        '200':
+          description: Wetterdaten erfolgreich aktualisiert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '503':
+          description: Wetterdaten konnten nicht abgerufen werden
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /weather/clear-cache:
+    post:
+      tags:
+        - Weather
+      summary: Wetter-Cache leeren
+      description: Löscht den Wetter-Cache
+      operationId: clearWeatherCache
+      responses:
+        '200':
+          description: Cache erfolgreich geleert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+
+  # ============================================
+  # MQTT
+  # ============================================
+  /mqtt/status:
+    get:
+      tags:
+        - MQTT
+      summary: MQTT-Status abrufen
+      description: Gibt den aktuellen MQTT-Verbindungsstatus zurück
+      operationId: getMqttStatus
+      responses:
+        '200':
+          description: MQTT-Status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MqttStatus'
+
+  /mqtt/config:
+    post:
+      tags:
+        - MQTT
+      summary: MQTT-Konfiguration aktualisieren
+      description: Aktualisiert die MQTT-Broker-Konfiguration
+      operationId: updateMqttConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MqttConfig'
+      responses:
+        '200':
+          description: Konfiguration erfolgreich aktualisiert
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  config:
+                    $ref: '#/components/schemas/MqttStatus'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mqtt/test:
+    post:
+      tags:
+        - MQTT
+      summary: MQTT Test-Nachricht senden
+      description: Sendet eine Test-Nachricht an einen MQTT-Sensor
+      operationId: testMqtt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - sensor
+                - value
+              properties:
+                sensor:
+                  type: string
+                  example: "zone1"
+                value:
+                  type: number
+                  example: 45.5
+      responses:
+        '200':
+          description: Test-Nachricht erfolgreich gesendet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  topic:
+                    type: string
+                  value:
+                    type: number
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: MQTT nicht verbunden
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mqtt/clear-retained:
+    post:
+      tags:
+        - MQTT
+      summary: Retained Messages löschen
+      description: Löscht alle retained MQTT-Nachrichten
+      operationId: clearRetainedMqtt
+      responses:
+        '200':
+          description: Retained Messages erfolgreich gelöscht
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  cleared:
+                    type: integer
+                    description: Anzahl gelöschter Topics
+        '503':
+          description: MQTT nicht verbunden
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # SETTINGS
+  # ============================================
+  /settings/config:
+    get:
+      tags:
+        - Settings
+      summary: Konfiguration abrufen
+      description: Gibt die aktuelle System-Konfiguration zurück (ohne sensible Daten)
+      operationId: getConfig
+      responses:
+        '200':
+          description: System-Konfiguration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Settings
+      summary: Konfiguration speichern
+      description: Speichert die System-Konfiguration
+      operationId: saveConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUpdate'
+      responses:
+        '200':
+          description: Konfiguration erfolgreich gespeichert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /settings/winter-mode:
+    get:
+      tags:
+        - Settings
+      summary: Wintersperre-Status abrufen
+      description: Gibt den aktuellen Status der Wintersperre zurück
+      operationId: getWinterMode
+      responses:
+        '200':
+          description: Wintersperre-Status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                    description: Wintersperre aktiv/inaktiv
+    post:
+      tags:
+        - Settings
+      summary: Wintersperre umschalten
+      description: Aktiviert oder deaktiviert die Wintersperre
+      operationId: setWinterMode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+                  description: Wintersperre aktivieren/deaktivieren
+      responses:
+        '200':
+          description: Wintersperre erfolgreich umgeschaltet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /settings/daily-check:
+    get:
+      tags:
+        - Settings
+      summary: Tägliche Prüfung abrufen
+      description: Gibt die Konfiguration der täglichen Bewässerungsprüfung zurück
+      operationId: getDailyCheck
+      responses:
+        '200':
+          description: Tägliche Prüfung Konfiguration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DailyCheck'
+    post:
+      tags:
+        - Settings
+      summary: Tägliche Prüfung konfigurieren
+      description: Konfiguriert die tägliche automatische Bewässerungsprüfung
+      operationId: setDailyCheck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DailyCheck'
+      responses:
+        '200':
+          description: Tägliche Prüfung erfolgreich konfiguriert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # HISTORY
+  # ============================================
+  /history:
+    get:
+      tags:
+        - History
+      summary: Bewässerungshistorie abrufen
+      description: Gibt die Bewässerungshistorie mit optionaler Filterung zurück
+      operationId: getHistory
+      parameters:
+        - name: zone_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Nach Zone filtern
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+          description: Maximale Anzahl Einträge
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+          description: Anzahl Tage zurück
+      responses:
+        '200':
+          description: Bewässerungshistorie
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HistoryEntry'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /history/stats:
+    get:
+      tags:
+        - History
+      summary: Bewässerungsstatistiken
+      description: Gibt aggregierte Bewässerungsstatistiken zurück
+      operationId: getHistoryStats
+      parameters:
+        - name: zone_id
+          in: query
+          required: false
+          schema:
+            type: integer
+          description: Nach Zone filtern
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+          description: Anzahl Tage zurück
+      responses:
+        '200':
+          description: Bewässerungsstatistiken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryStats'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # LOGS
+  # ============================================
+  /logs:
+    get:
+      tags:
+        - Logs
+      summary: System-Logs abrufen
+      description: Gibt die System-Logs zurück
+      operationId: getLogs
+      parameters:
+        - name: lines
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 100
+          description: Anzahl Zeilen
+      responses:
+        '200':
+          description: System-Logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logs:
+                    type: string
+                    description: Log-Inhalt
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # HEALTH
+  # ============================================
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health Check
+      description: Überprüft den Systemstatus
+      operationId: healthCheck
+      responses:
+        '200':
+          description: System gesund
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+  # ============================================
+  # BACKUP
+  # ============================================
+  /backup/export:
+    post:
+      tags:
+        - Backup
+      summary: Backup erstellen
+      description: Erstellt ein vollständiges Backup aller Daten
+      operationId: createBackup
+      responses:
+        '200':
+          description: Backup erfolgreich erstellt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved_to:
+                    type: string
+                    description: Pfad zum Backup
+                  timestamp:
+                    type: string
+                    format: date-time
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /backup/import:
+    post:
+      tags:
+        - Backup
+      summary: Backup wiederherstellen
+      description: Stellt Daten aus einem Backup wieder her
+      operationId: restoreBackup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: Backup-Daten
+      responses:
+        '200':
+          description: Backup erfolgreich wiederhergestellt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # TASMOTA
+  # ============================================
+  /tasmota/devices:
+    get:
+      tags:
+        - Tasmota
+      summary: Tasmota-Geräte abrufen
+      description: Gibt alle konfigurierten Tasmota-Geräte zurück
+      operationId: getTasmotaDevices
+      responses:
+        '200':
+          description: Liste der Tasmota-Geräte
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TasmotaDevice'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /tasmota/query-all:
+    post:
+      tags:
+        - Tasmota
+      summary: Status aller Tasmota-Geräte abfragen
+      description: Startet eine manuelle Status-Abfrage für alle konfigurierten Tasmota-Geräte über MQTT
+      operationId: queryAllTasmotaDevices
+      responses:
+        '200':
+          description: Status-Abfrage erfolgreich gestartet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Status-Abfrage gestartet"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /tasmota/test:
+    post:
+      tags:
+        - Tasmota
+      summary: Tasmota-Gerät testen
+      description: Testet die Verbindung zu einem Tasmota-Gerät über MQTT
+      operationId: testTasmotaDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - topic
+              properties:
+                topic:
+                  type: string
+                  description: MQTT Topic des Tasmota-Geräts
+                  example: "garden_valve_1"
+                relay:
+                  type: integer
+                  description: Relay-Nummer (Standard 1)
+                  example: 1
+                  default: 1
+      responses:
+        '200':
+          description: Tasmota-Gerät erfolgreich gefunden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Tasmota Devcie gefunden"
+                  topic:
+                    type: string
+                    example: "garden_valve_1"
+                  current_state:
+                    type: string
+                    example: "OFF"
+        '400':
+          description: Fehlerhafte Anfrage oder Timeout
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "Topic erforderlich"
+        '503':
+          description: MQTT nicht verbunden
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  error:
+                    type: string
+                    example: "MQTT nicht verbunden"
+
+  # ============================================
+  # DATABASE
+  # ============================================
+  /database/reset:
+    post:
+      tags:
+        - Database
+      summary: Datenbank zurücksetzen
+      description: Setzt die Datenbank auf den Ausgangszustand zurück
+      operationId: resetDatabase
+      responses:
+        '200':
+          description: Datenbank erfolgreich zurückgesetzt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================
+  # SEASONAL FACTORS
+  # ============================================
+  /seasonal-factors:
+    get:
+      tags:
+        - Seasonal
+      summary: Saisonale Faktoren abrufen
+      description: Gibt alle saisonalen Bewässerungsfaktoren zurück
+      operationId: getSeasonalFactors
+      responses:
+        '200':
+          description: Saisonale Faktoren
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SeasonalFactor'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seasonal-factors/current:
+    get:
+      tags:
+        - Seasonal
+      summary: Aktueller saisonaler Faktor
+      description: Gibt den saisonalen Faktor für den aktuellen Monat zurück
+      operationId: getCurrentSeasonalFactor
+      responses:
+        '200':
+          description: Aktueller saisonaler Faktor
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  month:
+                    type: integer
+                    minimum: 1
+                    maximum: 12
+                  month_name:
+                    type: string
+                  factor:
+                    type: number
+                    format: float
+                    minimum: 0
+                    maximum: 1
+                  percentage:
+                    type: integer
+                    minimum: 0
+                    maximum: 100
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seasonal-factors/{month}:
+    put:
+      tags:
+        - Seasonal
+      summary: Saisonalen Faktor setzen
+      description: Setzt den saisonalen Faktor für einen bestimmten Monat
+      operationId: setSeasonalFactor
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 12
+          description: Monat (1-12)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - factor
+              properties:
+                factor:
+                  type: number
+                  format: float
+                  minimum: 0
+                  maximum: 1
+                  description: Bewässerungsfaktor (0.0 - 1.0)
+      responses:
+        '200':
+          description: Saisonaler Faktor erfolgreich gesetzt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  month:
+                    type: integer
+                  factor:
+                    type: number
+                  percentage:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seasonal-factors/bulk:
+    post:
+      tags:
+        - Seasonal
+      summary: Alle saisonalen Faktoren setzen
+      description: Setzt alle 12 saisonalen Faktoren auf einmal
+      operationId: setBulkSeasonalFactors
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - factors
+              properties:
+                factors:
+                  type: array
+                  items:
+                    type: number
+                    format: float
+                    minimum: 0
+                    maximum: 1
+                  minItems: 12
+                  maxItems: 12
+                  description: Array mit 12 Faktoren (Januar bis Dezember)
+      responses:
+        '200':
+          description: Saisonale Faktoren erfolgreich gesetzt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+# ============================================
+# COMPONENTS
+# ============================================
+components:
+  schemas:
+    Zone:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Zone-ID
+          example: 1
+        name:
+          type: string
+          description: Zonenname
+          example: "Rasen Vorgarten"
+        position:
+          type: string
+          description: Position/Beschreibung
+          example: "Vordere Rasenfläche"
+        loxone_output:
+          type: string
+          description: Loxone Output-UUID oder Name
+          example: "IrrigationValve1"
+        loxone_input:
+          type: string
+          nullable: true
+          description: Loxone Input-UUID (optional)
+        is_active:
+          type: boolean
+          description: Zone aktuell aktiv
+          example: false
+        moisture:
+          type: number
+          nullable: true
+          description: Aktuelle Bodenfeuchtigkeit in %
+          example: 45.5
+        moisture_threshold:
+          type: number
+          description: Feuchtigkeitsschwelle in %
+          example: 30
+        moisture_optimal:
+          type: number
+          description: Optimale Feuchtigkeit in %
+          example: 60
+        default_duration:
+          type: integer
+          description: Standard-Bewässerungsdauer in Minuten
+          example: 10
+        auto_water_enabled:
+          type: boolean
+          description: Automatische Bewässerung aktiviert
+          example: true
+        tasmota_topic:
+          type: string
+          nullable: true
+          description: Tasmota MQTT Topic
+          example: "garden_valve_1"
+        tasmota_relay:
+          type: integer
+          nullable: true
+          description: Tasmota Relay-Nummer
+          example: 1
+
+    ZoneCreate:
+      type: object
+      required:
+        - name
+        - loxone_output
+      properties:
+        name:
+          type: string
+          example: "Neue Zone"
+        position:
+          type: string
+          example: "Gartenfläche"
+        loxone_output:
+          type: string
+          example: "IrrigationValve1"
+        default_duration:
+          type: integer
+          minimum: 1
+          maximum: 120
+          example: 10
+
+    ZoneUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        position:
+          type: string
+        default_duration:
+          type: integer
+          minimum: 1
+          maximum: 120
+        moisture_threshold:
+          type: number
+          minimum: 0
+          maximum: 100
+        moisture_optimal:
+          type: number
+          minimum: 0
+          maximum: 100
+        auto_water_enabled:
+          type: boolean
+        tasmota_topic:
+          type: string
+        tasmota_relay:
+          type: integer
+
+    Sequence:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: "Vollständige Bewässerung"
+        zones:
+          type: array
+          items:
+            type: object
+            properties:
+              zone_id:
+                type: integer
+                example: 1
+              duration:
+                type: integer
+                example: 10
+        created_at:
+          type: string
+          format: date-time
+
+    SequenceCreate:
+      type: object
+      required:
+        - name
+        - zones
+      properties:
+        name:
+          type: string
+          example: "Neue Sequenz"
+        zones:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - zone_id
+              - duration
+            properties:
+              zone_id:
+                type: integer
+                example: 1
+              duration:
+                type: integer
+                minimum: 1
+                maximum: 120
+                example: 10
+
+    Schedule:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: "Morgen-Bewässerung"
+        sequence_id:
+          type: integer
+          example: 1
+        sequence_name:
+          type: string
+          example: "Vollständige Bewässerung"
+        days:
+          type: string
+          description: JSON-Array mit Wochentagen (0=Sonntag, 6=Samstag)
+          example: "[1,3,5]"
+        time:
+          type: string
+          format: time
+          example: "06:00"
+        enabled:
+          type: boolean
+          example: true
+        total_duration:
+          type: integer
+          description: Gesamtdauer in Minuten
+          example: 45
+
+    ScheduleCreate:
+      type: object
+      required:
+        - name
+        - sequence_id
+        - days
+        - time
+      properties:
+        name:
+          type: string
+          example: "Neuer Zeitplan"
+        sequence_id:
+          type: integer
+          example: 1
+        days:
+          type: string
+          description: JSON-Array mit Wochentagen
+          example: "[1,3,5]"
+        time:
+          type: string
+          format: time
+          example: "06:00"
+        enabled:
+          type: boolean
+          default: true
+
+    WeatherCurrent:
+      type: object
+      properties:
+        current:
+          type: object
+          properties:
+            temperature:
+              type: number
+              example: 22.5
+            humidity:
+              type: number
+              example: 65
+            windSpeed:
+              type: number
+              example: 12.5
+            rainProbability:
+              type: number
+              example: 20
+        history:
+          type: object
+          properties:
+            yesterday:
+              type: number
+              example: 5
+            last7days:
+              type: number
+              example: 15
+        location:
+          type: object
+          properties:
+            lat:
+              type: number
+              example: 50.11
+            lon:
+              type: number
+              example: 8.68
+        timestamp:
+          type: string
+          format: date-time
+        provider:
+          type: string
+          example: "open-meteo"
+
+    WeatherForecast:
+      type: object
+      properties:
+        forecast:
+          type: object
+          properties:
+            hourly:
+              type: array
+              items:
+                type: number
+              example: [10, 20, 30, 40]
+            daily:
+              type: array
+              items:
+                type: number
+              example: [30, 40, 20]
+        dailyForecast:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              temperature:
+                type: number
+              rainProbability:
+                type: number
+        location:
+          type: object
+        timestamp:
+          type: string
+          format: date-time
+        provider:
+          type: string
+
+    WeatherForecastHourly:
+      type: object
+      properties:
+        forecastHourly:
+          type: array
+          items:
+            type: object
+            properties:
+              time:
+                type: string
+                format: date-time
+              temperature:
+                type: number
+              rainProbability:
+                type: number
+              precipitation:
+                type: number
+        current:
+          type: object
+        location:
+          type: object
+        timestamp:
+          type: string
+          format: date-time
+        provider:
+          type: string
+
+    WeatherComplete:
+      allOf:
+        - $ref: '#/components/schemas/WeatherCurrent'
+        - $ref: '#/components/schemas/WeatherForecast'
+        - $ref: '#/components/schemas/WeatherForecastHourly'
+
+    MqttStatus:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          example: true
+        connected:
+          type: boolean
+          example: true
+        broker:
+          type: string
+          example: "mqtt://localhost:1883"
+        baseTopic:
+          type: string
+          example: "irrigation"
+
+    MqttConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          example: true
+        baseTopic:
+          type: string
+          example: "irrigation"
+
+    Config:
+      type: object
+      properties:
+        loxone:
+          type: object
+          properties:
+            host:
+              type: string
+              example: "192.168.1.100"
+            username:
+              type: string
+              example: "admin"
+        weather:
+          type: object
+          properties:
+            provider:
+              type: string
+              enum: [open-meteo, openweathermap]
+              example: "open-meteo"
+            location:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                  example: 48.70
+                longitude:
+                  type: number
+                  example: 16.65
+            rain:
+              type: object
+              properties:
+                thresholdMm:
+                  type: number
+                  example: 2
+                forecastDays:
+                  type: integer
+                  example: 1
+            temperature:
+              type: object
+              properties:
+                minimumCelsius:
+                  type: number
+                  example: 5
+        mqtt:
+          type: object
+          properties:
+            enabled:
+              type: boolean
+            broker:
+              type: string
+            baseTopic:
+              type: string
+            connected:
+              type: boolean
+
+    ConfigUpdate:
+      type: object
+      properties:
+        loxone:
+          type: object
+          properties:
+            host:
+              type: string
+            username:
+              type: string
+            password:
+              type: string
+        weather:
+          type: object
+          properties:
+            provider:
+              type: string
+            apiKey:
+              type: string
+            location:
+              type: object
+              properties:
+                latitude:
+                  type: number
+                longitude:
+                  type: number
+            rain:
+              type: object
+              properties:
+                thresholdMm:
+                  type: number
+                forecastDays:
+                  type: integer
+            temperature:
+              type: object
+              properties:
+                minimumCelsius:
+                  type: number
+        zones:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+
+    DailyCheck:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          example: true
+        time:
+          type: string
+          format: time
+          example: "04:00"
+        mode:
+          type: string
+          enum: [zones, sequence]
+          example: "zones"
+        sequence_id:
+          type: integer
+          nullable: true
+          example: 1
+
+    HistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        zone_id:
+          type: integer
+        zone_name:
+          type: string
+        action:
+          type: string
+          enum: [start, stop]
+        duration:
+          type: integer
+          description: Dauer in Minuten
+        trigger_type:
+          type: string
+          example: "manual"
+        trigger_source:
+          type: string
+          example: "web_ui"
+        timestamp:
+          type: string
+          format: date-time
+
+    HistoryStats:
+      type: object
+      properties:
+        total_events:
+          type: integer
+          example: 156
+        total_duration:
+          type: integer
+          description: Gesamtdauer in Minuten
+          example: 1250
+        by_zone:
+          type: array
+          items:
+            type: object
+            properties:
+              zone_id:
+                type: integer
+              zone_name:
+                type: string
+              count:
+                type: integer
+              total_duration:
+                type: integer
+        by_trigger:
+          type: array
+          items:
+            type: object
+            properties:
+              trigger_type:
+                type: string
+              count:
+                type: integer
+
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "healthy"
+        database:
+          type: boolean
+          example: true
+        mqtt:
+          type: boolean
+          example: true
+        weather:
+          type: boolean
+          example: true
+        uptime:
+          type: integer
+          description: Uptime in Sekunden
+          example: 86400
+
+    TasmotaDevice:
+      type: object
+      properties:
+        zone_id:
+          type: integer
+        zone_name:
+          type: string
+        tasmota_topic:
+          type: string
+        tasmota_relay:
+          type: integer
+
+    SeasonalFactor:
+      type: object
+      properties:
+        month:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 7
+        factor:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          example: 1.0
+          description: Bewässerungsfaktor (0.0 = keine Bewässerung, 1.0 = volle Dauer)
+
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Operation erfolgreich"
+
+    StopAllResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "3 Zonen und 1 Sequenzen gestoppt"
+        zones_stopped:
+          type: integer
+          description: Anzahl gestoppter Zonen
+          example: 3
+        sequences_stopped:
+          type: integer
+          description: Anzahl gestoppter Sequenzen
+          example: 1
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: "Fehlerhafte Anfrage"
+
+  parameters:
+    ZoneId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+      description: Zone-ID
+
+  responses:
+    BadRequest:
+      description: Fehlerhafte Anfrage
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Ressource nicht gefunden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalServerError:
+      description: Interner Serverfehler
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

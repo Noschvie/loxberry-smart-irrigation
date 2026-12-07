@@ -1,0 +1,46 @@
+FROM node:26-alpine
+
+LABEL maintainer="Noschvie"
+LABEL description="Test Container for Irrigation API"
+LABEL version="2.2.0"
+
+# Dependencies für Testing
+RUN apk add --no-cache \
+    sqlite \
+    curl \
+    bash
+
+WORKDIR /app
+
+# Dependencies installieren
+COPY package*.json ./
+
+RUN apk add --no-cache --virtual .build-deps python3 make g++ \
+    && npm install \
+    && apk del .build-deps
+
+RUN npm install
+
+# Test-Dependencies
+RUN npm install --save-dev \
+    jest \
+    supertest \
+    @types/jest
+
+# Code kopieren
+COPY src/ ./src/
+COPY tests/ ./tests/
+COPY webfrontend/ ./webfrontend/
+
+# Test-Datenbank und Config vorbereiten
+RUN mkdir -p /app/data /app/config /app/logs
+
+# Test als non-root user
+RUN addgroup -g 1001 -S testuser && \
+    adduser -u 1001 -S testuser -G testuser && \
+    chown -R testuser:testuser /app
+
+USER testuser
+
+# Test Command
+CMD ["npm", "test"]

@@ -1,0 +1,39 @@
+# docker-compose.yml
+
+# docker compose stop smartirrigation ; docker compose rm -f smartirrigation ; docker compose up -d smartirrigation
+# docker compose stop ; docker compose rm -f ; docker compose up -d
+
+# http://bullendorf.sieben.neunzehn.at:8030/wall-panel/
+
+services:
+  smartirrigation:
+    container_name: smart-irrigation
+    build: .
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - TZ=Europe/Vienna
+      - LANG=de_DE.UTF-8
+      - PORT=3000
+      - WS_PORT=3001
+    ports:
+      # HTTP, Web GUI
+      - "8030:3000"
+      # WebSockets
+      - "3001:3001"
+    networks:
+      - irrigation-network
+    volumes:
+      - ./volumes/config:/app/config
+      - ./volumes/data:/app/data
+      - ./volumes/logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  irrigation-network:
+    driver: bridge

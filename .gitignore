@@ -1,0 +1,38 @@
+# Sensitive Daten
+.volumes/
+volumes/
+volumes/config/config.json
+volumes/data/
+volumes/backups/
+export*.json
+
+# Lokale Konfiguration
+config/config.json
+
+# Node
+node_modules/
+npm-debug.log
+
+# Logs
+*.log
+
+# System
+.DS_Store
+Thumbs.db
+*.backup*
+*.broken
+*.OLD*
+backup_*/
+
+# IDE-Konfiguration von IntelliJ
+.idea/
+*.iml
+
+# Sqlite database
+data/*.db
+data/*.db-journal
+
+# Environment / Secrets
+.env
+.env.*
+!.env.example

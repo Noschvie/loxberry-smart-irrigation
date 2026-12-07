@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Favicon Links -->
+    <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
+    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/android-chrome-192x192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="/static/android-chrome-512x512.png">
+    <link rel="manifest" href="/static/site.webmanifest">
+    <title>MQTT Konfiguration</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 600px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+        .title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.125rem 0.625rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        .status-badge.connected {
+            background-color: #dcfce7;
+            color: #166534;
+        }
+        .status-badge.disconnected {
+            background-color: #fee2e2;
+            color: #991b1b;
+        }
+        .status-badge.pending {
+            background-color: #fef9c3;
+            color: #854d0e;
+        }
+        .form-group { margin-bottom: 20px; }
+        .form-label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        .form-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #333;
+            margin-top: 10px;
+        }
+        .zone-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            background: #f9fafb;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        .sensor-input {
+            width: 200px;
+            padding: 6px 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="title">📡 MQTT Konfiguration</div>
+            <div class="status-badge disconnected" id="statusBadge">
+                <span id="statusText">Nicht verbunden</span>
+            </div>
+
+            <form id="mqttConfigForm">
+                <div class="form-group">
+                    <label class="form-label" for="mqttBaseTopic">MQTT Basis-Topic</label>
+                    <input type="text"
+                           id="mqttBaseTopic"
+                           name="mqttBaseTopic"
+                           class="form-input"
+                           value="irrigation"
+                           placeholder="z.B. irrigation"
+                           required>
+                </div>
+                <button type="submit" class="btn btn-primary">Konfiguration speichern</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="title">🌿 Sensor-Zuordnung</div>
+            <div id="zonesList">Lade Zonen...</div>
+        </div>
+
+        <button class="btn btn-secondary" onclick="window.location.href='/'">
+            Zurück
+        </button>
+    </div>
+
+    <script>
+        const apiBase = window.location.origin;
+
+        async function init() {
+            await loadMqttStatus();
+            await loadZones();
+
+            // Den Listener hier sauber registrieren:
+            const form = document.getElementById('mqttConfigForm');
+            if (form) {
+                form.addEventListener('submit', saveMqttConfig);
+            }
+        }
+
+        async function loadMqttStatus() {
+            try {
+                const res = await fetch(apiBase + '/api/mqtt/status');
+                const status = await res.json();
+
+                const baseTopicInput = document.getElementById('mqttBaseTopic');
+                if (baseTopicInput) {
+                    baseTopicInput.value = status.baseTopic || '';
+                }
+                
+                const badge = document.getElementById('statusBadge');
+                const text = document.getElementById('statusText');
+                
+                if (status.connected) {
+                    badge.className = 'status-badge connected';
+                    text.textContent = 'Verbunden MQTT';
+                } else {
+                    badge.className = 'status-badge disconnected';
+                    text.textContent = 'Nicht verbunden';
+                }
+            } catch (error) {
+                console.error('Fehler:', error);
+            }
+        }
+
+
+        async function loadZones() {
+            try {
+                const res = await fetch(apiBase + '/api/zones');
+                const zones = await res.json();
+                const container = document.getElementById('zonesList');
+                container.innerHTML = zones.map(zone => `
+                    <div class="zone-item" style="display: block; padding: 20px; margin-bottom: 15px;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
+                            <div>
+                                <div style="font-weight: 600; font-size: 16px;">${zone.name}</div>
+                                <div style="font-size: 12px; color: #666;">Sensor: ${zone.loxone_input || 'Kein Sensor'}</div>
+                            </div>
+                            <div style="text-align: right;">
+                                <div style="font-size: 12px; color: #666;">Aktuell</div>
+                                <div style="font-size: 20px; font-weight: 700; color: #667eea;">${zone.moisture || '--'}%</div>
+                            </div>
+                        </div>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                            <div>
+                                <label for="threshold-${zone.id}" style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">
+                                    Schwellwert (bewässern unter)
+                                </label>
+                                <input type="number" id="threshold-${zone.id}" class="sensor-input" min="0" max="100"
+                                       value="${zone.moisture_threshold || 30}"
+                                       onchange="updateZoneSettings(${zone.id}, 'moisture_threshold', this.value)">
+                            </div>
+                            <div>
+                                <label for="optimal-${zone.id}" style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">
+                                    Optimal (Zielwert)
+                                </label>
+                                <input type="number" id="optimal-${zone.id}" class="sensor-input" min="0" max="100"
+                                       value="${zone.moisture_optimal || 60}"
+                                       onchange="updateZoneSettings(${zone.id}, 'moisture_optimal', this.value)">
+                            </div>
+                        </div>
+
+                        
+                        <div style="margin-top: 15px; padding: 10px; background: #f0f9ff; border-radius: 8px;">
+                            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                                <input type="checkbox" ${zone.auto_water_enabled ? 'checked' : ''}
+                                       onchange="updateZoneSettings(${zone.id}, 'auto_water_enabled', this.checked)"
+                                 style="width: 20px; height: 20px;">
+                                <span style="font-size: 14px; font-weight: 500;">🤖 Automatische Bewässerung</span>
+                            </label>
+                            <div style="font-size: 11px; color: #0369a1; margin-left: 30px; margin-top: 5px;">
+                                Bewässert automatisch wenn unter ${zone.moisture_threshold || 30}% und kein Regen erwartet
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Fehler:', error);
+            }
+        }
+
+        async function updateZoneSettings(zoneId, field, value) {
+            try {
+                const data = {};
+                // Konvertierung für SQLite (0/1) oder konsistent als Boolean senden
+                data[field] = (field === 'auto_water_enabled') ? (value ? 1 : 0) : parseInt(value);
+                
+                const res = await fetch(`${apiBase}/api/zones/${zoneId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                if (res.ok) {
+                    showNotification('Einstellungen gespeichert', 'success');
+                    // Nicht loadZones() aufrufen, um Fokusverlust zu vermeiden!
+                } else {
+                    showNotification('Fehler beim Speichern', 'error');
+                }
+            } catch (error) {
+                showNotification('Verbindungsfehler', 'error');
+            }
+        }
+
+
+        function showNotification(message, type = 'success') {
+            const notif = document.createElement('div');
+            notif.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 15px 20px;
+                border-radius: 12px;
+                background: ${type === 'success' ? '#dcfce7' : '#fee2e2'};
+                color: ${type === 'success' ? '#166534' : '#991b1b'};
+                box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+                z-index: 1000;
+                font-weight: 600;
+            `;
+            notif.textContent = message;
+            document.body.appendChild(notif);
+            setTimeout(() => notif.remove(), 3000);
+        }
+
+        async function saveMqttConfig(event) {
+            event.preventDefault();
+            
+            const config = {
+                enabled: true,
+                baseTopic: document.getElementById('mqttBaseTopic').value
+            };
+
+            try {
+                const res = await fetch(apiBase + '/api/mqtt/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+
+                const result = await res.json();
+                
+                if (result.success) {
+                    showNotification('MQTT gespeichert', 'success');
+                    setTimeout(() => loadMqttStatus(), 1000);
+                } else {
+                    showNotification('Fehler', 'error');
+                }
+            } catch (error) {
+                showNotification('Verbindungsfehler', 'error');
+            }
+        }
+        init();
+
+        
+    </script>
+</body>
+</html>

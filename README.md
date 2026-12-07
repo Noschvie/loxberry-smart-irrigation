@@ -1,0 +1,369 @@
+# 🌱 Smart Irrigation System
+
+Modern web-based irrigation control for Loxone with MQTT integration, weather control and automatic scheduling.
+
+![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Node.js](https://img.shields.io/badge/Node.js-14%2B-brightgreen)
+
+## Features
+
+- 🎛️ **12+ irrigation zones** individually controllable
+- 📱 **Modern web app** with iOS-inspired design (PWA capable)
+- 🔌 **Loxone integration** via REST API
+- 🌦️ **Weather-based control** with rain forecast (Open-Meteo/OpenWeatherMap)
+- 📊 **MQTT support** for soil moisture sensors
+- ⏰ **Scheduling system** for automatic irrigation
+- 🔄 **Irrigation sequences** - control multiple zones in a sequence
+- ⛔ **Safe stop system** - stop all zones AND running sequences immediately
+- ❄️ **Winter lock** for frost protection
+- 📈 **Live logs** and statistics
+- 🔒 **Secure configuration** with example templates
+
+## Requirements
+
+- Loxone Miniserver (Gen1/Gen2/Go)
+- Network access to Miniserver
+
+## Quick Installation
+
+### 3. Create Configuration
+
+```bash
+cp config/config.example.json config/config.json
+nano config/config.json
+```
+
+Adjust:
+- Loxone Miniserver IP address
+- Loxone username and password
+- Required for automatic irrigation: weather provider, location, rain threshold and minimum temperature
+- Optional: MQTT broker details
+
+### 4. Initialize Database
+
+The database will be created automatically on first start.
+
+### 6. Run Setup Wizard
+
+Open in the browser:
+
+```
+http://localhost:8030/setup.html
+```
+
+Configure:
+- Test Loxone connection
+- Select and successfully test a weather provider and configure weather restrictions (required for automatic irrigation)
+- Name zones and assign valves
+- Set the default watering duration per zone
+- Optional: Configure MQTT broker
+
+The Weather Service is required for automatic irrigation. If weather data has not yet been received after startup, or has been unavailable for two hours, scheduled and moisture-based automatic watering is suspended. Manual watering remains independent of weather restrictions; the winter lock still blocks all watering.
+
+Existing weather settings are migrated automatically: legacy `lat`/`lon` become `location.latitude`/`location.longitude`, and `rainAmountThreshold` is retained as `rain.thresholdMm` because the existing scheduler interpreted it as millimeters of forecast precipitation over the next 24 hours. The old `rainThreshold` setting was a rain-probability percentage and is not reused as a millimeter threshold.
+
+## Loxone Configuration
+
+### Create Virtual User
+
+1. Open Loxone Config
+2. **Users → New User**
+3. Name: `irrigation_app`
+4. Rights: **Visualization, Web, Change values**
+5. Set password
+6. **Load into Miniserver (F6)**
+
+### Virtual Outputs (Valves)
+
+Create virtual outputs in Loxone Config:
+
+- `IrrigationValve1` to `IrrigationValve12`
+- Type: **Virtual Output**
+- Usage: Irrigation valve zone X
+
+### Virtual Inputs (Sensors, optional)
+
+For soil moisture sensors:
+
+- `IrrigationMoisture1` to `IrrigationMoisture12`
+- Type: **Virtual Input (Analog)**
+- Unit: **%**
+- Range: **0-100**
+
+## Usage
+
+After installation, the system is accessible at:
+
+```
+http://localhost:8030
+```
+
+### Main Pages
+
+- **Home:** `/` - Overview of all zones
+- **Setup:** `/setup.html` - Configuration & zone management
+- **MQTT:** `/mqtt-config.html` - MQTT broker settings
+- **Schedules:** `/schedules.html` - Automatic irrigation
+- **Logs:** `/logs.html` - Live system logs
+- **Help:** `/help.html` - API documentation
+
+### Main Functions
+
+**Control zone manually:**
+- Use a toggle switch in a web app
+- Standard duration is loaded from DB
+- Or enter custom duration
+
+**Create schedules:**
+- Automatic irrigation at specific times
+- Select weekdays
+- Multiple time windows possible
+
+**Activate winter lock:**
+- In Setup → Winter lock
+- Blocks all irrigation
+- Protection against frost damage
+
+## API Documentation
+
+Complete REST API documentation is available in [API.md](docs/API.md).
+
+### Quick Start
+
+**Start zone:**
+```bash
+curl -X POST http://localhost:8030/api/zones/1/start -H "Content-Type: application/json" -d '{"duration": 15}'
+```
+
+**Stop all zones and sequences:**
+```bash
+curl -X POST http://localhost:8030/api/operations/stop-all
+```
+
+**Get all zones:**
+```bash
+curl http://localhost:8030/api/zones
+```
+
+**Get weather forecast:**
+```bash
+curl http://localhost:8030/api/weather/forecast
+```
+
+### Interactive Documentation
+
+- **Swagger UI:** `http://localhost:8030/docs/swagger-ui.html`
+- **OpenAPI Spec:** `http://localhost:8030/docs/openapi.yaml`
+
+👉 **[Full API Documentation →](docs/API.md)**
+
+## MQTT Integration
+
+### Configuration
+
+Configure MQTT broker at:
+
+```
+http://localhost:8030/mqtt-config.html
+```
+
+### Topics
+
+**Status Updates (automatically sent):**
+
+```
+irrigation/zone/1/state         # on/off
+irrigation/zone/1/moisture      # 0-100
+irrigation/system/wintermode    # true/false
+```
+
+**Sensor Inputs (received):**
+
+```
+irrigation/sensor/moisture1     # 0-100
+irrigation/sensor/moisture2     # 0-100
+```
+
+## 💡 LED Ring Status Display (IrrigationLEDStatus.be)
+
+Optional visual status display for 12 irrigation valves using **WS2812B LED ring** on a Tasmota-capable board (Berry Script).
+
+### Hardware
+
+- **Microcontroller:** Tasmota-capable board
+- **LED Strip:** WS2812B, 12 LEDs (GPIO WS2812, Pin 0)
+- **Valves:** 12 channels, controlled via separate Tasmota device
+
+### Behavior
+
+| State | LED Display |
+|---|---|
+| MQTT not connected | All 12 LEDs **red** |
+| At least 1 valve active | Active valves **green**, inactive **off** |
+| All valves closed | **Idle animation** (yellow running light) |
+
+**Idle Animation:** One LED lights yellow for 1 second, then 10 seconds pause — cyclically through all 12 LEDs.
+
+### Installation
+
+Upload `IrrigationLEDStatus.be` file to Tasmota file system and include in `autoexec.be`:
+
+```berry
+load("IrrigationLEDStatus.be")
+```
+
+On startup, all 12 MQTT topics (`stat/<device>/POWER1`–`POWER12`) are automatically subscribed and respond to `ON`/`OFF` messages.
+
+---
+
+## Tasmota Berry Controller Files
+
+The Berry scripts in `Tasmota/controller/` run on the Tasmota device and provide support for the irrigation controller's I2C peripherals:
+
+- **`autoexec.be`** — runs at Tasmota startup and loads `ads1115data.be` and `pcf8575.be`.
+- **`pcf8575.be`** — initializes a PCF8575 I2C GPIO expander at address `0x24`, provides `switchOn()`/`switchOff()` output control, and initializes its outputs from the device's current power states.
+- **`ads1115data.be`** — reads ADS1115 events, converts the first two analog inputs using a 4–20 mA calibration, and publishes their calculated percentages to `tele/tasmota_5E7444/Analog`. MQTT commands for `Power15` and `Power16` switch these analog inputs on or off.
+- **`mcp23x.dat`** — Tasmota GPIO template configuration for the `MCP23017 GardenControl` device; this is a configuration file, not a Berry script.
+
+Upload the required files to the Tasmota device's file system and ensure the corresponding `load(...)` lines in `autoexec.be` are enabled. The ADS1115 script uses the MQTT topic/device name `tasmota_5E7444`; adjust it to match your Tasmota device before use.
+
+---
+
+## Troubleshooting
+
+### Loxone connection failed
+
+1. Check user in Loxone Config
+2. Verify permissions (Visualization, Web, Change values)
+3. **Load into Miniserver (F6)**
+4. Wait 30 seconds
+5. Re-enter credentials in setup
+6. Test connection
+
+### MQTT not working
+
+1. Check broker address (Format: `mqtt://IP:1883`)
+2. Verify username/password
+3. Check firewall rules
+4. Check broker logs
+
+## Backup & Updates
+
+### Create backup
+
+### Perform update
+
+## Security Notes
+
+- Change default admin password
+- Use secure Loxone credentials
+- Enable HTTPS for remote access
+- Regular backups recommended
+- VPN recommended for external access
+
+## Development & Contribution
+
+### Repository Structure
+
+```
+smartirrigation/
+├── bin/
+│   └── server.js           # Main server
+├── config/
+│   ├── config.json         # Your configuration (not in Git)
+│   └── config.example.json # Example configuration
+├── data/
+│   └── irrigation.db       # SQLite database (not in Git)
+├── webfrontend/html/
+│   ├── index.html          # Main app
+│   ├── setup.html          # Setup wizard
+│   ├── logs.html           # Log viewer
+│   └── help.html           # Documentation
+├── backups/                # Backup directory
+├── package.json
+└── README.md
+```
+
+### Contribution
+
+1. Fork repository
+2. Create feature branch
+3. Test changes
+4. Create pull request
+
+## Support
+
+- **GitHub Issues:** https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation/issues
+- **Documentation:** See `/help.html` in web app
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for detailed history of all versions and features.
+
+## License
+
+MIT License
+
+Copyright (c) 2025 LB Community
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Credits
+
+Developed by Noschvie
+
+**Libraries Used:**
+- Express.js (MIT)
+- better-sqlite3 (MIT)
+- node-cron (MIT)
+- ws (MIT)
+
+**Special Thanks:**
+- Loxone Community
+- Open-Meteo API
+- All Beta Testers
+
+---
+
+**Happy Gardening! 🌱💧**
+
+-----
+
+## 🐳 Docker Installation
+
+### Quick Start with Docker Compose
+```bash
+# Clone repository
+git clone https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation.git
+cd loxberry-smart-irrigation
+
+# Start containers
+docker-compose up -d
+```
+
+Web Interface: `http://localhost:8030`
+
+### Volumes
+
+- `/app/data` - SQLite database
+- `/app/config` - Configuration files
+- `/app/backups` - Backup files
+- `/app/logs` - Log files
+
+-----
