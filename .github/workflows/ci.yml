@@ -4,9 +4,10 @@ on:
   push:
     branches-ignore:
       - main
+      - development
   pull_request:
     branches:
-      - main
+      - _development
   workflow_call:
 
 permissions:
