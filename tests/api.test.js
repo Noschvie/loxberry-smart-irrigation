@@ -12,6 +12,9 @@ beforeAll(async () => {
     // Test-Datenbank erstellen
     const testDbPath = path.join(__dirname, '..', 'data', 'test.db');
 
+    // Datenverzeichnis sicherstellen
+    fs.mkdirSync(path.dirname(testDbPath), { recursive: true });
+
     // Alte Test-DB löschen
     if (fs.existsSync(testDbPath)) {
         fs.unlinkSync(testDbPath);
