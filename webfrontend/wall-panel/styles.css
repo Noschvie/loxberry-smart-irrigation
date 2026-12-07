@@ -25,6 +25,11 @@
   padding: 0;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: 'DM Mono', monospace;
   background: var(--bg);
@@ -34,6 +39,17 @@ body {
   grid-template-rows: auto 1fr auto;
   overflow-y: auto;
   overflow-x: hidden;
+  /* iPad/Safari: Notch, Home-Indikator und Statusleiste im Vollbildmodus */
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
+           env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Safari-Browserleisten ändern die sichtbare Höhe; 100vh wäre dort zu hoch */
+@supports (height: 100dvh) {
+  body {
+    height: 100dvh;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -223,8 +239,32 @@ footer {
   }
 }
 
+@supports (height: 100dvh) {
+  .panel {
+    max-height: calc(100dvh - 280px);
+  }
+
+  @media (max-width: 1024px) {
+    .panel {
+      max-height: calc(100dvh - 260px);
+    }
+  }
+
+  @media (max-width: 600px) {
+    .panel {
+      max-height: none;
+    }
+  }
+}
+
 .panel:hover {
-  box-shadow: 0 6px 28px rgba(26,23,20,.10);
+  box-shadow: var(--shadow);
+}
+
+@media (hover: hover) {
+  .panel:hover {
+    box-shadow: 0 6px 28px rgba(26,23,20,.10);
+  }
 }
 
 .panel-accent-bar {

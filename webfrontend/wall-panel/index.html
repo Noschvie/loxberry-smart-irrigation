@@ -304,12 +304,25 @@
   // ─── IRRIGATION (Panel 4) ────────────────────────────────
   const DAY_NAMES = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 
+  // API-Vertrag: days ist ein JSON-String wie "[1,3,5]"; CSV nur als Rückfall
+  function parseScheduleDays(days) {
+    let list = days;
+    if (typeof days === 'string') {
+      try {
+        list = JSON.parse(days);
+      } catch (e) {
+        list = days.split(',');
+      }
+    }
+    if (!Array.isArray(list)) return [];
+    return list.map(d => parseInt(String(d).trim(), 10)).filter(n => n >= 0 && n <= 6);
+  }
+
   function nextScheduleTime(schedule) {
     // Liefert das nächste Date-Objekt wann dieser Schedule läuft
     const now = new Date();
     const [h, m] = (schedule.time || '00:00').split(':').map(Number);
-    const enabledDays = (schedule.days || '')
-            .split(',').map(d => parseInt(d.trim())).filter(n => !isNaN(n));
+    const enabledDays = parseScheduleDays(schedule.days);
     // days: 0=So,1=Mo,...,6=Sa (wie JS getDay())
 
     for (let offset = 0; offset < 8; offset++) {
@@ -397,26 +410,55 @@
   }
 
   // ─── WEBSOCKET — Echtzeit Zone-Updates ───────────────────
+  // Genau eine Verbindung und höchstens ein geplanter Reconnect, auch nach
+  // iPad-Ruhezustand, Tabwechsel oder Wiederherstellung aus dem Browsercache.
+  const WS_RETRY_MS = 5000;
+  let ws = null;
+  let wsConnecting = false;
+  let wsRetryTimer = null;
+
+  function scheduleWebSocketRetry() {
+    if (wsRetryTimer || document.hidden) return;
+    wsRetryTimer = setTimeout(() => {
+      wsRetryTimer = null;
+      initWebSocket();
+    }, WS_RETRY_MS);
+  }
+
   async function initWebSocket() {
-    // Port vom Server laden
+    if (wsConnecting) return;
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+    if (wsRetryTimer) {
+      clearTimeout(wsRetryTimer);
+      wsRetryTimer = null;
+    }
+    wsConnecting = true;
+
     let wsPort;
     try {
       const response = await fetch('/api/config/ws-port');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const config = await response.json();
       wsPort = config.wsPort;
     } catch (e) {
       console.error('❌ WebSocket-Port konnte nicht geladen werden:', e);
+      wsConnecting = false;
+      setWsStatus(false);
+      scheduleWebSocketRetry();
       return;
     }
 
-    const wsHost = window.location.hostname;
-    const ws = new WebSocket(`ws://${wsHost}:${wsPort}`);
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(`${protocol}//${window.location.hostname}:${wsPort}`);
+    ws = socket;
+    wsConnecting = false;
 
-    ws.addEventListener('open', () => {
+    socket.addEventListener('open', () => {
       console.log('🔌 WebSocket verbunden');
+      setWsStatus(true);
     });
 
-    ws.addEventListener('message', (event) => {
+    socket.addEventListener('message', (event) => {
       try {
         const msg = JSON.parse(event.data);
 
@@ -439,14 +481,16 @@
       }
     });
 
-    ws.addEventListener('error', (e) => {
+    socket.addEventListener('error', (e) => {
       console.warn('WebSocket Fehler:', e);
-      setStatus(false);
     });
 
-    ws.addEventListener('close', () => {
+    socket.addEventListener('close', () => {
+      if (ws !== socket) return;
+      ws = null;
+      setWsStatus(false);
       console.log('🔌 WebSocket getrennt — reconnect in 5s');
-      setTimeout(initWebSocket, 5000);
+      scheduleWebSocketRetry();
     });
   }
 
@@ -469,19 +513,61 @@
     });
   }
 
+  // REST- und Live-Status getrennt führen, damit ein veralteter Stand erkennbar ist
+  let restOk = null;
+  let wsOk = null;
+
+  function renderStatus() {
+    const dot = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    if (restOk === false) {
+      dot.className = 'status-dot error';
+      text.textContent = 'Fehler';
+    } else if (wsOk === false) {
+      dot.className = 'status-dot error';
+      text.textContent = 'Live getrennt';
+    } else {
+      dot.className = 'status-dot';
+      text.textContent = restOk ? 'Verbunden' : 'Verbinde…';
+    }
+  }
+
   function setStatus(ok) {
-    document.getElementById('statusDot').className  = ok ? 'status-dot' : 'status-dot error';
-    document.getElementById('statusText').textContent = ok ? 'Verbunden' : 'Fehler';
+    restOk = ok;
+    renderStatus();
+  }
+
+  function setWsStatus(ok) {
+    wsOk = ok;
+    renderStatus();
   }
 
   // ─── INIT & AUTO-REFRESH ──────────────────────────────────
-  fetchWeather();
-  fetchForecast();
-  fetchIrrigation();
+  function refreshAll() {
+    tickClock();
+    fetchWeather();
+    fetchForecast();
+    fetchIrrigation();
+  }
+
+  function resume() {
+    if (document.hidden) return;
+    refreshAll();
+    initWebSocket();
+  }
+
+  renderStatus();
+  refreshAll();
   initWebSocket();
   setInterval(fetchWeather,     5 * 60 * 1000);
   setInterval(fetchForecast,    5 * 60 * 1000);
   setInterval(fetchIrrigation,      30 * 1000);
+
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) resume();
+  });
+  window.addEventListener('online', resume);
 </script>
 </body>
 </html>
