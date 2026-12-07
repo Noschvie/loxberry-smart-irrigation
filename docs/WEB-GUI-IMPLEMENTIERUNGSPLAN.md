@@ -1,0 +1,337 @@
+# Implementierungsplan fuer den Smart-Irrigation-Viewer
+
+## 1. Ziel und Geltungsbereich
+
+Dieser Plan ordnet die Umsetzung der neuen Go-Web-GUI in abgrenzbare Schritte.
+Die [Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md) bleibt fuer Funktionen,
+Schnittstellen, Gestaltung und Abnahme massgeblich. Dieser Plan fuehrt keine
+neuen Backend-Funktionen ein und ersetzt keine dort noch offene Entscheidung.
+
+Das bestehende Node-Backend bleibt fuer Bewaesserung, Datenbank, Zeitplaene,
+MQTT und Wetter zustaendig. Der neue Viewer wird als eigenes Docker-Image
+`smart-irrigation-viewer` fuer `linux/amd64` und `linux/arm64` ausgeliefert.
+Die GUI ist zunaechst deutsch; das eigenstaendige Wall-Panel behaelt sein
+Erscheinungsbild weitgehend und wird fuer das iPad optimiert.
+
+```text
+Browser -- HTTPS --> Reverse-Proxy --> Smart-Irrigation-Viewer
+                                         |-- OIDC --> Keycloak
+                                         |-- REST und WebSocket --> Backend
+
+LAN-Automation ------------- Port 8030 --------------------------> Backend-REST
+```
+
+In **Stufe 1** bleiben direkte REST-Aufrufe auf Port 8030 ohne Anmeldung im
+LAN erreichbar. Das ist eine bewusste Ausnahme: Wer den Port erreicht, kann
+Keycloak und GUI-Rollen umgehen. Port 8030 darf nicht aus dem Internet
+erreichbar sein. In **Stufe 2** werden die Maschinenzugriffe auf geschuetzte
+Service-Accounts umgestellt und der direkte Backend-Port wird geschlossen.
+Alte GUI-Links werden manuell angepasst; Weiterleitungen sind nicht vorgesehen.
+
+## 2. Spezifikationen und Gestaltungsreferenzen
+
+| Dokument | Verwendung |
+|---|---|
+| [Smart-Irrigation Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md) | Verbindliche Irrigation-Funktionen, Backend-Vertraege, Entscheidungen und Abnahmekriterien. |
+| [Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md) | Bekannte Backend-Grenzen und separat zu entscheidende Verbesserungen; keine Voraussetzung fuer eine stillschweigende Backend-Aenderung. |
+| [Responsive-Web-GUI-Spezifikation v0.6 des Syslog Viewers](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md) | Referenz fuer Shell, Navigation, responsive Verhalten, Themes und Barrierefreiheit. Die konkrete Uebernahme und ihre Grenzen stehen in [Irrigation-Spezifikation 11.1](WEB-GUI-SPEZIFIKATION.md#111-referenz-und-geltungsbereich). |
+| [Viewer-Design v0.2](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/design/viewer-design-v0.2.md), [Viewer-CSS](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/app.css) und [Kontrastbericht](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6-contrast-report.md) | Ergaenzende Gestaltungs-, Token- und Kontrastreferenzen; v0.6 hat gegenueber aelteren Vorgaben Vorrang. Kontrastausnahmen gelten nicht pauschal fuer Irrigation. |
+| [TasmoFleet-Designsystem](https://github.com/hellwand/tasmofleet/blob/7431709b5f6ed5a50d322b8dbaf16072b4e7607e/docs/spec/design-system.md) | Weitere Referenz fuer semantische Tokens und Gestaltung; Abweichungen zur Viewer-Referenz sind in der Irrigation-Spezifikation benannt. |
+| [Viewer-Deployment](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/deployment.md) und [Viewer-OIDC-Konfiguration](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/config/config.go) | Vorbild fuer HTTPS, Reverse-Proxy, `BASE_PATH`, Keycloak und Callback; Irrigation-spezifische Abweichungen stehen in Abschnitt 11.9 der GUI-Spezifikation. |
+| [Viewer-Lizenz](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/LICENSE) und [Geist-OFL](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/geist-OFL.txt) | Lizenz- und Hinweispflichten vor Wiederverwendung von Code, CSS und Schriften pruefen. |
+
+Die externen Referenzen sind auf die in der GUI-Spezifikation genannten
+Commits festgelegt. Syslog-Funktionen, Datenhaltung und Architektur werden
+nicht automatisch uebernommen. Bei fachlichen Fragen und Backend-Vertraegen
+hat die Irrigation-Spezifikation Vorrang.
+
+## 3. Reihenfolge und Abhaengigkeiten
+
+| Schritt | Ergebnis | Voraussetzung |
+|---|---|---|
+| 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren | GUI-Spezifikation |
+| 2 | Separates Go-Grundgeruest und Testumgebung | 1 |
+| 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
+| 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
+| 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
+| 6 | Dashboard und Wetter | 4, 5 |
+| 7 | Planung und Administration | 4, 5 |
+| 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
+| 9 | Wall-Panel im neuen Viewer | 3, 4 |
+| 10 | Images, Compose und Deployment | 2 bis 4; endgueltiger Release nach 6 bis 9 |
+| 11 | Gesamtabnahme und Einfuehrung von Stufe 1 | 1 bis 10 |
+| 12 | Service-Accounts und Schliessen von Port 8030 | Stufe 1 und Migration der Maschinenzugriffe |
+
+Designarbeit in Schritt 5 kann nach dem Grundgeruest parallel zur
+Authentifizierung und Backend-Anbindung laufen. Die fachlichen Ansichten
+koennen nach ihren jeweiligen Grundlagen parallel entstehen. Docker-Builds
+koennen frueh vorbereitet werden; eine Freigabe erfolgt erst nach der
+Gesamtabnahme.
+
+## 4. Umsetzungsschritte
+
+### 4.1 Entscheidungen und Spezifikationsluecken klaeren
+
+- Navigation und mobile Shell (O-01), maximale Inhaltsbreite (O-02) sowie
+  Akzentfarbe (O-03) vor dem Bau der gemeinsamen UI festlegen.
+- Go-Renderingstrategie und Wiederverwendung einschliesslich Lizenzpruefung
+  (O-06) festlegen. `templ`/HTMX nach Viewer-Vorbild sind eine Moeglichkeit,
+  aber noch keine Entscheidung.
+- Empfehlungen aus Abschnitt 10 gemaess O-09 vor dem jeweils betroffenen
+  Schritt entscheiden, insbesondere Zeitplan-Aktivstatus,
+  Sequenzreihenfolge und Reconnect-Abgleich.
+- Die Berechtigungsgrenze fuer das Dashboard konkretisieren: Es benoetigt
+  Regen-Schwellenwert und Prognosehorizont, waehrend
+  `GET /api/settings/config` Admins vorbehalten ist. Ein moeglicher Ansatz
+  ist eine serverseitige, auf diese Dashboard-Werte beschraenkte Ausgabe;
+  die Gesamtkonfiguration bleibt geschuetzt. Die gewaehlte Loesung in der
+  Spezifikation festhalten, ohne den Backend-Vertrag zu aendern.
+
+**Fertig, wenn:** Die fuer das Grundgeruest und den jeweiligen UI-Schritt
+noetigen Entscheidungen dokumentiert und offene Folgeentscheidungen erkennbar
+sind.
+
+**Referenzen:** [Entscheidungen 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
+[Dashboard 4.4](WEB-GUI-SPEZIFIKATION.md#44-wetteruebersicht),
+[Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen).
+
+### 4.2 Go-Viewer und Testgrundlage anlegen
+
+- Eigenes Go-Projekt mit Startpunkt, Konfigurationsvalidierung,
+  strukturiertem Fehlerverhalten und eingebundenen GUI-Assets anlegen.
+- Routen und Asset-URLs zentral fuer Root und `BASE_PATH` erzeugen;
+  `/healthz` im Root und unter dem Unterpfad ohne fachliche Daten anbieten.
+- Automatisierte Go-Tests und CI ergaenzen; Backend und dessen bestehende
+  Tests bleiben eigenstaendig. Fuer Entwicklung und Tests Backend und
+  OIDC-Gegenstelle isoliert simulieren koennen.
+
+**Fertig, wenn:** Das Grundgeruest separat startet, Konfigurationsfehler
+meldet und Healthcheck sowie Routen im Root und Unterpfad testbar sind.
+
+**Referenzen:** [Technische Grenzen 11.6](WEB-GUI-SPEZIFIKATION.md#116-technische-grenzen-der-uebernahme),
+[HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak).
+
+### 4.3 Keycloak, Sitzungen und GUI-Rollen
+
+- OIDC Authorization Code mit vertraulichem Client, Callback-Pruefung,
+  `state`, `nonce`, Tokenvalidierung und serverseitiger Sitzung umsetzen.
+  Fehlende oder ungueltige OIDC-Konfiguration darf die GUI nicht ungeschuetzt
+  starten.
+- `irrigation-users` und `irrigation-admins` gemaess Rollenmatrix auswerten;
+  ohne passende Rolle keinen fachlichen Zugriff gewaehren.
+- Sitzungen auf maximal 48 Stunden ab Anmeldung begrenzen, Token bei Bedarf
+  serverseitig erneuern und bei fehlgeschlagener Erneuerung beenden.
+  Abmeldung beendet die lokale und die Keycloak-Sitzung.
+- Sichere Cookies und CSRF-Schutz fuer schreibende Aktionen und Abmeldung
+  vorsehen; Geheimnisse nicht im Browser-Storage oder in Logs ablegen.
+- Ablauf, Abmeldung und Rollenwechsel mit kontrollierbarer Testzeit pruefen;
+  bestehende WebSocket-Verbindungen muessen bei Sitzungsende geschlossen werden.
+
+**Fertig, wenn:** Anmeldung, Rollenauswertung, Fehlerfaelle und Sitzungsende
+mit der Testgegenstelle funktionieren. Die Durchsetzung fuer REST und
+WebSocket folgt in Schritt 4; S01, S04 und S05 werden insgesamt in Schritt 11
+abgenommen.
+
+**Referenzen:** [SSO/OIDC 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
+[Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),
+[Abnahme 12](WEB-GUI-SPEZIFIKATION.md#12-abnahmegrundlage-fuer-die-spaetere-implementierung).
+
+### 4.4 REST- und WebSocket-Anbindung
+
+- Backend-REST ueber den Viewer unter derselben Origin anbinden.
+  Die Positivliste aus Abschnitt 7.2 und die Berechtigungen je Methode und
+  Pfad serverseitig durchsetzen; verweigerte Aufrufe nicht weiterleiten.
+- Anfrage- und Antwortvertraege erhalten: nackte Arrays, optionale Felder,
+  `null` gegenueber `0`, JSON-String `days` und `success: false` beachten.
+  Unsichere Schreibaktionen nach Timeout nicht automatisch wiederholen.
+- WebSocket unter derselben Origin hinter HTTPS/WSS weiterleiten.
+  Anmeldung, Rolle und Origin beim Verbindungsaufbau pruefen; bei Ablauf
+  oder Abmeldung auch bereits offene Verbindungen schliessen.
+- Zonen- und Feuchtigkeitsereignisse, Verbindungsfehler, Reconnect und
+  REST-Abgleich abdecken. Der Browser benoetigt keinen direkten Backend-WS-Port.
+
+**Fertig, wenn:** Erlaubte GUI-Aufrufe funktionieren, nicht erlaubte oder
+anonyme Aufrufe das Backend nicht erreichen und die geschuetzte
+WebSocket-Weiterleitung funktioniert. Die Darstellung und Wiederaufnahme der
+Live-Daten werden mit Dashboard und Wall-Panel sowie in Schritt 11 abgenommen.
+
+**Referenzen:** [Backend-Vertrag 7](WEB-GUI-SPEZIFIKATION.md#7-unveraenderliche-backend-schnittstelle),
+[Endpunktmatrix 7.2](WEB-GUI-SPEZIFIKATION.md#72-endpunktmatrix-des-gui-core),
+[Live-Daten 8](WEB-GUI-SPEZIFIKATION.md#8-live-daten-und-aktualisierungszyklen).
+
+### 4.5 Gemeinsames Design und Komponenten
+
+- App-Shell mit oberer Navigation, Statusleiste und Sprunglink sowie
+  wiederverwendbare Karten, Formulare, Statusanzeigen und Dialoge umsetzen.
+- Responsive Regeln, Touch-Ziele, Tastaturbedienung, Fokus und Kontraste
+  nach GUI-Spezifikation pruefen. Hell, Dunkel und Auto ohne Theme-Aufblitzen
+  anbieten.
+- Oberflaechentexte auf Deutsch zentral pflegen; Englisch und
+  Sprachumschaltung sind nicht Teil der ersten Lieferung.
+
+**Fertig, wenn:** Eine Beispielseite auf den Referenzgroessen und mit beiden
+Themes bedienbar ist und die Grundlagen von V01 bis V06 sowie S03 pruefbar
+sind. Die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
+
+**Referenzen:** [App-Shell 11.2](WEB-GUI-SPEZIFIKATION.md#112-app-shell-und-navigation),
+[Responsive Layout 11.3](WEB-GUI-SPEZIFIKATION.md#113-responsive-layout-und-geraete),
+[Design und Barrierefreiheit 11.4](WEB-GUI-SPEZIFIKATION.md#114-design-tokens-themes-und-barrierefreiheit),
+Viewer- und TasmoFleet-Referenzen in Abschnitt 2 dieses Plans.
+
+### 4.6 Dashboard und Wetter
+
+- Alle gelieferten Zonen anzeigen und manuelles Starten/Stoppen sowie den
+  bestaetigungspflichtigen globalen Stopp anbinden.
+- Wetteruebersicht und 24h-Regenvorhersage inklusive Lade-, Fehler- und
+  veralteter Datenzustaende umsetzen; fehlende Providerdaten nicht erfinden.
+- Zonen und Wetter nach der Refresh-Matrix aktualisieren. REST-,
+  WebSocket-, Wetter- und MQTT-Status getrennt darstellen.
+- Backend-Grenzen sichtbar halten: Ein Start ist keine physische
+  Ventilbestaetigung, der globale Stopp kein garantierter Not-Aus.
+
+**Fertig, wenn:** A01 bis A06, A19 und A20 sowie die zugehoerigen Live-,
+Fehler- und Responsive-Kriterien fuer diese Ansichten erfuellt sind.
+
+**Referenzen:** [Dashboard 4](WEB-GUI-SPEZIFIKATION.md#4-dashboard-und-manuelle-steuerung),
+[Regenvorhersage 6.1](WEB-GUI-SPEZIFIKATION.md#61-24h-regenvorhersage),
+[Backend-Issues BE-01 und BE-02](BACKEND-ISSUES-WEB-GUI.md).
+
+### 4.7 Planung und Administration
+
+- Sequenzen anzeigen, starten, erstellen, bearbeiten und nach Bestaetigung
+  loeschen; Zeitplaene anzeigen, bearbeiten, aktivieren und deaktivieren.
+- Setup fuer Wetter und Loxone-Test, Zonenverwaltung, Wintersperre,
+  Saisonfaktoren, Daily-Check, MQTT/Sensoren und Datenexport portieren.
+- Vorhandene Payloads und Speichergrenzen beibehalten, insbesondere
+  `days` als JSON-String, numerische Aktivflags und getrennte Speicheraktionen.
+  Admin-Aktionen bleiben fuer `irrigation-users` serverseitig gesperrt.
+- Backend-Grenzen wie unvollstaendige physische Rueckmeldung und den
+  tatsaechlichen Exportumfang nicht als behoben darstellen.
+
+**Fertig, wenn:** A07 bis A18 einschliesslich Berechtigungen, Bestaetigungen
+und Backend-Fehlerfaellen erfuellt sind.
+
+**Referenzen:** [Konfiguration und Verwaltung 5](WEB-GUI-SPEZIFIKATION.md#5-konfiguration-und-verwaltung),
+[Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),
+[Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md).
+
+### 4.8 Logs, Hilfe und API-Dokumentation
+
+- Systemlogs mit Zeilenanzahl, lokaler Suche, Refresh und optionalem
+  Auto-Refresh umsetzen. Clear leert nur die Anzeige; Logtexte escapen.
+- Hilfetexte und API-Verweise an die tatsaechlichen Vertraege und Grenzen
+  anpassen.
+- Swagger-UI und OpenAPI fuer Admins separat anbieten; `BASE_PATH`,
+  Rollenpruefung und CSRF-Schutz auch bei interaktiven API-Aufrufen beachten.
+  Nicht freigegebene Backend-Endpunkte bleiben gesperrt.
+
+**Fertig, wenn:** A21 und V09 erfuellt sind und API-Dokumentation nur mit
+Admin-Berechtigung nutzbar ist.
+
+**Referenzen:** [Systemlogs 6.2](WEB-GUI-SPEZIFIKATION.md#62-systemlogs),
+[Hilfe und API-Dokumentation 6.3](WEB-GUI-SPEZIFIKATION.md#63-hilfe-und-interaktive-api-dokumentation).
+
+### 4.9 Wall-Panel integrieren
+
+- Bestehendes Erscheinungsbild und rein lesenden Umfang erhalten;
+  normale Keycloak-Anmeldung und die bestehenden GUI-Rollen verwenden.
+- REST und WebSocket auf den geschuetzten Viewer-Einstieg und `BASE_PATH`
+  umstellen, statt den Backend-WS-Port direkt im Browser zu verwenden.
+- Dynamische Viewporthoehe, Safe Areas, Orientierung und Touch auf dem iPad
+  beruecksichtigen. Nach Ruhezustand REST-Daten abgleichen und eine
+  unterbrochene Verbindung ohne doppelte Timer oder Verbindungen erneuern.
+- Sitzungsablauf und veraltete oder nicht verfuegbare Daten sichtbar machen;
+  kein anonymer Kiosk-Fallback.
+
+**Fertig, wenn:** A24 und W01 bis W03 einschliesslich Safari auf iPadOS bei
+820 x 1180 und 1180 x 820 CSS-px erfuellt sind.
+
+**Referenzen:** [Wall-Panel 6.4](WEB-GUI-SPEZIFIKATION.md#64-wall-panel),
+[Refresh-Matrix 8.2](WEB-GUI-SPEZIFIKATION.md#82-bestehende-refresh-matrix),
+[Abnahme 12](WEB-GUI-SPEZIFIKATION.md#12-abnahmegrundlage-fuer-die-spaetere-implementierung).
+
+### 4.10 Images und Deployment
+
+- Eigenes Viewer-Image und Publish-Pipeline fuer `linux/amd64` und
+  `linux/arm64` erstellen; ein Versionstag verweist auf beide Varianten.
+  Die bestehende Pipeline fuer das Node-Backend ersetzt dies nicht.
+- Beide Plattformvarianten starten und grundlegende HTTP-/OIDC-Erreichbarkeit
+  pruefen, gegebenenfalls mit QEMU; nach dem Push das Manifest pruefen.
+  Secrets und umgebungsspezifische Zugangsdaten bleiben ausserhalb des Images.
+- Compose-Beispiel mit Viewer und Backend bereitstellen. Backend-REST und
+  WebSocket sind intern erreichbar, der Backend-WS-Port wird nicht auf dem
+  Host veroeffentlicht.
+- Port 8030 in Stufe 1 auf das LAN begrenzen: passende Hostbindung und
+  Netzwerk-/Firewallregeln konfigurieren und die Erreichbarkeit aus LAN und
+  von ausserhalb pruefen. Eine reine Compose-Portfreigabe auf allen
+  Interfaces belegt keine LAN-Begrenzung.
+- HTTPS-Proxy mit WebSocket-Upgrade, Root-/Unterpfadbetrieb,
+  Callback-URLs, Keycloak-Client und Rollen dokumentieren.
+
+**Fertig, wenn:** D01 bis D03 und S06 fuer die neue GUI nachgewiesen sind und
+die Betriebsdokumentation die ungeschuetzte LAN-Ausnahme klar benennt.
+
+**Referenzen:** [Docker und Betriebsmodell 11.8](WEB-GUI-SPEZIFIKATION.md#118-docker-auslieferung-fuer-amd64-und-arm64),
+[HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
+Viewer-Deployment in Abschnitt 2 dieses Plans.
+
+### 4.11 Gesamtabnahme und Einfuehrung
+
+- Kriterien A01 bis A26, V01 bis V09, D01 bis D03, S01 bis S06 und W01 bis W03
+  aus Abschnitt 12 der GUI-Spezifikation abdecken. R01 bis R04 gelten nach
+  bewusster Uebernahme der jeweiligen Empfehlung.
+- Das Zusammenspiel mit einem echten Keycloak und dem bestehenden Backend
+  pruefen: Rollen, Logout, abgelaufene Sitzung, HTTPS, Unterpfad, REST und
+  WebSocket. Ablauf der 48 Stunden automatisiert mit kontrollierbarer Zeit
+  pruefen, nicht durch zweitaegiges Warten.
+- Layout, Tastatur, Kontrast und Touch auf den spezifizierten Groessen sowie
+  das Wall-Panel auf Safari/iPad pruefen. Browser-Emulation allein ist kein
+  Nachweis fuer das Verhalten nach iPad-Ruhezustand.
+- Steuerungs- und Fehlertests gegen simulierte Geraete bzw. eine isolierte
+  Testumgebung ausfuehren; reale Bewaesserung nicht unbeabsichtigt ausloesen.
+- Rollout und Rueckfall dokumentieren, vorhandene Backend-Daten und
+  -Konfiguration erhalten und alte GUI-Links manuell umstellen.
+
+**Fertig, wenn:** Die Abnahmekriterien fuer Stufe 1 erfuellt, verbleibende
+Backend-Grenzen dokumentiert und Viewer sowie Backend gemeinsam betriebsbereit
+sind. Die direkte LAN-API auf Port 8030 bleibt dabei bewusst ungeschuetzt.
+
+**Referenzen:** [Abnahme 12](WEB-GUI-SPEZIFIKATION.md#12-abnahmegrundlage-fuer-die-spaetere-implementierung),
+[Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md).
+
+### 4.12 Spaetere Stufe: Service-Accounts und API-Migration
+
+- Bestehende Automationen und ihre verwendeten Endpunkte erfassen. Die
+  Positivliste aus Abschnitt 7.2 deckt den GUI-Core ab; weitere benoetigte
+  Backend-Endpunkte nur nach ausdruecklicher Entscheidung aufnehmen.
+- Keycloak-Service-Accounts per Client-Credentials-Flow anbinden.
+  `irrigation-api-read` erlaubt freigegebene `GET`-Aufrufe,
+  `irrigation-api-write` freigegebene `POST`-, `PUT`- und `DELETE`-Aufrufe.
+  Fuer beide Rechte sind beide Rollen erforderlich.
+- Bearer-Token einschliesslich Signatur, Aussteller, Ablauf, Zielgruppe und
+  Rolle pruefen. API-Rollen eroeffnen weder GUI-Sitzung noch WebSocket-Zugriff.
+- Automationen schrittweise auf den geschuetzten Viewer-Einstieg umstellen,
+  Rechte und Fehlerfaelle pruefen und danach die direkte Host-Freigabe von
+  Port 8030 entfernen.
+
+**Fertig, wenn:** S07 erfuellt ist, benoetigte Automationen erfolgreich ueber
+Service-Accounts laufen und der Backend-REST-Port nicht mehr direkt auf dem
+Host veroeffentlicht ist.
+
+**Referenzen:** [Stufenmodell 11.8](WEB-GUI-SPEZIFIKATION.md#118-docker-auslieferung-fuer-amd64-und-arm64),
+[Service-Account-Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),
+[Abnahme 12](WEB-GUI-SPEZIFIKATION.md#12-abnahmegrundlage-fuer-die-spaetere-implementierung).
+
+## 5. Uebergangsrisiken
+
+- Die bisherige Compose-Konfiguration veroeffentlicht Backend-REST und
+  WebSocket auf dem Host. Die LAN-Begrenzung fuer 8030 und das Schliessen
+  des direkten WS-Ports muessen beim Deployment ausdruecklich umgesetzt werden.
+- Die alte GUI kann ueber Port 8030 in Stufe 1 noch erreichbar sein. Wenn der
+  direkte WS-Port nicht mehr veroeffentlicht wird, funktioniert dort die
+  bisherige direkte WebSocket-Liveverbindung nicht mehr.
+- Die Viewer-Anmeldung schuetzt den weiterhin direkt erreichbaren LAN-Port
+  nicht. Diese Ausnahme endet erst nach Migration der Service-Accounts.
+- Backend-Issues, insbesondere BE-01 und BE-02, werden durch ein neues
+  Frontend nicht automatisch behoben. Die GUI darf keine weitergehenden
+  Sicherheits- oder Ausfuehrungsgarantien behaupten.

@@ -27,6 +27,9 @@ die iPad-Optimierung des Wall-Panels bei weitgehend erhaltenem Erscheinungsbild,
 ein eigenes GUI-Image sowie die Rollen `irrigation-users` und
 `irrigation-admins`. Die Einzelheiten stehen in 6.4 und 11.8 bis 11.10.
 
+Der [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md) ordnet die
+Umsetzungsschritte und ihre Abhaengigkeiten.
+
 Stand: 2026-12-07. Analysierter Smart-Irrigation-Repository-Commit:
 `4f028256514351f57d168c18beee8859b7ed2a46`.
 Der festgehaltene Viewer-Referenzstand steht in Abschnitt 11.1.
@@ -1070,9 +1073,10 @@ ungeprueften Forwarded-Headern abgeleitet werden.
 
 Ein Login vor der GUI schuetzt nicht automatisch die bestehenden direkten
 Backend- und WebSocket-Zugaenge. Der festgelegte Keycloak-Zugriffsschutz nach
-11.9 muss alle erreichbaren Zugangswege erfassen; die Viewer-Rolle
-`syslog-viewer` ist keine Irrigation-Berechtigung. Keine neue Layoutanforderung
-darf eine Aenderung der bestehenden Backend-API voraussetzen.
+11.9 muss die Zugriffe ueber den Viewer erfassen. Der in Stufe 1 direkt im LAN
+erreichbare Backend-REST-Port ist die befristete Ausnahme nach 11.8; die
+Viewer-Rolle `syslog-viewer` ist keine Irrigation-Berechtigung. Keine neue
+Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 
 ### 11.7 Festgelegte und offene Entscheidungen
 
@@ -1107,8 +1111,9 @@ umgebungsspezifischen Zugangsdaten ins Image einbauen.
 Die Go-GUI wird als **eigenes Image** ausgeliefert, getrennt vom bestehenden
 Node-Backend-Image. Gruende: Das Backend bleibt unveraendert, OIDC und
 Rollenpruefung liegen ausschliesslich in der GUI, beide Images haben
-unabhaengige Build- und Release-Zyklen, und die GUI wird zur einzigen
-veroeffentlichten Zugriffsschicht.
+unabhaengige Build- und Release-Zyklen, und die GUI wird zur einzigen extern
+veroeffentlichten Zugriffsschicht. Der direkte Backend-REST-Zugang im LAN ist
+die nachfolgend beschriebene Ausnahme in Stufe 1.
 
 Betriebsmodell:
 
