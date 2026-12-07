@@ -2,9 +2,10 @@
 
 ## 1. Zweck, Geltungsbereich und Verbindlichkeit
 
-Diese Reverse-Spezifikation beschreibt die Funktionen, Daten, Bedienablaeufe und
-Backend-Vertraege der vorhandenen Anwendung unter `webfrontend`. Sie ist die
-fachliche Grundlage fuer eine spaetere Web-GUI-Implementierung in Go.
+Diese Spezifikation beschreibt die Funktionen, Daten, Bedienablaeufe und
+Backend-Vertraege der vorhandenen Anwendung unter `webfrontend` sowie
+Gestaltungsvorgaben fuer deren Nachfolger. Sie ist die fachliche Grundlage fuer
+eine spaetere Web-GUI-Implementierung in Go.
 
 **Das bestehende Backend bleibt unveraendert.** Die Go-Anwendung ersetzt die
 Praesentationsschicht, nicht Bewaesserungssteuerung, Datenbank, Scheduler,
@@ -15,20 +16,16 @@ Moegliche spaetere Korrekturen und additive Erweiterungen sind separat in der
 [Backend-Issue-Liste](BACKEND-ISSUES-WEB-GUI.md) erfasst. Sie sind Vorschlaege
 und aendern den hier beschriebenen aktuellen Backend-Vertrag nicht.
 
-**Das bestehende Layout ist nicht Bestandteil dieser Spezifikation.** Anordnung,
-Navigationselemente, Karten, Dialogdarstellung, Farben, Schriftarten, Icons,
-Breakpoints und Diagrammbibliothek koennen ersetzt werden. Die Gestaltung soll
-im naechsten Schritt anhand der Web-GUI-Spezifikation des `/viewer` aus dem
-Projekt `phylax-syslog-servive` erfolgen.
+**Das bestehende Layout ist keine Portierungsvorgabe.** Die Gestaltung der
+neuen GUI orientiert sich am Phylax Syslog Viewer. Die konkret uebernommenen
+Darstellungs- und Bedienregeln stehen in Abschnitt 11; Irrigation-Funktionen
+und Backend-Vertraege bleiben diejenigen dieses Dokuments. Viewer-spezifische
+Funktionen, Authentifizierung und Architektur werden nicht automatisch
+uebernommen.
 
-Die Viewer-Spezifikation wurde fuer dieses Dokument nicht bereitgestellt oder
-ausgewertet. Es wird deshalb keine Aussage ueber deren konkrete Komponenten,
-Go-Frameworks, Authentifizierung oder Deployment getroffen. Bei der Zusammenfuehrung
-liefert diese Spezifikation die Irrigation-Funktionen und API-Vertraege; die
-Viewer-Spezifikation liefert die Darstellungs- und Bedienkonventionen.
-
-Stand: 2026-12-07. Analysierter Repository-Commit:
+Stand: 2026-12-07. Analysierter Smart-Irrigation-Repository-Commit:
 `4f028256514351f57d168c18beee8859b7ed2a46`.
+Der festgehaltene Viewer-Referenzstand steht in Abschnitt 11.1.
 
 Die folgenden Begriffe trennen bewusst verschiedene Anforderungen:
 
@@ -36,17 +33,22 @@ Die folgenden Begriffe trennen bewusst verschiedene Anforderungen:
   Dieser Funktionsumfang ist Grundlage der Portierung.
 - **Backend-Grenze:** Nachgewiesene Einschraenkung; die neue GUI darf keine
   weitergehende Wirkung behaupten.
+- **Gestaltungsvorgabe:** Uebernommene Anforderung an die neue GUI, keine
+  Behauptung ueber das Aussehen oder Verhalten der alten GUI.
 - **Empfehlung:** Verbesserung ausschliesslich im neuen Frontend. Nicht Teil
   einer stillschweigenden 1:1-Portierung; vor Umsetzung bewusst uebernehmen.
+- **Offen:** Eine Entscheidung ist vor dem jeweils betroffenen
+  Implementierungsschritt erforderlich.
 
 Bekannte Fehler der alten GUI sind keine zu reproduzierenden API-Anforderungen.
-Abweichungen und Empfehlungen sind in Abschnitt 10 explizit aufgefuehrt.
+Abweichungen und Empfehlungen stehen in Abschnitt 10, offene Entscheidungen
+zur Viewer-Uebernahme in Abschnitt 11.7.
 
 ## 2. Funktionsbereiche und bestehende Einstiegspfade
 
 Die Pfade dienen als Bestandsreferenz und fuer vorhandene Links/Bookmarks.
-Neue Oberflaechenrouten koennen beim Viewer-Abgleich festgelegt werden; die
-Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
+Neue Oberflaechenrouten und die Behandlung alter Links sind noch festzulegen;
+die Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
 
 | Bereich | Bestehender Pfad | Fachlicher Umfang |
 |---|---|---|
@@ -78,6 +80,8 @@ Backend-Endpunkte begruenden noch keine GUI-Anforderung.
 Das Backend ist Quelle fuer persistente Daten und Ausfuehrungsstatus. Die GUI
 haelt geladene Listen und ungespeicherte Formularwerte nur lokal vor. Die aktuelle
 GUI verwendet weder Local Storage noch Session Storage fuer diese Einstellungen.
+Die rein visuelle Theme-Auswahl der neuen GUI ist davon getrennt und darf gemaess
+Abschnitt 11.4 im Browser gespeichert werden.
 
 | Wert | Vertrag |
 |---|---|
@@ -579,9 +583,10 @@ implementiert. Das ist keine Aussage ueber notwendige externe Zugriffskontrolle.
 
 Die Go-Umsetzung kann die bestehenden Aufrufe im Browser belassen oder einen
 Go-seitigen Adapter/Reverse-Proxy verwenden. Dies ist eine spaetere
-Integrationsentscheidung, keine neue Backend-API. Ein Adapter muss Methoden,
-Pfade, Body-Typen, HTTP-Status und Fehlermeldungen erhalten und darf keine
-Steuerungslogik, Schedulerjobs oder direkten Datenbankzugriffe hinzufuegen.
+Integrationsentscheidung gemaess Abschnitt 11.7, keine neue Backend-API.
+Ein Adapter muss Methoden, Pfade, Body-Typen, HTTP-Status und Fehlermeldungen
+erhalten und darf keine Steuerungslogik, Schedulerjobs oder direkten
+Datenbankzugriffe hinzufuegen.
 
 Erfolgreiche Listen sind oft nackte Arrays, nicht `{data:[...]}`.
 Schreibaktionen liefern typischerweise `{success:true,message:...}`, bei
@@ -742,15 +747,17 @@ offenen Browser weiter.
 
 Die folgenden Punkte verhindern, dass Bestandsfehler als fachliche Zusicherung
 in die Go-Umsetzung gelangen. Empfehlungen aendern nur die neue GUI, nicht das
-Backend; ihre Uebernahme ist beim Viewer-Abgleich explizit festzuhalten.
+Backend; ihre Uebernahme ist vor Umsetzung explizit festzuhalten. Als
+Gestaltungsvorgabe gekennzeichnete Punkte sind bereits fuer die neue GUI
+uebernommen.
 
 | Befund | Grenze bzw. Empfehlung |
 |---|---|
-| Sequenz-POST gilt im alten Frontend auch ohne `success:true` als Erfolg; Einzelstopp prueft die Antwort nicht | Empfehlung: HTTP-Status und Antwortvertrag pruefen, Fehler sichtbar machen, keine falsche Erfolgsanzeige |
-| Viele Lade-/Speicherfehler landen nur in der Browserkonsole | Empfehlung: sichtbare Lade-, Fehler-, Leer- und veraltete Datenzustaende je Bereich |
+| Sequenz-POST gilt im alten Frontend auch ohne `success:true` als Erfolg; Einzelstopp prueft die Antwort nicht | Gestaltungsvorgabe: HTTP-Status und Antwortvertrag pruefen, Fehler sichtbar machen, keine falsche Erfolgsanzeige |
+| Viele Lade-/Speicherfehler landen nur in der Browserkonsole | Gestaltungsvorgabe: sichtbare Lade-, Fehler-, Leer- und veraltete Datenzustaende je Bereich |
 | `moisture` und Schwellwerte werden teilweise mit Truthiness/`\|\|` ausgewertet | Empfehlung: gueltige 0 anzeigen; fehlend/null getrennt behandeln. Backend-Feuchtigkeitsentscheidung nicht in der GUI korrigieren |
 | Dashboard-WebSocket aendert DOM, nicht die gecachte Zonenliste | Empfehlung: zentralen lokalen Zustand aktualisieren und nach Reconnect per REST abgleichen |
-| HTTP-Erreichbarkeit wird teilweise vorschnell als "Verbunden" angezeigt | Empfehlung: erst nach erfolgreichem Abruf; REST-, WS-, Wetter- und MQTT-Status unterscheiden |
+| HTTP-Erreichbarkeit wird teilweise vorschnell als "Verbunden" angezeigt | Gestaltungsvorgabe: erst nach erfolgreichem Abruf; REST-, WS-, Wetter- und MQTT-Status unterscheiden |
 | Wall-Panel verwendet immer `ws://` und bricht bei fehlgeschlagener Portabfrage ohne Retry ab | Empfehlung: gleiche Protokollauswahl und Wiederverbindung wie Dashboard |
 | Wall-Panel zerlegt `days` als CSV statt JSON-String | Empfehlung: denselben JSON-Vertrag wie Zeitplanseite verwenden |
 | Zeitplanseite sucht den naechsten Termin nur bis Tag +6 | Empfehlung: auch Tag +7 pruefen, damit ein heute bereits vergangener Wochenlauf naechste Woche erscheint |
@@ -771,18 +778,239 @@ spaeter per MQTT melden; Loxone/generisches MQTT aktualisieren den DB-Status
 ohne gleichwertige physische Rueckmeldung. Deshalb weder REST-Erfolg noch
 `zone_update` pauschal als gesicherten Ventilzustand beschreiben.
 
-## 11. Abgleich mit dem Syslog-Viewer und Go-Umsetzung
+## 11. Viewer-Gestaltung und Go-Integration
 
-Vor Implementierung die Viewer-Spezifikation mit folgenden Grenzen abgleichen:
+### 11.1 Referenz und Geltungsbereich
 
-| Aus dieser Spezifikation uebernehmen | Vom Viewer bzw. Integrationsentwurf festlegen |
+Gestaltungsreferenz ist die freigegebene
+[Responsive-Web-GUI-Spezifikation v0.6](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md)
+des Phylax Syslog Viewers, Repository-Commit
+`207202ab266703f77b333c4595616691120c68a7`. Sie verweist ihrerseits auf das
+TasmoFleet-Designsystem am Commit `7431709b5f6ed5a50d322b8dbaf16072b4e7607e`.
+Spaetere Aenderungen an einer der Quellen gelten nicht automatisch.
+
+Das aeltere Viewer-Design v0.2 bleibt ergaenzende Quelle, soweit v0.6 es nicht
+ueberschreibt. Insbesondere ersetzt v0.6 die dort beschriebene Sidebar durch
+eine obere Navigation. Die folgenden Gestaltungsvorgaben sind fuer die neue
+Irrigation-GUI verbindlich; ausdrueckliche Empfehlungen und die Entscheidungen
+in 11.7 sind davon ausgenommen.
+
+| Viewer-v0.6-Referenz | Uebernahme bzw. Grenze fuer Irrigation |
 |---|---|
-| Funktionsbereiche, Feldsemantik und Bedienaktionen | Navigation, Anordnung, Formulare/Editoren und Komponenten |
-| REST-Pfade, JSON-Modelle und WebSocket-Ereignisse | Go-Framework, Renderingstrategie, Assets und Frontend-Client |
-| Backend-Hoheit ueber Bewaesserung | HTTP-/WS-Routing und Deployment der neuen GUI |
-| Log-Tail aus Textzeilen und lokale Suche | Logdarstellung, Tastaturbedienung, Scrollverhalten |
-| Fehler-/Statussemantik und dokumentierte Grenzen | Benachrichtigungs- und Statuskomponenten |
-| Bestaetigungen fuer gefaehrliche/destruktive Aktionen | Viewer-konforme Bestaetigungsdarstellung |
+| S-1, S-2, S-6, S-9, L-3 | Shell, Navigation, Sprunglink und responsiver Seitenscroll nach 11.2 und 11.3; Menuepunkte werden fachlich angepasst. |
+| S-8, S-10, D-18 | Design-Tokens und flexible Seitenabstaende nach 11.4; Inhaltsbreite und Akzentfarbe sind noch zu entscheiden. |
+| T-1 bis T-3, A-1 bis A-5 | Touch, Themes, Kontrast und Tastaturbedienung nach 11.3 und 11.4; Viewer-Ausnahmen gelten nicht pauschal. |
+| M- und R-Anforderungen | Keine Uebernahme der Syslog-Tabellen, SSE-Funktionen oder Backlog-Zusicherungen; Irrigation-Logs und WebSocket nach 6.2 und 8. |
+| P- und F-Anforderungen | Viewer-spezifische Proxy-, Cookie- und Leistungswerte werden nicht unveraendert vorausgesetzt; Deployment ist Entscheidung O-04. |
+
+Das Wall-Panel bleibt eine eigenstaendige, rein lesende Ansicht nach 6.4;
+Swagger-UI und OpenAPI bleiben separat nutzbare Dokumentation. Ob und wie das
+Wall-Panel die neue Gestaltung erhaelt, ist offen. Die fachlichen Funktionen,
+Sicherheitsgrenzen und Vertraege in den Abschnitten 2 bis 10 haben Vorrang vor
+Viewer-spezifischen Beispielen und Log-Funktionen.
+
+### 11.2 App-Shell und Navigation
+
+Die regulaeren Irrigation-Ansichten verwenden ein gemeinsames Seitengeruest:
+
+- Obere, am Fenster haftende Leiste mit Smart-Irrigation-Kennung, Navigation und
+  Zugang zur Darstellungsauswahl. Ab `45rem` ist die Leiste etwa 52 CSS-px hoch;
+  eine dauerhafte Sidebar ist nicht vorgesehen.
+- Ein Hauptbereich mit Seitentitel und den jeweils benoetigten Inhalten sowie
+  eine am unteren Fensterrand feststehende Statusleiste. Die
+  Leistenhintergruende reichen ueber die Fensterbreite; die Breite und
+  seitlichen Abstaende des Inhalts werden einheitlich behandelt.
+- Die aktuelle Seite ist erkennbar und mit `aria-current="page"` markiert.
+  Ein Sprunglink zum Hauptinhalt ist das erste Tastaturziel. Oberste Seiten
+  benoetigen keine kuenstlichen Breadcrumbs; bei tieferen Wegen koennen sie die
+  Orientierung unterstuetzen.
+- Die Statusleiste darf nur tatsaechlich verfuegbare Informationen anzeigen.
+  REST-Erreichbarkeit, WebSocket, Wetter und MQTT sind getrennte Aussagen;
+  ein erfolgreicher HTTP-Aufruf belegt weder Datenbankzustand noch physischen
+  Ventilzustand. Unbekannte oder veraltete Informationen nicht als verbunden
+  bzw. aktuell ausgeben.
+- Die Statusleiste und die Kopfzeile duerfen Inhalt, fokussierte Elemente oder
+  Aktionen nicht verdecken. Fuer das Wall-Panel ist keine solche Shell
+  vorgeschrieben.
+
+Alle Bereiche aus Abschnitt 2 muessen ueber Navigation oder eindeutig
+erkennbare Links erreichbar sein. Da Irrigation mehr Bereiche als der Viewer
+hat, sind Gruppierung und gegebenenfalls eine Unter-Navigation erforderlich,
+statt die Viewer-Menuepunkte unveraendert zu kopieren. Die folgenden Gruppen
+sind ein **Vorschlag**, keine bereits beschlossene Routenstruktur:
+
+| Hauptgruppe | Erreichbare Inhalte |
+|---|---|
+| Uebersicht | Dashboard, Regenvorhersage |
+| Planung | Sequenzen, Zeitplaene |
+| Einstellungen | Setup, MQTT/Sensoren |
+| System | Systemlogs, Wall-Panel |
+| Hilfe | Hilfe, Swagger-UI und OpenAPI-Datei |
+
+Ab `45rem` bleibt die Hauptnavigation einzeilig, ohne seitliches Scrollen oder
+Umbruch. Unter `45rem` ist mindestens eine horizontal scrollbare
+Navigationszeile mit sichtbarem aktuellem Eintrag vorzusehen. Ein mobiler
+Header mit Navigations-Drawer und Darstellungsmenue entsprechend Viewer S-6a
+ist eine Empfehlung. Wird er uebernommen, darf er bei verfuegbarem JavaScript
+die Navigationszeile ersetzen; ohne JavaScript bleibt die Zeile mit allen
+Zielen nutzbar. Die endgueltigen Gruppen und die mobile Variante sind
+Entscheidung O-01.
+
+### 11.3 Responsive Layout und Geraete
+
+Die Breakpoints beziehen sich auf die Viewportbreite, nicht auf Geraete- oder
+Browsererkennung. `rem`-Angaben entsprechen bei 16 CSS-px Grundschrift:
+
+| Bereich | Breite | Gestaltung |
+|---|---|---|
+| Smartphone | unter `45rem` | Kompakter Header; Navigation wie in 11.2; Inhalte untereinander |
+| Tablet | `45rem` bis unter `75rem` | Obere Navigation; Karten und Formulare passen sich der Breite an |
+| Desktop | ab `75rem` | Obere Navigation; mehrspaltige Inhalte, wo sinnvoll |
+
+Referenzgroessen sind 375 x 812, 820 x 1180, 1180 x 820, 1366 x 768 und
+1920 x 1080 CSS-px. Auch Zwischenbreiten von 320 bis 1920 CSS-px muessen ohne
+Layoutbruch nutzbar sein. Zielbrowser sind aktuelle Desktop-Versionen von
+Chrome, Firefox und Edge sowie Safari auf iPadOS 17 oder neuer.
+
+Auf keiner Referenzgroesse darf die gesamte Seite horizontal scrollen.
+Einzelne dafuer geeignete Bereiche wie lange Logzeilen, Tabellen oder Diagramme
+duerfen innerhalb ihres eigenen Containers horizontal scrollen; Inhalte und
+Aktionen muessen dennoch ohne Hover erreichbar bleiben. Formulare, Dialoge,
+globale Stoppfunktion und Zonenaktionen duerfen auf kleinen Ansichten nicht
+abgeschnitten oder versteckt werden.
+
+Unter `75rem` haben interaktive Elemente eine Trefflaeche von mindestens
+44 x 44 CSS-px. Visuell kleinere Elemente duerfen eine groessere Trefflaeche
+erhalten, ohne benachbarte Aktionen zu ueberdecken. Hover-Effekte sind auf
+Geraete mit Hover-Moeglichkeit zu beschraenken. Dynamische Viewporthoehe und
+Safe-Area-Abstaende sollen insbesondere auf Tablets und Telefonen beruecksichtigt
+werden; fuer `min-height: 100dvh` ist ein `100vh`-Fallback vorzusehen.
+
+Der Viewer verwendet maximal 2400 CSS-px Inhaltsbreite, abweichend von
+TasmoFleet mit 1640 CSS-px, um Logzeilen mehr Raum zu geben. Der passende
+Hoechstwert fuer Irrigation ist Entscheidung O-02; seitliche Abstaende bleiben
+in jedem Fall flexibel.
+
+### 11.4 Design-Tokens, Themes und Barrierefreiheit
+
+Die neue GUI verwendet gemeinsame semantische Tokens fuer Flaechen, Text,
+Akzent, Erfolg, Warnung, Fehler, Raender, Abstaende, Radien und Schriftgroessen.
+Die folgenden neutralen Referenzwerte stammen aus dem Viewer-CSS am genannten
+Commit und stimmen mit dessen TasmoFleet-v2-Grundfarben ueberein:
+
+| Verwendung | Hell | Dunkel |
+|---|---|---|
+| Seitenhintergrund | `#f4f5f7` | `#0d1013` |
+| Oberflaeche | `#ffffff` | `#14181c` |
+| Sekundaere Oberflaeche | `#f0f2f4` | `#1a1f24` |
+| Primaertext | `#13171c` | `#e4e7ea` |
+| Sekundaertext | `#48535e` | `#a9b2bb` |
+| Umrandung von Bedienelementen | `#808a94` | `#68737f` |
+
+Ein blauer Akzent sowie semantische Statusfarben folgen der Viewer-Gestaltung.
+Der konkrete Akzentwert ist wegen einer Abweichung zwischen Viewer-Spezifikation
+und Viewer-CSS noch offen; siehe O-03. Farbe allein darf weder Zustand noch
+Bedeutung einer Aktion vermitteln.
+
+Referenz fuer die Typografie sind lokal bereitgestelltes Geist und Geist Mono
+mit Systemschrift-Fallback; Monospace eignet sich insbesondere fuer Logtexte
+und technische Werte. Die Viewer-Grundschrift betraegt 14 CSS-px bei Zeilenhoehe
+1.45, der Seitentitel 22 CSS-px. Bedienelemente, Karten und Panels orientieren
+sich an Radien von 7, 10 und 12 CSS-px. Diese Werte werden zentral als Tokens
+gefuehrt; Browser-Zoom und Textvergroesserung bleiben moeglich. Fuer
+Schriftdateien sind ihre Lizenz- und Hinweispflichten zu beachten, siehe O-06.
+
+Hell, Dunkel und Auto sind gleichwertige Darstellungen. Die Auswahl erfolgt
+als beschriftete Dreifachauswahl; der aktive Zustand ist visuell und fuer
+assistive Technik erkennbar. Auto folgt `prefers-color-scheme`, auch bei
+spaeterer Aenderung der Systemeinstellung. Eine explizite Wahl wird ausschliesslich
+als geraetelokale Darstellungsoption in einem Irrigation-spezifischen
+`localStorage`-Schluessel gespeichert; Auto entfernt diese Wahl. Keine
+Bewaesserungseinstellungen oder Geheimnisse dort ablegen. Wenn die Speicherung
+nicht verfuegbar ist, bleibt die Auswahl fuer die aktuelle Ansicht nutzbar und
+der fehlende dauerhafte Speicher wird kenntlich gemacht.
+
+Das Theme wird vor der ersten sichtbaren Darstellung gesetzt, um ein Aufblitzen
+des falschen Themes zu vermeiden. Eine bestehende Content-Security-Policy darf
+dazu nicht abgeschwaecht werden; ein Inline-Skript braucht gegebenenfalls
+Hash oder Nonce.
+
+Weitere Gestaltungsvorgaben:
+
+- Normaler Text erreicht in beiden Themes mindestens 4.5:1 Kontrast, grosser
+  Text mindestens 3:1. Gross bedeutet mindestens 24 CSS-px normal oder
+  18.66 CSS-px fett.
+- Umrandungen bzw. Flaechen von Bedienelementen, allein visuell vermittelte
+  Zustaende und Fokusindikatoren erreichen mindestens 3:1 zum angrenzenden
+  Hintergrund. Dekorative Kartenraender und Statuspunkte, die einen sichtbaren
+  Text nur wiederholen, sind keine eigenstaendigen Bedienelemente.
+  Deaktivierte Bedienelemente sind von den Mindestwerten ausgenommen und
+  semantisch als deaktiviert zu kennzeichnen.
+- Alle interaktiven Elemente sind per Tastatur erreichbar und zeigen einen
+  sichtbaren Fokus. Ein fokussiertes Element bleibt ausserhalb feststehender
+  Kopf- und Statusleisten sichtbar.
+- Eingaben besitzen sichtbare Beschriftungen; Fehlermeldungen sind dem Feld
+  oder der Aktion zugeordnet. Informationen duerfen nicht ausschliesslich als
+  Icon, Farbe, `title` oder Hover-Inhalt vorliegen.
+- Dialoge sind per Tastatur bedienbar, halten den Fokus innerhalb des offenen
+  modalen Dialogs und geben ihn nach dem Schliessen an den Ausloeser zurueck.
+  Escape schliesst einen abbrechbaren Dialog, ohne selbst einen Schreibaufruf
+  auszuloesen; bereits abgeschlossene Sofortspeicherungen werden nicht
+  rueckgaengig gemacht.
+- Statusaenderungen und Fehler sind fuer assistive Technik wahrnehmbar, ohne
+  bei jedem unveraenderten Polling erneut angesagt zu werden.
+  `prefers-reduced-motion` wird respektiert.
+
+Die Viewer-Kontrastdokumentation nennt einzelne Ausnahmen fuer Benutzermenue
+und aktives Theme-Segment. Sie sind keine pauschale Ausnahme fuer Irrigation;
+eine eventuelle Uebernahme muss mit der konkreten Gestaltung geprueft werden.
+Die Oberflaeche bleibt wie der Bestand zunaechst deutsch und kennzeichnet die
+Dokumentsprache entsprechend, etwa mit `lang="de"`; ein weiterer Sprachumfang
+ist Entscheidung O-08.
+
+### 11.5 Komponenten und fachliche Ansichten
+
+Seiten verwenden die gemeinsame Shell, Seitentitel, Karten bzw. Listen,
+beschriftete Formulare, Statusanzeigen und bei Bedarf Bestaetigungsdialoge.
+Je fachlich getrenntem Bereich gibt es hoechstens eine primaere Aktion;
+sekundaere und destruktive Aktionen sind eindeutig unterscheidbar. Laden,
+leere Ergebnisse, Fehler und veraltete Daten werden sichtbar dargestellt.
+Ein fehlgeschlagener Schreibaufruf darf nicht als Erfolg erscheinen;
+unsichere Timeouts werden nicht automatisch wiederholt.
+
+| Ansicht | Uebertragung der Gestaltung auf den vorhandenen Core |
+|---|---|
+| Dashboard | Zonen und Wetter als uebersichtliche Bereiche; Zonenaktion und globaler Stopp bleiben erreichbar. Status und Grenzen aus Abschnitt 4 nicht durch Farbe allein darstellen. |
+| Sequenzen | Liste und Editor im gemeinsamen Komponentenstil; Name, Schritte, Start, Bestaetigung und Loeschen gemaess 5.1. |
+| Zeitplaene | Liste und Editor mit klar beschrifteten Uhrzeit-, Tages- und Aktivierungsfeldern; Vertraege und Grenzen aus 5.2 bleiben erhalten. |
+| Setup | Fachlich gegliederte Formulare fuer Wetter, Zonen, Wintersperre, Saisonfaktoren, Daily-Check und Export. Getrennte Sofort- und Gesamtspeicheraktionen aus Abschnitt 5 muessen unterscheidbar bleiben. |
+| MQTT/Sensoren | Verbindungszustand und vorhandene Zonenparameter anzeigen; keine zusaetzlichen Broker-, Topic- oder Steuerungsfelder erfinden. |
+| Regenvorhersage | Wetterdaten und Diagramme responsiv darstellen; fehlende Stundendaten als nicht verfuegbar kennzeichnen und keine Viewer-Datenquelle voraussetzen. |
+| Systemlogs | Monospace-Textansicht mit lokaler Suche, Zeilenwahl, Refresh und optionalem Auto-Refresh nach 6.2. Textmarkierungen sind keine strukturierten Syslog-Severity-Felder; Clear loescht nur die sichtbare Darstellung. |
+| Hilfe und API-Dokumentation | Hilfe im GUI-Stil; Swagger-UI und OpenAPI-Datei separat verlinken, nicht als neue Bewaesserungsfunktion nachbauen. |
+| Wall-Panel | Eigenstaendige, rein lesende Ansicht nach 6.4; keine Start-, Stopp- oder Konfigurationsaktion. |
+
+Bestaetigungspflichtige Aktionen aus 3.2 bleiben bestaetigungspflichtig.
+Waehrend einer laufenden Aktion darf deren versehentliche Wiederholung
+verhindert werden, ohne unabhaengige Stoppaktionen oder andere Bereiche
+pauschal zu blockieren. Bestehende Grenzen zu Wintersperre, globalem Stopp,
+asynchronem Sequenzstart und moeglichen Backend-Fehlern bleiben sichtbar.
+
+### 11.6 Technische Grenzen der Uebernahme
+
+Der Viewer ist eine serverseitig gerenderte Go-Anwendung mit `templ`, HTMX und
+SSE und liest eine eigene Syslog-Datenbank. Das ist eine Referenz fuer dessen
+Implementierung, keine Festlegung fuer Irrigation. Die Wahl der Go-Rendering-
+und Client-Technik ist offen; Irrigation verwendet weiterhin die bestehenden
+REST-Endpunkte und den WebSocket-Vertrag. Insbesondere sind weder ein direkter
+GUI-Zugriff auf die Irrigation-Datenbank noch ein eigener
+Bewaesserungs-Scheduler zulaessig.
+
+Viewer-Zusicherungen zu SSE-Backlog, lueckenloser Wiederaufnahme, strukturierten
+Severity-Feldern und serverseitiger Logsuche gelten nicht fuer Irrigation.
+Die GUI darf keine Syslog-Parser, Retentionverwaltung oder Log-Loeschfunktion
+als vorhandene Backend-Funktion ausgeben. Nach einem Verbindungsverlust gelten
+die vorhandenen REST-/WebSocket-Regeln aus Abschnitt 8.
 
 Go-Lesemodelle sollen optionale Werte beispielsweise mit Pointer-/Nullable-
 Feldern abbilden. Fuer partielle Updates eigene Request-Typen verwenden, damit
@@ -790,14 +1018,43 @@ weggelassene Felder nicht versehentlich mit Nullwerten ueberschrieben werden.
 `days` braucht ausdruecklich eine zweite JSON-Dekodierung.
 HTML-Ausgabe muss Daten und Logtexte escapen.
 
-Keine fachlich unbegruendeten Viewer-Funktionen wie Syslog-Parser, serverseitige
-Suche, Retentionverwaltung oder Log-Loeschen hinzufuegen. Neue Layoutanforderungen
-duerfen keine Backend-Aenderung erzwingen.
+Beim gewaehlten Deployment muessen Browserzugriffe auf GUI, REST und WebSocket
+zusammen funktionieren. Falls ein Unterpfad unterstuetzt wird, sind seine
+oeffentlichen URLs fuer Navigation, Assets, Formulare und Weiterleitungen
+zentral zu erzeugen; auch REST- und WS-Weiterleitung muessen dort erreichbar
+sein. Das Backend behaelt seine Pfade und seinen separaten WS-Port. Bei HTTPS
+ist eine erreichbare WSS-Terminierung fuer den unverschluesselten
+Backend-WebSocket erforderlich. Externe Adressen duerfen nicht blind aus
+ungeprueften Forwarded-Headern abgeleitet werden.
+
+Ein Login vor der GUI schuetzt nicht automatisch die bestehenden direkten
+Backend- und WebSocket-Zugaenge. Zugriffsschutz, TLS, gegebenenfalls CSRF-Schutz
+und die Absicherung aller erreichbaren Zugangswege muessen zusammen mit dem
+Deployment entschieden werden; die Viewer-Rolle `syslog-viewer` ist keine
+Irrigation-Berechtigung. Keine neue Layoutanforderung darf eine Aenderung der
+bestehenden Backend-API voraussetzen.
+
+### 11.7 Offene Entscheidungen vor der Umsetzung
+
+| ID | Entscheidung | Ausgangslage / Klaerungsbedarf |
+|---|---|---|
+| O-01 | Navigation und mobile Shell | Gruppen und Beschriftungen aus 11.2 bestaetigen oder aendern; mobile Mindestnavigation oder zusaetzlich Viewer-Drawer S-6a festlegen. Alle Core-Bereiche bleiben erreichbar. |
+| O-02 | Maximale Inhaltsbreite | Viewer-Wert 2400 CSS-px fuer lange Logzeilen oder beispielsweise TasmoFleet-Wert 1640 CSS-px fuer die Irrigation-Ansichten waehlen; flexibler Abstand bleibt erhalten. |
+| O-03 | Blaue Akzentfarbe | Das Viewer-CSS verwendet `#3569c8`/`#82aaff` fuer Hell/Dunkel. Viewer v0.6 S-10 verweist bei abweichenden Farben dagegen auf TasmoFleet v2 (`oklch(0.5 0.13 250)`/`oklch(0.7 0.12 250)`). Fuer visuelle Gleichheit mit dem aktuellen Viewer sind dessen CSS-Werte naheliegend; die Wahl und ihre Kontraste muessen festgelegt werden. |
+| O-04 | Deployment, Routen und WebSocket | GUI- und Backend-Einstieg, Root- oder Unterpfadbetrieb, Behandlung alter Links sowie HTTP-/WS-Weiterleitung und gegebenenfalls HTTPS/WSS festlegen. Der bestehende Backend-WebSocket verwendet einen separaten Port. |
+| O-05 | Zugriffsschutz | Vertrauensgrenze und Bedienberechtigungen festlegen, etwa Netzabschottung oder vorgeschaltete Authentifizierung/SSO. Direkte API- und WS-Wege duerfen den gewaehlten Schutz nicht umgehen; schreibende Aktionen und gegebenenfalls CSRF beruecksichtigen. |
+| O-06 | Go-Stack und Wiederverwendung | `templ`/HTMX nach Viewer-Vorbild oder andere Go-Renderingstrategie waehlen. Vor direkter Uebernahme von Code oder Assets Lizenzbedingungen pruefen: Viewer-eigener Code/CSS traegt AGPL-3.0-or-later, Smart Irrigation laut README MIT; Geist hat eine eigene OFL. |
+| O-07 | Wall-Panel | Festlegen, ob es im vorhandenen Erscheinungsbild bleibt oder eine angepasste Viewer-Gestaltung erhaelt; eigenstaendiger Einstieg und rein lesender Umfang bleiben erhalten. |
+| O-08 | Sprache | Deutsch als Bestandssprache beibehalten; klaeren, ob weitere Sprachen und deren Pflege bereits Teil der ersten Umsetzung sein sollen. |
+| O-09 | Frontend-Empfehlungen | Die noch nicht uebernommenen Empfehlungen aus Abschnitt 10 einzeln entscheiden, insbesondere Nullwerte, Reconnect-Abgleich, Zeitplan-Aktivstatus und Sequenzreihenfolge. |
 
 ## 12. Abnahmegrundlage fuer die spaetere Implementierung
 
-Die folgende Matrix prueft Funktions- und Vertragsparitaet, nicht Pixelparitaet.
-Empfehlungsfaelle gelten erst nach bewusster Uebernahme gemaess Abschnitt 10.
+Die folgende Matrix prueft Funktions- und Vertragsparitaet sowie die
+uebernommenen Gestaltungsvorgaben, nicht Pixelparitaet. Empfehlungsfaelle gelten
+erst nach bewusster Uebernahme gemaess Abschnitt 10. V01 bis V09 beziehen sich
+auf die regulaere neue GUI; die separate Swagger-UI ist davon ausgenommen und
+die Gestaltung des Wall-Panels ist gemaess O-07 offen.
 
 | ID | Pruefung | Erwartetes Ergebnis |
 |---|---|---|
@@ -827,6 +1084,15 @@ Empfehlungsfaelle gelten erst nach bewusster Uebernahme gemaess Abschnitt 10.
 | A24 | Wall-Panel | Nur lesende Aufrufe, Uhr/KW, Prognose und Bewaesserungsstatus |
 | A25 | API-/Netzwerkfehler und Timeout einer Schreibaktion | Kein blindes Retry; keine zugesicherte Ausfuehrung ohne Erfolgsvertrag |
 | A26 | Viewer-Neugestaltung | Alle Core-Funktionen erreichbar, API unveraendert, kein Irrigation-Scheduler in Go |
+| V01 | Shell und Navigation auf allen Referenzgroessen | Alle Core-Bereiche erreichbar, aktuelle Seite markiert, keine Sidebar; bei mindestens `45rem` Navigation einzeilig |
+| V02 | Ansichten von 320 bis 1920 CSS-px Breite | Insbesondere 320, 375, 719, 720, 820, 1180, 1199, 1200, 1366 und 1920 pruefen: kein horizontaler Seitenscroll oder abgeschnittene Aktion; geeignete Inhaltscontainer duerfen separat scrollen |
+| V03 | Touch-Bedienung unter `75rem` | Bei 16 CSS-px Grundschrift insbesondere 320, 375, 719, 720, 820, 1180 und 1199 CSS-px pruefen: Trefflaechen mindestens 44 x 44 CSS-px, ohne benachbarte Aktionen zu ueberdecken |
+| V04 | Tastatur und Dialoge | Sprunglink zuerst erreichbar; sichtbarer Fokus, keine verdeckten Ziele; Dialogabschluss gibt Fokus zurueck, Abbrechen loest keinen Schreibaufruf aus |
+| V05 | Hell, Dunkel und Auto | Auswahl sofort wirksam und bei verfuegbarem Storage nach Navigation/Neuladen erhalten; Auto folgt dem System, kein sichtbares Aufblitzen des falschen Themes |
+| V06 | Kontrast in beiden Themes | Text mindestens 4.5:1 bzw. grosser Text 3:1; Bedienelementgrenzen, allein visuell vermittelte Zustaende und Fokus mindestens 3:1; deaktivierte Elemente ausgenommen |
+| V07 | Status, Laden und Fehler | REST-, WS-, Wetter- und MQTT-Aussagen nicht vermischen; unbekannte/veraltete Daten und Backend-Fehler sind erkennbar, keine falsche Erfolgsmeldung |
+| V08 | Responsive Fachaktionen | Zonenstart/-stopp, globaler Stopp, Editoren und bestaetigungspflichtige Aktionen sind erreichbar und behalten die Vertraege aus A02 bis A18 |
+| V09 | Logdarstellung im Viewer-Stil | Vollstaendige Textzeilen erreichbar und escaped; Suche, Clear und Auto-Refresh behalten die lokalen bzw. zeitlichen Grenzen aus 6.2 |
 | R01 | 0% Feuchtigkeit/Schwellwert | Bei uebernommener Empfehlung als gueltige Null dargestellt |
 | R02 | Wochenlauf heute bereits vergangen | Bei uebernommener Empfehlung naechster Termin an Tag +7 |
 | R03 | Deaktivierten Zeitplan/abweichende Sequenzreihenfolge bearbeiten | Bei uebernommener Empfehlung Aktivstatus bzw. Reihenfolge erhalten |
@@ -834,12 +1100,18 @@ Empfehlungsfaelle gelten erst nach bewusster Uebernahme gemaess Abschnitt 10.
 
 ## 13. Quellen und Nachverfolgbarkeit
 
-Die Spezifikation wurde statisch aus GUI-Code und implementierten Backend-Routen
-abgeleitet; sie ist kein Protokoll eines Live-Tests mit Ventilen oder Wetterprovidern.
-Quellpfade relativ zum Repository; Zeilen beziehen sich auf den oben genannten Stand.
+Die Bestands- und Backend-Vertraege wurden statisch aus GUI-Code und
+implementierten Backend-Routen abgeleitet; sie sind kein Protokoll eines
+Live-Tests mit Ventilen oder Wetterprovidern. Die Gestaltungsvorgaben beziehen
+sich auf die festgehaltenen externen Viewer- und TasmoFleet-Staende.
+Lokale Quellpfade sind relativ zum Repository; Zeilen beziehen sich auf den
+oben genannten Smart-Irrigation-Stand.
 
 | Thema | Primaere Quellen |
 |---|---|
+| Viewer-Gestaltung und responsive Regeln | [Viewer v0.6](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md), insbesondere Abschnitte 3 bis 5 und Entscheidungen D-7 bis D-18 |
+| Viewer-Basis, Tokens und Kontrast | [Viewer-Design v0.2](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/design/viewer-design-v0.2.md), [Viewer-CSS](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/app.css), [Kontrastbericht](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6-contrast-report.md) |
+| TasmoFleet-Referenz und Lizenzen | [Designsystem am Referenzcommit](https://github.com/hellwand/tasmofleet/blob/7431709b5f6ed5a50d322b8dbaf16072b4e7607e/docs/spec/design-system.md), [Viewer-Lizenz](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/LICENSE), [Geist-OFL](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/geist-OFL.txt), `README.md:307-322` |
 | Dashboard/REST/WebSocket | `webfrontend/html/index.html:522-965` |
 | Setup und Speichergrenzen | `webfrontend/html/setup.html:540-1085` |
 | Sequenzen und Editor | `webfrontend/html/sequences.html:434-714` |
