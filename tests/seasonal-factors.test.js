@@ -6,7 +6,7 @@ const express = require('express');
 const Database = require('better-sqlite3');
 
 // Mock-DB für Tests
-let db;
+let mockDb;
 let app;
 
 beforeAll(() => {
@@ -34,9 +34,11 @@ beforeAll(() => {
     app.use(express.json());
 
     // Mock für getDatabase
-    jest.mock('../src/database/init', () => ({
-        getDatabase: () => db
+    jest.doMock('../src/database/init', () => ({
+        getDatabase: () => mockDb
     }));
+
+    mockDb = db;
 
     const seasonalFactorsRouter = require('../src/routes/seasonal-factors');
     app.use('/api/seasonal-factors', seasonalFactorsRouter);
