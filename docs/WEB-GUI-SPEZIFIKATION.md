@@ -20,8 +20,12 @@ und aendern den hier beschriebenen aktuellen Backend-Vertrag nicht.
 neuen GUI orientiert sich am Phylax Syslog Viewer. Die konkret uebernommenen
 Darstellungs- und Bedienregeln stehen in Abschnitt 11; Irrigation-Funktionen
 und Backend-Vertraege bleiben diejenigen dieses Dokuments. Viewer-spezifische
-Funktionen, Authentifizierung und Architektur werden nicht automatisch
-uebernommen.
+Funktionen und Architektur werden nicht automatisch uebernommen.
+Explizit festgelegt sind die Docker-Auslieferung fuer AMD64 und ARM64, SSO
+ueber Keycloak/OIDC auch fuer das Wall-Panel, Deutsch als Frontendsprache und
+die iPad-Optimierung des Wall-Panels bei weitgehend erhaltenem Erscheinungsbild,
+ein eigenes GUI-Image sowie die Rollen `irrigation-users` und
+`irrigation-admins`. Die Einzelheiten stehen in 6.4 und 11.8 bis 11.10.
 
 Stand: 2026-12-07. Analysierter Smart-Irrigation-Repository-Commit:
 `4f028256514351f57d168c18beee8859b7ed2a46`.
@@ -42,13 +46,16 @@ Die folgenden Begriffe trennen bewusst verschiedene Anforderungen:
 
 Bekannte Fehler der alten GUI sind keine zu reproduzierenden API-Anforderungen.
 Abweichungen und Empfehlungen stehen in Abschnitt 10, offene Entscheidungen
-zur Viewer-Uebernahme in Abschnitt 11.7.
+zur Viewer-Uebernahme sowie bereits getroffene Entscheidungen in Abschnitt 11.7.
 
 ## 2. Funktionsbereiche und bestehende Einstiegspfade
 
-Die Pfade dienen als Bestandsreferenz und fuer vorhandene Links/Bookmarks.
-Neue Oberflaechenrouten und die Behandlung alter Links sind noch festzulegen;
-die Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
+Die Pfade dienen als Bestandsreferenz. Neue Oberflaechenrouten sind noch
+festzulegen; die Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
+Alte GUI-Links und Bookmarks werden nicht automatisch uebernommen oder
+weitergeleitet, sondern muessen manuell auf die neue GUI angepasst werden.
+Die zunaechst weiterhin im LAN erreichbare alte GUI und die direkten
+API-Aufrufe auf Port 8030 bleiben davon unberuehrt (11.8).
 
 | Bereich | Bestehender Pfad | Fachlicher Umfang |
 |---|---|---|
@@ -572,6 +579,34 @@ Initiale Abrufe und periodische Aktualisierung gemaess Abschnitt 8.
 WebSocket aktualisiert Zone und Feuchtigkeit; bei unbekanntem `zone_name`
 den Namen aus der geladenen Zonenliste verwenden.
 
+**Festgelegte Gestaltung des Nachfolgers:** Das Wall-Panel bleibt weitgehend
+im bisherigen Erscheinungsbild. Vorhandene Anordnung, Farben, Informations-
+hierarchie und Anzeigeschwerpunkte sind die visuelle Referenz; es erhaelt keine
+vollstaendige Viewer-App-Shell und keinen grundsaetzlichen Designwechsel.
+Gezielte Anpassungen fuer das iPad sind ausdruecklich vorgesehen. Das
+bestehende Wall-Panel setzt dies bereits um: `100dvh` statt reinem `100vh`,
+Safe-Area-Abstaende, kein haftender Hover-Schatten auf Touch-Geraeten und
+die Wiederaufnahme nach Ruhezustand nach Abschnitt 10.
+
+Referenzen sind Safari auf iPadOS 17 oder neuer bei 820 x 1180 und
+1180 x 820 CSS-px, jeweils auch nach Orientierungswechsel. Texte und bestehende
+Bedienelemente muessen lesbar bzw. per Touch nutzbar bleiben; keine
+Ueberlagerungen oder horizontaler Seitenscroll. Dynamische Browserleisten,
+Safe Areas und gegebenenfalls eingeblendete Tastatur duerfen Inhalte nicht
+unbedienbar machen. Interaktive Trefflaechen haben mindestens 44 x 44 CSS-px.
+
+Nach Ruhezustand, Tabwechsel oder Wiederherstellung aus dem Browsercache muss
+die Datenaktualisierung ohne manuelles Neuladen wieder anlaufen: REST-Daten
+abgleichen und eine geschlossene WebSocket-Verbindung wiederherstellen, ohne
+mehrfache Timer oder Verbindungen anzulegen. Das ist keine Zusicherung einer
+lueckenlosen Ereigniswiedergabe. Bei Verbindungsfehlern ist der Datenstand als
+veraltet bzw. nicht verfuegbar erkennbar.
+
+Auch das Wall-Panel verwendet die normale Keycloak-Anmeldung nach 11.9.
+Ein anonymer oder gesonderter Kiosk-Zugang ist nicht Bestandteil der ersten
+Umsetzung. Nach Sitzungsablauf ist eine erneute Anmeldung erforderlich;
+der dauerhafte Anzeigebetrieb darf den Zugriffsschutz nicht umgehen.
+
 ## 7. Unveraenderliche Backend-Schnittstelle
 
 ### 7.1 Transport und Antwortformen
@@ -580,6 +615,8 @@ REST verwendet HTTP(S), JSON und fuer JSON-Schreibpayloads
 `Content-Type: application/json`. Bestehende GUI-Aufrufe sind relativ zur
 aktuellen Origin. Kein GUI-Login-/Session-/Tokenprotokoll wird im Bestand
 implementiert. Das ist keine Aussage ueber notwendige externe Zugriffskontrolle.
+Die neue GUI ergaenzt Keycloak/OIDC gemaess 11.9 an ihrer Zugriffsschicht;
+dadurch wird keine Tokenpruefung im bestehenden Backend vorausgesetzt.
 
 Die Go-Umsetzung kann die bestehenden Aufrufe im Browser belassen oder einen
 Go-seitigen Adapter/Reverse-Proxy verwenden. Dies ist eine spaetere
@@ -758,8 +795,8 @@ uebernommen.
 | `moisture` und Schwellwerte werden teilweise mit Truthiness/`\|\|` ausgewertet | Empfehlung: gueltige 0 anzeigen; fehlend/null getrennt behandeln. Backend-Feuchtigkeitsentscheidung nicht in der GUI korrigieren |
 | Dashboard-WebSocket aendert DOM, nicht die gecachte Zonenliste | Empfehlung: zentralen lokalen Zustand aktualisieren und nach Reconnect per REST abgleichen |
 | HTTP-Erreichbarkeit wird teilweise vorschnell als "Verbunden" angezeigt | Gestaltungsvorgabe: erst nach erfolgreichem Abruf; REST-, WS-, Wetter- und MQTT-Status unterscheiden |
-| Wall-Panel verwendet immer `ws://` und bricht bei fehlgeschlagener Portabfrage ohne Retry ab | Empfehlung: gleiche Protokollauswahl und Wiederverbindung wie Dashboard |
-| Wall-Panel zerlegt `days` als CSV statt JSON-String | Empfehlung: denselben JSON-Vertrag wie Zeitplanseite verwenden |
+| Wall-Panel verwendete immer `ws://` und brach bei fehlgeschlagener Portabfrage ohne Retry ab | Im bestehenden Wall-Panel behoben: `wss:` unter HTTPS, Retry, genau eine Verbindung, Wiederaufnahme nach Ruhezustand/`pageshow` mit REST-Abgleich; getrennte Live-Verbindung wird als "Live getrennt" angezeigt. Fuer den Nachfolger Gestaltungsvorgabe nach 6.4 und 8; keine Replay-Garantie |
+| Wall-Panel zerlegte `days` als CSV statt JSON-String | Im bestehenden Wall-Panel behoben: JSON-Vertrag wie Zeitplanseite, CSV nur als Rueckfall |
 | Zeitplanseite sucht den naechsten Termin nur bis Tag +6 | Empfehlung: auch Tag +7 pruefen, damit ein heute bereits vergangener Wochenlauf naechste Woche erscheint |
 | Bearbeiten eines deaktivierten Zeitplans sendet `enabled:1` | Empfehlung: Aktivstatus erhalten, solange nicht explizit umgeschaltet |
 | Sequenzeditor sammelt Schritte beim Bearbeiten erneut nach Zonen-ID | Empfehlung: bestehende Ausfuehrungsreihenfolge erhalten; Reihenfolge ist fachlich relevant |
@@ -792,8 +829,8 @@ Spaetere Aenderungen an einer der Quellen gelten nicht automatisch.
 Das aeltere Viewer-Design v0.2 bleibt ergaenzende Quelle, soweit v0.6 es nicht
 ueberschreibt. Insbesondere ersetzt v0.6 die dort beschriebene Sidebar durch
 eine obere Navigation. Die folgenden Gestaltungsvorgaben sind fuer die neue
-Irrigation-GUI verbindlich; ausdrueckliche Empfehlungen und die Entscheidungen
-in 11.7 sind davon ausgenommen.
+Irrigation-GUI verbindlich; ausdrueckliche Empfehlungen und die noch offenen
+Teile der Entscheidungen in 11.7 sind davon ausgenommen.
 
 | Viewer-v0.6-Referenz | Uebernahme bzw. Grenze fuer Irrigation |
 |---|---|
@@ -803,11 +840,11 @@ in 11.7 sind davon ausgenommen.
 | M- und R-Anforderungen | Keine Uebernahme der Syslog-Tabellen, SSE-Funktionen oder Backlog-Zusicherungen; Irrigation-Logs und WebSocket nach 6.2 und 8. |
 | P- und F-Anforderungen | Viewer-spezifische Proxy-, Cookie- und Leistungswerte werden nicht unveraendert vorausgesetzt; Deployment ist Entscheidung O-04. |
 
-Das Wall-Panel bleibt eine eigenstaendige, rein lesende Ansicht nach 6.4;
-Swagger-UI und OpenAPI bleiben separat nutzbare Dokumentation. Ob und wie das
-Wall-Panel die neue Gestaltung erhaelt, ist offen. Die fachlichen Funktionen,
-Sicherheitsgrenzen und Vertraege in den Abschnitten 2 bis 10 haben Vorrang vor
-Viewer-spezifischen Beispielen und Log-Funktionen.
+Das Wall-Panel bleibt eine eigenstaendige, rein lesende Ansicht nach 6.4 mit
+weitgehend bisherigem Erscheinungsbild und gezielter iPad-Optimierung;
+Swagger-UI und OpenAPI bleiben separat nutzbare Dokumentation. Die fachlichen
+Funktionen, Sicherheitsgrenzen und Vertraege in den Abschnitten 2 bis 10 haben
+Vorrang vor Viewer-spezifischen Beispielen und Log-Funktionen.
 
 ### 11.2 App-Shell und Navigation
 
@@ -964,9 +1001,13 @@ Weitere Gestaltungsvorgaben:
 Die Viewer-Kontrastdokumentation nennt einzelne Ausnahmen fuer Benutzermenue
 und aktives Theme-Segment. Sie sind keine pauschale Ausnahme fuer Irrigation;
 eine eventuelle Uebernahme muss mit der konkreten Gestaltung geprueft werden.
-Die Oberflaeche bleibt wie der Bestand zunaechst deutsch und kennzeichnet die
-Dokumentsprache entsprechend, etwa mit `lang="de"`; ein weiterer Sprachumfang
-ist Entscheidung O-08.
+Die Frontendsprache ist Deutsch, einschliesslich Anmeldungshinweisen,
+Bedienaktionen, Fehlern und Wall-Panel. Die Dokumentsprache wird entsprechend
+gekennzeichnet, etwa mit `lang="de"`. Englisch ist eine moegliche spaetere
+Erweiterung, kein Lieferumfang der ersten Umsetzung; ein Sprachumschalter ist
+dafuer nicht erforderlich. Oberflaechentexte sollen zentral gepflegt werden,
+damit spaetere Uebersetzungen moeglich bleiben. Vom Backend gelieferte Werte
+und Fehlermeldungen bleiben inhaltlich erhalten.
 
 ### 11.5 Komponenten und fachliche Ansichten
 
@@ -988,7 +1029,7 @@ unsichere Timeouts werden nicht automatisch wiederholt.
 | Regenvorhersage | Wetterdaten und Diagramme responsiv darstellen; fehlende Stundendaten als nicht verfuegbar kennzeichnen und keine Viewer-Datenquelle voraussetzen. |
 | Systemlogs | Monospace-Textansicht mit lokaler Suche, Zeilenwahl, Refresh und optionalem Auto-Refresh nach 6.2. Textmarkierungen sind keine strukturierten Syslog-Severity-Felder; Clear loescht nur die sichtbare Darstellung. |
 | Hilfe und API-Dokumentation | Hilfe im GUI-Stil; Swagger-UI und OpenAPI-Datei separat verlinken, nicht als neue Bewaesserungsfunktion nachbauen. |
-| Wall-Panel | Eigenstaendige, rein lesende Ansicht nach 6.4; keine Start-, Stopp- oder Konfigurationsaktion. |
+| Wall-Panel | Bisheriges Erscheinungsbild weitgehend erhalten, gezielt fuer das iPad optimieren; normale Keycloak-Anmeldung, weiterhin rein lesend nach 6.4. |
 
 Bestaetigungspflichtige Aktionen aus 3.2 bleiben bestaetigungspflichtig.
 Waehrend einer laufenden Aktion darf deren versehentliche Wiederholung
@@ -1028,25 +1069,221 @@ Backend-WebSocket erforderlich. Externe Adressen duerfen nicht blind aus
 ungeprueften Forwarded-Headern abgeleitet werden.
 
 Ein Login vor der GUI schuetzt nicht automatisch die bestehenden direkten
-Backend- und WebSocket-Zugaenge. Zugriffsschutz, TLS, gegebenenfalls CSRF-Schutz
-und die Absicherung aller erreichbaren Zugangswege muessen zusammen mit dem
-Deployment entschieden werden; die Viewer-Rolle `syslog-viewer` ist keine
-Irrigation-Berechtigung. Keine neue Layoutanforderung darf eine Aenderung der
-bestehenden Backend-API voraussetzen.
+Backend- und WebSocket-Zugaenge. Der festgelegte Keycloak-Zugriffsschutz nach
+11.9 muss alle erreichbaren Zugangswege erfassen; die Viewer-Rolle
+`syslog-viewer` ist keine Irrigation-Berechtigung. Keine neue Layoutanforderung
+darf eine Aenderung der bestehenden Backend-API voraussetzen.
 
-### 11.7 Offene Entscheidungen vor der Umsetzung
+### 11.7 Festgelegte und offene Entscheidungen
 
 | ID | Entscheidung | Ausgangslage / Klaerungsbedarf |
 |---|---|---|
 | O-01 | Navigation und mobile Shell | Gruppen und Beschriftungen aus 11.2 bestaetigen oder aendern; mobile Mindestnavigation oder zusaetzlich Viewer-Drawer S-6a festlegen. Alle Core-Bereiche bleiben erreichbar. |
 | O-02 | Maximale Inhaltsbreite | Viewer-Wert 2400 CSS-px fuer lange Logzeilen oder beispielsweise TasmoFleet-Wert 1640 CSS-px fuer die Irrigation-Ansichten waehlen; flexibler Abstand bleibt erhalten. |
 | O-03 | Blaue Akzentfarbe | Das Viewer-CSS verwendet `#3569c8`/`#82aaff` fuer Hell/Dunkel. Viewer v0.6 S-10 verweist bei abweichenden Farben dagegen auf TasmoFleet v2 (`oklch(0.5 0.13 250)`/`oklch(0.7 0.12 250)`). Fuer visuelle Gleichheit mit dem aktuellen Viewer sind dessen CSS-Werte naheliegend; die Wahl und ihre Kontraste muessen festgelegt werden. |
-| O-04 | Deployment, Routen und WebSocket | GUI- und Backend-Einstieg, Root- oder Unterpfadbetrieb, Behandlung alter Links sowie HTTP-/WS-Weiterleitung und gegebenenfalls HTTPS/WSS festlegen. Der bestehende Backend-WebSocket verwendet einen separaten Port. |
-| O-05 | Zugriffsschutz | Vertrauensgrenze und Bedienberechtigungen festlegen, etwa Netzabschottung oder vorgeschaltete Authentifizierung/SSO. Direkte API- und WS-Wege duerfen den gewaehlten Schutz nicht umgehen; schreibende Aktionen und gegebenenfalls CSRF beruecksichtigen. |
+| O-04 | Deployment, Routen und WebSocket | Festgelegt: eigenes GUI-Image `smart-irrigation-viewer` fuer `linux/amd64` und `linux/arm64` vor dem Backend, mit same-origin-Weiterleitung von REST und WebSocket (11.8). Root- oder Unterpfadbetrieb per `BASE_PATH` wie beim Viewer (11.9). Alte GUI-Links werden manuell angepasst; keine Kompatibilitaet oder Weiterleitung erforderlich. |
+| O-05 | Zugriffsschutz | Festgelegt: SSO/OIDC gegen Keycloak wie beim Viewer, einschliesslich normaler Anmeldung am Wall-Panel. Sitzungen enden nach hoechstens 48 h; Abmeldung beendet auch die Keycloak-Sitzung. HTTPS und Anmelde-Ruecksprung wie beim Viewer (11.9). Rollen `irrigation-users` und `irrigation-admins` (11.10). Kein anonymer Kiosk-Zugang. |
 | O-06 | Go-Stack und Wiederverwendung | `templ`/HTMX nach Viewer-Vorbild oder andere Go-Renderingstrategie waehlen. Vor direkter Uebernahme von Code oder Assets Lizenzbedingungen pruefen: Viewer-eigener Code/CSS traegt AGPL-3.0-or-later, Smart Irrigation laut README MIT; Geist hat eine eigene OFL. |
-| O-07 | Wall-Panel | Festlegen, ob es im vorhandenen Erscheinungsbild bleibt oder eine angepasste Viewer-Gestaltung erhaelt; eigenstaendiger Einstieg und rein lesender Umfang bleiben erhalten. |
-| O-08 | Sprache | Deutsch als Bestandssprache beibehalten; klaeren, ob weitere Sprachen und deren Pflege bereits Teil der ersten Umsetzung sein sollen. |
+| O-07 | Wall-Panel | Festgelegt: bisheriges Erscheinungsbild weitgehend erhalten und fuer das iPad optimieren, eigenstaendig und rein lesend nach 6.4. Auch hier normale Keycloak-Anmeldung; keine Viewer-App-Shell erzwingen. |
+| O-08 | Sprache | Festgelegt: Frontend auf Deutsch. Englisch eventuell spaeter, nicht Teil der ersten Umsetzung. |
 | O-09 | Frontend-Empfehlungen | Die noch nicht uebernommenen Empfehlungen aus Abschnitt 10 einzeln entscheiden, insbesondere Nullwerte, Reconnect-Abgleich, Zeitplan-Aktivstatus und Sequenzreihenfolge. |
+| O-10 | Direkte API-Nutzer | Festgelegt nach 11.8: Zunaechst bleibt der Backend-REST-Port (8030) ohne Anmeldung im LAN zugaenglich, aber nicht aus dem Internet. Spaeter erfolgt die Absicherung ueber Keycloak-Service-Accounts mit getrennten Rollen `irrigation-api-read` und `irrigation-api-write` (11.10); danach wird der Port nicht mehr veroeffentlicht. |
+
+### 11.8 Docker-Auslieferung fuer AMD64 und ARM64
+
+Fuer die neue GUI wird ein veroeffentlichtes Docker-Image fuer
+`linux/amd64` und `linux/arm64` bereitgestellt. Ein gemeinsamer Versionstag
+verweist ueber ein Multi-Architecture-Manifest auf beide Plattformvarianten;
+Benutzer muessen keine getrennten Architektur-Tags auswaehlen.
+
+Beide Varianten enthalten denselben Funktionsumfang einschliesslich
+Keycloak-Anmeldung und Wall-Panel. Saemtliche Laufzeitabhaengigkeiten muessen
+zur Zielarchitektur passen. Ein erfolgreicher Cross-Build allein belegt noch
+keinen funktionsfaehigen Container; Start und grundlegende HTTP-/OIDC-
+Erreichbarkeit sind auf beiden Plattformen nachzuweisen, gegebenenfalls
+emuliert. Konfiguration erfolgt zur Laufzeit; keine Keycloak-Secrets oder
+umgebungsspezifischen Zugangsdaten ins Image einbauen.
+
+Die Go-GUI wird als **eigenes Image** ausgeliefert, getrennt vom bestehenden
+Node-Backend-Image. Gruende: Das Backend bleibt unveraendert, OIDC und
+Rollenpruefung liegen ausschliesslich in der GUI, beide Images haben
+unabhaengige Build- und Release-Zyklen, und die GUI wird zur einzigen
+veroeffentlichten Zugriffsschicht.
+
+Betriebsmodell:
+
+- Der GUI-Container ist der einzige aus dem Internet bzw. ueber den
+  Reverse-Proxy veroeffentlichte Einstieg.
+  Er liefert GUI und Wall-Panel aus und leitet `/api/*` sowie den WebSocket
+  same-origin an das Backend weiter. Der Browser benoetigt dadurch weder den
+  separaten WS-Port noch eine eigene `ws:`/`wss:`-Portauswahl.
+- Der Backend-WS-Port wird nicht mehr auf dem Host veroeffentlicht; die GUI
+  erreicht ihn ueber das interne Container-Netz.
+- Der Backend-REST-Port bleibt nach Stufe 1 aus O-10 vorerst im LAN
+  erreichbar (bisher Host-Port 8030), siehe unten.
+- Die Backend-Adresse ist Laufzeitkonfiguration des GUI-Containers.
+- Beide Images werden fuer `linux/amd64` und `linux/arm64` veroeffentlicht.
+  Release-Hinweise der GUI nennen die kompatible Backend-Version; ein
+  Beispiel-Compose mit beiden Diensten wird mitgeliefert.
+- Image-Name: `smart-irrigation-viewer` (bei GHCR beispielsweise
+  `ghcr.io/noschvie/smart-irrigation-viewer`).
+
+Direkte REST-Aufrufe (README-Beispiele mit Port 8030, Automationen) werden
+in zwei Stufen behandelt:
+
+1. **Erste Umsetzung:** Der Backend-REST-Port bleibt ohne Anmeldung im LAN
+   zugaenglich. Er darf weder per Portweiterleitung noch ueber den
+   Reverse-Proxy aus dem Internet erreichbar sein. Das ist eine bewusst
+   akzeptierte Ausnahme vom Zugriffsschutz nach 11.9. Wer im LAN Zugang
+   hat, kann damit die Keycloak-Anmeldung und die Rollen nach 11.10
+   umgehen. Das gilt auch fuer die vom Backend weiterhin ausgelieferte alte
+   GUI. Betriebsdokumentation und Beispiel-Compose weisen darauf hin.
+2. **Spaeter:** Maschinenzugriffe laufen ueber Keycloak-Service-Accounts
+   (Client-Credentials-Flow) durch die GUI-Zugriffsschicht. Sie erhalten
+   getrennte Lese- und Schreibrechte nach 11.10. Danach wird der
+   Backend-REST-Port nicht mehr auf dem Host veroeffentlicht. Die
+   Zugriffsschicht ist so zu gestalten, dass die Bearer-Token-Pruefung ohne
+   Umbau der Sitzungslogik ergaenzt werden kann.
+
+Die bestehende Docker-Publish-Pipeline baut das bisherige Node-Image bereits
+fuer beide Plattformen, startet vor dem Push jede Plattformvariante (arm64
+emuliert per QEMU) und prueft `/api/health`, `/api/zones` und `/wall-panel/`;
+nach dem Push wird das Manifest auf beide Plattformen geprueft. Das ist noch
+kein Auslieferungsnachweis fuer die neue Go-GUI; deren Image muss
+entsprechend geprueft werden.
+
+### 11.9 SSO/OIDC gegen Keycloak
+
+Die neue GUI verwendet SSO ueber OpenID Connect gegen Keycloak nach dem
+Viewer-Vorbild: Authorization-Code-Flow mit vertraulichem Client und
+serverseitiger Sitzung. Issuer, Client-ID, Client-Secret und externe
+Callback-URL sind Laufzeitkonfiguration, keine fest eingebauten Realm- oder
+Viewer-Clientwerte. Unvollstaendige oder ungueltige OIDC-Konfiguration darf
+nicht stillschweigend einen ungeschuetzten Betrieb aktivieren.
+
+Login-Callbacks muessen zur begonnenen Anmeldung gehoeren; `state`, `nonce`
+und Tokenvalidierung sind zu pruefen. Sitzungs-Cookies sind `HttpOnly`,
+fuer HTTPS `Secure` und mit geeigneter SameSite-Einstellung zu setzen.
+Schreibende Aktionen einschliesslich Abmeldung benoetigen CSRF-Schutz.
+Tokens, Client-Secrets und Sessionkennungen gehoeren weder in `localStorage`
+oder `sessionStorage` noch in Anwendungslogs.
+
+**Sitzungsdauer:** Eine GUI-Sitzung gilt hoechstens 48 Stunden ab der
+Anmeldung, unabhaengig von der Aktivitaet. Das gilt auch fuer das Wall-Panel.
+Kurzlebige Zugriffstoken werden innerhalb dieser Zeit serverseitig per
+Refresh-Token erneuert. Schlaegt die Erneuerung fehl, endet die Sitzung
+vorzeitig, etwa weil der Benutzer deaktiviert oder die Keycloak-Sitzung
+beendet wurde. Die Keycloak-Sitzungseinstellungen des Realms bzw. Clients
+(SSO Session Idle/Max) muessen mindestens 48 Stunden zulassen, sonst endet
+die Sitzung frueher. Mit Ablauf oder Abmeldung schliesst die GUI auch offene
+WebSocket-Verbindungen dieser Sitzung.
+
+**Abmeldung:** Abmelden beendet die lokale Sitzung und wie beim Viewer die
+Keycloak-Sitzung (RP-initiated Logout). Danach leitet Keycloak auf die
+Startseite unter `BASE_PATH` zurueck.
+
+**HTTPS und Anmelde-Ruecksprung** (nach dem Viewer-Vorbild,
+`docs/deployment.md` und `viewer/internal/config/config.go`):
+
+- TLS terminiert ein vorgeschalteter Reverse-Proxy, z. B. Nginx Proxy
+  Manager mit *Force SSL*. Der GUI-Container spricht intern HTTP.
+- Der Betrieb ist im Root oder unter einem Unterpfad moeglich: `BASE_PATH`,
+  z. B. `/irrigation`, normalisiert ohne abschliessenden Schraegstrich. Der
+  Proxy reicht den Pfad unveraendert durch. Alle Links, Assets, API- und
+  WebSocket-Aufrufe liegen unterhalb von `BASE_PATH`.
+- Laufzeitvariablen wie beim Viewer:
+  - `OIDC_ISSUER_URL`: Realm-URL aus Browsersicht;
+  - optional `OIDC_INTERNAL_URL`: derselbe Realm aus dem Container erreichbar;
+  - `OIDC_CLIENT_ID` und `OIDC_CLIENT_SECRET`: vertraulicher Client;
+  - `OIDC_CALLBACK_URL`;
+  - `OIDC_COOKIE_SECURE`: Standard `true`.
+- `OIDC_CALLBACK_URL` muss eine http(s)-URL ohne Query und Fragment sein und
+  auf `BASE_PATH + /auth/callback` enden. Andernfalls startet die GUI nicht
+  und nennt das erwartete Ende im Log.
+- Keycloak-Client:
+  - *Valid redirect URIs*: `https://<host><BASE_PATH>/auth/callback`;
+  - *Valid post logout redirect URIs*: `https://<host><BASE_PATH>/`;
+  - *Web origins*: `https://<host>`.
+- Das Sitzungs-Cookie ist auf `BASE_PATH` beschraenkt, damit Viewer und
+  Irrigation auf demselben Host getrennte Sitzungen haben.
+- Der Proxy muss WebSocket-Upgrades durchreichen (`Upgrade`- und
+  `Connection`-Header, langes Lese-Timeout).
+- `/healthz` antwortet ohne Anmeldung im Root und unter `BASE_PATH`, ohne
+  fachliche Daten.
+- Abweichung vom Viewer: Ohne `OIDC_ISSUER_URL` startet die GUI nicht. Ein
+  Betrieb ohne Anmeldung ist nicht vorgesehen.
+
+Auch REST-Zugriffe und der WebSocket-Verbindungsaufbau sind durch die
+Zugriffsschicht zu schuetzen. Direkte Backend-Ports duerfen keine
+Umgehungsmoeglichkeit darstellen; einzige befristete Ausnahme ist der nach
+11.8, Stufe 1, im LAN zugaengliche Backend-REST-Port. Das bestehende Backend muss dafuer nicht
+selbst OIDC implementieren; Weiterleitung und Netzfreigaben sind passend zu
+gestalten. Bereits offene WebSocket-Verbindungen enden mit der Sitzung (siehe
+Sitzungsdauer).
+
+Das Wall-Panel verwendet dieselbe normale Keycloak-Anmeldung. Eine
+abgelaufene Sitzung wird erkennbar und verlangt erneute Anmeldung; es gibt
+keinen automatischen Wechsel auf anonymen Datenzugriff.
+Die Berechtigungen regelt 11.10; die ausschliesslich lesende Viewer-Rolle
+`syslog-viewer` wird nicht als Steuerungsberechtigung uebernommen.
+
+### 11.10 Rollen und Berechtigungen
+
+Es gibt zwei Keycloak-Rollen: `irrigation-users` und `irrigation-admins`.
+Sie werden analog zum Viewer als Client-Rollen des Irrigation-Clients
+ausgewertet; die Client-ID ist Laufzeitkonfiguration. `irrigation-admins`
+umfasst alle Rechte von `irrigation-users`. Angemeldete Benutzer ohne eine
+der beiden Rollen erhalten keinen Datenzugriff, sondern eine deutsche
+Hinweisseite mit Abmeldemoeglichkeit. Rollenaenderungen wirken spaetestens
+mit der naechsten Anmeldung bzw. Sitzungserneuerung.
+
+Grundsatz der festgelegten Zuordnung:
+`irrigation-users` bedienen, `irrigation-admins` konfigurieren.
+
+| Bereich bzw. Aufruf nach 7.2 | `irrigation-users` | `irrigation-admins` |
+|---|---|---|
+| Dashboard, Zonen-, Sequenz- und Zeitplananzeige, Wetter, Regenvorhersage, Hilfe, Wall-Panel, WebSocket-Updates | ja | ja |
+| Zone starten/stoppen, Sequenz starten, globaler Stopp, `POST /api/weather/refresh` | ja | ja |
+| Sequenzen und Zeitplaene anlegen, aendern, loeschen, aktivieren/deaktivieren | nein | ja |
+| Setup: Verbindungs-/Wettertest, Zonenverwaltung, Wintersperre, Saisonfaktoren, Daily-Check, `GET`/`POST /api/settings/config` | nein | ja |
+| MQTT-Konfiguration und Feuchtigkeitsparameter, Export | nein | ja |
+| Systemlogs, Swagger-UI/OpenAPI | nein | ja |
+
+Durchsetzung:
+
+- Die Pruefung erfolgt serverseitig in der GUI-Zugriffsschicht pro Methode
+  und Pfad. Ausgeblendete Schaltflaechen allein sind kein Schutz.
+- Es gilt eine Positivliste: Backend-Endpunkte, die nicht im GUI-Core nach
+  7.2 stehen, werden nicht weitergeleitet.
+- Verweigerte Aufrufe liefern `403` und eine deutsche Fehlermeldung; es
+  erfolgt keine Weiterleitung an das Backend.
+- Navigation und Bedienelemente zeigen `irrigation-users` keine
+  Admin-Funktionen an oder kennzeichnen sie eindeutig als nicht verfuegbar.
+- Lesende Statusanzeigen, die das Dashboard benoetigt, bleiben fuer
+  `irrigation-users` sichtbar, etwa Wintersperre oder MQTT-Status.
+
+**Service-Accounts (Stufe 2 nach 11.8):** Fuer Maschinenzugriffe gibt es zwei
+getrennte Client-Rollen. Sie werden unabhaengig voneinander vergeben; ein
+Service-Account, der lesen und schreiben soll, erhaelt beide.
+
+| Rolle | Erlaubt |
+|---|---|
+| `irrigation-api-read` | `GET`-Aufrufe der Positivliste nach 7.2 |
+| `irrigation-api-write` | `POST`-, `PUT`- und `DELETE`-Aufrufe der Positivliste nach 7.2; ohne Leserecht |
+
+- Service-Accounts authentisieren sich per Bearer-Token
+  (`Authorization: Bearer …`); es gibt keine Cookies, daher entfaellt CSRF.
+- Signatur, Aussteller, Ablauf und Zielgruppe werden geprueft. Das Token
+  muss den Irrigation-Client als Zielgruppe enthalten, z. B. ueber einen
+  Audience-Mapper.
+- Die interaktiven Rollen `irrigation-users` und `irrigation-admins` gelten
+  fuer Bearer-Zugriffe nicht. Die API-Rollen eroeffnen umgekehrt keine
+  GUI-Sitzung.
+- Der WebSocket gehoert nicht zum Service-Account-Umfang.
+- Weitere Backend-Endpunkte ausserhalb von 7.2 werden nur nach bewusster
+  Aufnahme in die Positivliste freigegeben.
+- Die Rollennamen sind festgelegt, die Benennung des Service-Account-Clients
+  ist Betriebssache.
 
 ## 12. Abnahmegrundlage fuer die spaetere Implementierung
 
@@ -1054,7 +1291,7 @@ Die folgende Matrix prueft Funktions- und Vertragsparitaet sowie die
 uebernommenen Gestaltungsvorgaben, nicht Pixelparitaet. Empfehlungsfaelle gelten
 erst nach bewusster Uebernahme gemaess Abschnitt 10. V01 bis V09 beziehen sich
 auf die regulaere neue GUI; die separate Swagger-UI ist davon ausgenommen und
-die Gestaltung des Wall-Panels ist gemaess O-07 offen.
+das Wall-Panel wird nach den gesonderten Kriterien W01 bis W03 beurteilt.
 
 | ID | Pruefung | Erwartetes Ergebnis |
 |---|---|---|
@@ -1093,6 +1330,19 @@ die Gestaltung des Wall-Panels ist gemaess O-07 offen.
 | V07 | Status, Laden und Fehler | REST-, WS-, Wetter- und MQTT-Aussagen nicht vermischen; unbekannte/veraltete Daten und Backend-Fehler sind erkennbar, keine falsche Erfolgsmeldung |
 | V08 | Responsive Fachaktionen | Zonenstart/-stopp, globaler Stopp, Editoren und bestaetigungspflichtige Aktionen sind erreichbar und behalten die Vertraege aus A02 bis A18 |
 | V09 | Logdarstellung im Viewer-Stil | Vollstaendige Textzeilen erreichbar und escaped; Suche, Clear und Auto-Refresh behalten die lokalen bzw. zeitlichen Grenzen aus 6.2 |
+| D01 | Veroeffentlichtes Docker-Image | Gemeinsamer Versionstag mit Manifest fuer `linux/amd64` und `linux/arm64`; Container startet auf beiden Plattformen und die GUI ist erreichbar |
+| D02 | Laufzeitkonfiguration beider Plattformen | Keycloak-Konfiguration ohne Image-Neubau moeglich; keine eingebauten Secrets; gleicher Funktionsumfang |
+| D03 | Getrennte Images und Backend-Zugang | GUI- und Backend-Image jeweils fuer `linux/amd64` und `linux/arm64`. Im Beispiel-Compose ist der Backend-WS-Port nicht veroeffentlicht; REST und WebSocket der GUI laufen same-origin ueber die GUI. Der Backend-REST-Port ist in Stufe 1 nur fuer das LAN vorgesehen und ausdruecklich als ungeschuetzt dokumentiert |
+| S01 | Keycloak-Anmeldung und Fehlerfall | Gueltige Anmeldung erzeugt serverseitige Sitzung; ungueltiger Callback oder OIDC-Konfiguration eroeffnet keinen anonymen Zugang |
+| S02 | Zugriffsschutz fuer GUI, REST und WebSocket | Unangemeldete Zugriffe ueber die GUI und direkte Backend-Umgehung sind ausgeschlossen, ausser dem in 11.8, Stufe 1, akzeptierten Backend-REST-Port im LAN; Abmeldung, CSRF und Sitzungsablauf entsprechen dem festgelegten Sitzungsmodell |
+| S03 | Deutsche Frontendsprache | Navigation, Formulare, Status- und Fehlerrueckmeldungen sowie Wall-Panel auf Deutsch; kein englischer Sprachumfang vorausgesetzt |
+| S04 | Rollen `irrigation-users` und `irrigation-admins` | Matrix aus 11.10 serverseitig durchgesetzt; Admin-Aufrufe als `irrigation-users` liefern `403` ohne Backend-Aufruf; ohne Rolle kein Datenzugriff; nicht freigegebene Backend-Endpunkte werden nicht weitergeleitet |
+| S05 | Sitzungsdauer 48 h | Sitzung endet spaetestens 48 h nach Anmeldung, auch am Wall-Panel; fehlgeschlagene Token-Erneuerung beendet sie vorzeitig; offene WebSocket-Verbindungen werden geschlossen; Abmeldung beendet auch die Keycloak-Sitzung |
+| S06 | HTTPS und Anmelde-Ruecksprung | Hinter TLS-Proxy im Root und unter `BASE_PATH` lauffaehig. Falsche `OIDC_CALLBACK_URL` oder fehlender Issuer verhindern den Start. Alle Aufrufe einschliesslich WebSocket bleiben unter `BASE_PATH`; das Cookie ist auf `BASE_PATH` beschraenkt; `/healthz` antwortet ohne Anmeldung |
+| S07 | Service-Accounts (Stufe 2) | `irrigation-api-read` nur `GET`, `irrigation-api-write` nur schreibende Aufrufe der Positivliste; Token ohne passende Rolle oder Zielgruppe ergibt `401`/`403`; Bearer-Token eroeffnen keine GUI-Sitzung |
+| W01 | Erscheinungsbild des Wall-Panels | Bisherige Gestaltung und Informationshierarchie weitgehend erhalten; keine erzwungene Viewer-App-Shell, weiterhin ausschliesslich lesende Fachaufrufe |
+| W02 | Wall-Panel auf dem iPad | Safari bei 820 x 1180 und 1180 x 820 CSS-px einschliesslich Orientierungswechsel: keine Ueberlagerungen, kein horizontaler Seitenscroll, lesbare Inhalte und mindestens 44 x 44 CSS-px fuer interaktive Ziele |
+| W03 | Wall-Panel nach Ruhezustand und Sitzungsablauf | Aktualisierung und Verbindung kehren ohne doppelte Timer zurueck; normale Keycloak-Anmeldung erforderlich, nach Sitzungsablauf kein anonymer Datenzugriff |
 | R01 | 0% Feuchtigkeit/Schwellwert | Bei uebernommener Empfehlung als gueltige Null dargestellt |
 | R02 | Wochenlauf heute bereits vergangen | Bei uebernommener Empfehlung naechster Termin an Tag +7 |
 | R03 | Deaktivierten Zeitplan/abweichende Sequenzreihenfolge bearbeiten | Bei uebernommener Empfehlung Aktivstatus bzw. Reihenfolge erhalten |
@@ -1112,6 +1362,7 @@ oben genannten Smart-Irrigation-Stand.
 | Viewer-Gestaltung und responsive Regeln | [Viewer v0.6](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md), insbesondere Abschnitte 3 bis 5 und Entscheidungen D-7 bis D-18 |
 | Viewer-Basis, Tokens und Kontrast | [Viewer-Design v0.2](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/design/viewer-design-v0.2.md), [Viewer-CSS](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/app.css), [Kontrastbericht](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6-contrast-report.md) |
 | TasmoFleet-Referenz und Lizenzen | [Designsystem am Referenzcommit](https://github.com/hellwand/tasmofleet/blob/7431709b5f6ed5a50d322b8dbaf16072b4e7607e/docs/spec/design-system.md), [Viewer-Lizenz](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/LICENSE), [Geist-OFL](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/geist-OFL.txt), `README.md:307-322` |
+| Festgelegte Auslieferung, Sprache und Wall-Panel | Produktentscheidungen vom 2026-12-07: Docker fuer AMD64/ARM64, Keycloak/OIDC, Deutsch mit Englisch als spaeterer Option, weitgehend bisheriges Wall-Panel mit iPad-Optimierung und normaler Keycloak-Anmeldung; Rollen `irrigation-users`/`irrigation-admins` und eigenes GUI-Image; Backend-REST zunaechst im LAN, spaeter Keycloak-Service-Accounts mit getrennten Lese-/Schreibrollen; Sitzungsdauer 48 h; HTTPS/Callback wie Viewer ([Viewer-Deployment](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/deployment.md), [Viewer-Konfiguration](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/config/config.go)) |
 | Dashboard/REST/WebSocket | `webfrontend/html/index.html:522-965` |
 | Setup und Speichergrenzen | `webfrontend/html/setup.html:540-1085` |
 | Sequenzen und Editor | `webfrontend/html/sequences.html:434-714` |
