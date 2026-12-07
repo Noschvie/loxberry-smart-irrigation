@@ -1,0 +1,836 @@
+# Web-GUI-Spezifikation fuer Smart Irrigation
+
+## 1. Zweck, Geltungsbereich und Verbindlichkeit
+
+Diese Reverse-Spezifikation beschreibt die Funktionen, Daten, Bedienablaeufe und
+Backend-Vertraege der vorhandenen Anwendung unter `webfrontend`. Sie ist die
+fachliche Grundlage fuer eine spaetere Web-GUI-Implementierung in Go.
+
+**Das bestehende Backend bleibt unveraendert.** Die Go-Anwendung ersetzt die
+Praesentationsschicht, nicht Bewaesserungssteuerung, Datenbank, Scheduler,
+MQTT-Anbindung oder Wetterdienst. Es werden keine neuen Backend-Endpunkte,
+Payloads, Datenbankfelder oder Ereignistypen vorausgesetzt.
+
+**Das bestehende Layout ist nicht Bestandteil dieser Spezifikation.** Anordnung,
+Navigationselemente, Karten, Dialogdarstellung, Farben, Schriftarten, Icons,
+Breakpoints und Diagrammbibliothek koennen ersetzt werden. Die Gestaltung soll
+im naechsten Schritt anhand der Web-GUI-Spezifikation des `/viewer` aus dem
+Projekt `phylax-syslog-servive` erfolgen.
+
+Die Viewer-Spezifikation wurde fuer dieses Dokument nicht bereitgestellt oder
+ausgewertet. Es wird deshalb keine Aussage ueber deren konkrete Komponenten,
+Go-Frameworks, Authentifizierung oder Deployment getroffen. Bei der Zusammenfuehrung
+liefert diese Spezifikation die Irrigation-Funktionen und API-Vertraege; die
+Viewer-Spezifikation liefert die Darstellungs- und Bedienkonventionen.
+
+Stand: 2026-12-07. Analysierter Repository-Commit:
+`4f028256514351f57d168c18beee8859b7ed2a46`.
+
+Die folgenden Begriffe trennen bewusst verschiedene Anforderungen:
+
+- **Ist/Core:** Nachgewiesene GUI-Funktion bzw. bestehender Backend-Vertrag.
+  Dieser Funktionsumfang ist Grundlage der Portierung.
+- **Backend-Grenze:** Nachgewiesene Einschraenkung; die neue GUI darf keine
+  weitergehende Wirkung behaupten.
+- **Empfehlung:** Verbesserung ausschliesslich im neuen Frontend. Nicht Teil
+  einer stillschweigenden 1:1-Portierung; vor Umsetzung bewusst uebernehmen.
+
+Bekannte Fehler der alten GUI sind keine zu reproduzierenden API-Anforderungen.
+Abweichungen und Empfehlungen sind in Abschnitt 10 explizit aufgefuehrt.
+
+## 2. Funktionsbereiche und bestehende Einstiegspfade
+
+Die Pfade dienen als Bestandsreferenz und fuer vorhandene Links/Bookmarks.
+Neue Oberflaechenrouten koennen beim Viewer-Abgleich festgelegt werden; die
+Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
+
+| Bereich | Bestehender Pfad | Fachlicher Umfang |
+|---|---|---|
+| Dashboard | `/`, `/index.html` | Zonenstatus, manuelles Starten/Stoppen, globaler Stopp, Wetteruebersicht |
+| Sequenzen | `/sequences.html` | Erstellen, Anzeigen, Bearbeiten, Starten, Loeschen |
+| Zeitplaene | `/schedules.html` | Sequenz zeitgesteuert ausfuehren; CRUD und Aktivierung |
+| Setup | `/setup.html` | Verbindungstest, Wetter, Zonen, Wintersperre, Saisonfaktoren, Daily-Check, Export |
+| MQTT/Sensoren | `/mqtt-config.html` | MQTT-Status und Basis-Topic; Feuchtigkeitsparameter je Zone |
+| Regenvorhersage | `/rain-forecast.html` | 24h-Niederschlag und Temperatur, Analyse und Aktualisierung |
+| Systemlogs | `/logs.html` | Log-Tail, lokale Suche, manuelles/automatisches Aktualisieren |
+| Hilfe | `/help.html` | Einrichtung, Bedienung, API-Verweise, Fehlerbehebung |
+| API-Dokumentation | `/docs/swagger-ui.html`, `/docs/openapi.yaml` | Interaktive REST-Dokumentation und Spezifikation |
+| Wall-Panel | `/wall-panel/`, `/wall-panel/index.html` | Separate, rein lesende Uhr-/Statusansicht |
+
+Alle Funktionsbereiche muessen unabhaengig vom spaeteren Layout erreichbar sein.
+Wall-Panel und API-Dokumentation sind eigenstaendige Oberflaechen, nicht
+zusaetzliche Steuerungsfunktionen des Dashboards.
+
+Nicht zum bestehenden GUI-Core gehoeren: Bewaesserungshistorie als eigene Seite,
+Statistikseite, Import-/Restore-Dialog, manuelles Ausfuehren eines Zeitplans,
+Einzelstopp einer Sequenz, Bearbeiten von Tasmota-/generischen MQTT-Steuerungen,
+MQTT-Testnachrichten und Loeschen retained MQTT-Nachrichten. Teilweise vorhandene
+Backend-Endpunkte begruenden noch keine GUI-Anforderung.
+
+## 3. Gemeinsame Daten- und Bedienregeln
+
+### 3.1 Datenhoheit und Einheiten
+
+Das Backend ist Quelle fuer persistente Daten und Ausfuehrungsstatus. Die GUI
+haelt geladene Listen und ungespeicherte Formularwerte nur lokal vor. Die aktuelle
+GUI verwendet weder Local Storage noch Session Storage fuer diese Einstellungen.
+
+| Wert | Vertrag |
+|---|---|
+| IDs | JSON-Zahlen fuer Zonen, Sequenzen, Zeitplaene; in URL-Pfaden dezimal |
+| Laufzeit | Minuten; Sequenzschritte und Standarddauer als ganze Zahlen |
+| Boden-/Luftfeuchtigkeit | Prozent, `0` ist ein Wert und nicht automatisch fehlend |
+| Niederschlag | Millimeter; Wahrscheinlichkeit separat in Prozent |
+| Wind | km/h |
+| Temperatur | Grad Celsius |
+| Saisonfaktor | API `0.0` bis `1.0`; GUI `0` bis `100` Prozent |
+| Monat | `1` Januar bis `12` Dezember |
+| Wochentag | `0` Sonntag bis `6` Samstag; Darstellung Montag zuerst |
+| Uhrzeit | String `HH:mm`, 24-Stunden-Format |
+| Zeitstempel | Backend-String; unter anderem ISO-8601 und SQLite-DATETIME |
+
+Numerische SQLite-Flags wie `is_active`, `enabled` und `auto_water_enabled` sind
+in REST-Listen typischerweise `0`/`1`. Wintersperre und Daily-Check liefern
+`enabled` dagegen als JSON-Boolean. Diese Typen nicht vereinheitlicht ins
+Backend zurueckschreiben.
+
+`null`, fehlendes Feld, leere Liste und numerische Null muessen fachlich
+unterscheidbar bleiben. Wetterdaten koennen je Provider unterschiedlich
+vollstaendig sein. Zonenanzahl und IDs nicht auf 12 oder lueckenlose Nummern
+fest verdrahten; die GUI kann weitere Zonen anlegen.
+
+### 3.2 Rueckmeldung und Zustandswechsel
+
+Ist/Core: Ladevorgaenge, leere Listen, Aktionsbestaetigungen und Fehler werden
+je nach Seite als Text, Benachrichtigung oder Browserdialog angezeigt.
+Erfolgsbenachrichtigungen sind im Bestand meist etwa drei Sekunden sichtbar.
+Die konkrete Darstellungsform ist austauschbar.
+
+API-Fehler koennen sowohl mit HTTP-Fehlerstatus als auch mit HTTP 200 und
+`success: false` auftreten. Manche Fehlerobjekte enthalten nur `error`.
+Ein abgeschlossener HTTP-Aufruf ist deshalb nicht gleichbedeutend mit einer
+erfolgreichen Aktion. Siehe Abschnitt 10 fuer bestehende Fehlbehandlungen.
+
+Folgende Aktionen verlangen im Bestand eine explizite Bestaetigung:
+globaler Stopp, Sequenzstart, Loeschen einer Zone, Sequenz oder eines Zeitplans.
+Abbrechen von Formularbearbeitung fuehrt zu keinem Schreibaufruf.
+
+Stoppaktionen sind keine Wetterabfrage und duerfen nicht von einem verfuegbaren
+Wetterdienst abhaengig gemacht werden. Ein Start-Response bestaetigt einen
+Auftrag, nicht die gesamte spaetere Ausfuehrung oder physische Ventilrueckmeldung.
+
+### 3.3 Zeitdarstellung
+
+Dashboard: `last_watered` wird relativ angezeigt: unter einer Stunde
+sinngemaess "Gerade", danach ganze Stunden bis unter 24h, dann ganze Tage.
+Ohne Zeitstempel: "Nie".
+
+Zeitplanseite: Der naechste Termin wird lokal aus Uhrzeit und Wochentagen
+berechnet, nicht vom Backend geliefert. Er ist ein **geplanter Termin**, keine
+Zusicherung einer Bewaesserung; Wetter, Wintersperre und Ausfuehrungsfehler
+koennen die Ausfuehrung verhindern.
+
+Backend-Zeitplaene verwenden `TZ`, standardmaessig `Europe/Vienna`
+(`src/config/constants.js:29`, `src/services/scheduler.js:47-88`).
+Die bestehende GUI rechnet dagegen in Browser-Lokalzeit. Daily-Check verwendet
+im Bestand einen Cron ohne explizite Zeitzonenoption. Die REST-API liefert keine
+Scheduler-Zeitzone. Ein Go-Frontend darf somit keine automatisch erkannte
+Zeitzonenuebereinstimmung behaupten.
+
+## 4. Dashboard und manuelle Steuerung
+
+### 4.1 Zonenuebersicht
+
+Ist/Core: Alle gelieferten Zonen anzeigen, in der vom Backend gelieferten
+ID-Reihenfolge. Pro Zone:
+
+| Information | Datenquelle |
+|---|---|
+| Identitaet und Name | `id`, `name` |
+| Laeuft/Inaktiv | `is_active` |
+| Ventilbezeichnung | `loxone_output`; Bestand kuerzt `IrrigationValve` zu `V` |
+| Letzte Bewaesserung | `last_watered` |
+| Bodenfeuchtigkeit, falls vorhanden | `moisture` |
+| Manuelles Starten/Stoppen | Aktionsauswahl anhand des aktuellen Aktivstatus |
+
+Leere Liste: "Keine Zonen konfiguriert". Keine Auswahl nach
+`auto_water_enabled`; manuelle Steuerung ist eine eigene Funktion.
+
+### 4.2 Zone starten oder stoppen
+
+Inaktive Zone: `POST /api/zones/{id}/start` mit `{}`. Dadurch wird die
+Standarddauer aus dem Backend verwendet, dort mit Fallback 10 Minuten.
+Die aktuelle Dashboard-GUI besitzt **kein** Eingabefeld fuer eine abweichende
+manuelle Dauer, obwohl die API `{"duration":15}` unterstuetzt.
+
+Aktive Zone: `POST /api/zones/{id}/stop`, ohne Body.
+Nach dem Aufruf wird die Zonenliste im Bestand nach etwa zwei Sekunden neu
+geladen; WebSocket-Ereignisse koennen den angezeigten Status vorher aktualisieren.
+
+Backend-Grenze: Manuelle Einzelstarts sind wetterunabhaengig und nicht saisonal
+skaliert. Wintersperre verhindert Starts; der Einzelstart-Endpunkt liefert
+dafuer HTTP 423 mit `success:false`, `error` und `message`.
+Weitere Steuerungsfehler werden vom Backend entschieden und angezeigt.
+Die GUI implementiert keine eigene Ventilinterlock-Logik.
+
+### 4.3 Globaler Stopp
+
+Nach Bestaetigung: `POST /api/operations/stop-all`, ohne Body.
+Rueckmeldung anhand von `zones_stopped` und `sequences_stopped`, einschliesslich
+des Falls, dass keine aktive Zone/Sequenz vorhanden war. Anschliessend Zonen
+nachladen.
+
+**Nicht durch `/api/zones/stopall` ersetzen:** Dieser alternative Endpunkt
+stoppt nicht die Sequenzsteuerung. Fuer die GUI-Funktion ist der gemeinsame
+Operations-Endpunkt verbindlich.
+
+### 4.4 Wetteruebersicht
+
+Beim Einstieg zuerst Konfiguration fuer Regen-Schwellwert und Prognosehorizont
+laden, danach Zonen und komplette Wetterdaten.
+
+Anzuzeigen sind Standort, Temperatur, Beschreibung/Icon, Luftfeuchtigkeit,
+Wind, historische Regenmenge 24h/48h und die ersten drei Eintraege von
+`forecast.daily`. Die derzeitigen Beschriftungen lauten Heute/Morgen/Uebermorgen;
+die Backendwerte sind nicht bei jedem Provider echte Kalendertagesprognosen.
+
+Regenwarnung bei
+`forecast.rainAmountForecastMm >= weather.rain.thresholdMm`.
+Legacy-Fallbacks: `forecast.rainAmountNext24h` bzw.
+`weather.rainAmountThreshold`. Der Warntext nennt den konfigurierten
+`weather.rain.forecastDays`-Zeitraum und die Menge mit einer Nachkommastelle.
+Eine Regenwarnung betrifft Automatik, nicht manuelles Bewaessern.
+
+Eine ein-/ausblendbare 24h-Niederschlagsuebersicht zeigt die ersten 24 Werte von
+`forecastHourly.precipitation` mit Zeitbezug und Link zur Detailseite.
+Zusammenfassung anhand der Summe:
+
+| Summe | Aussage |
+|---|---|
+| `< 0.5 mm` | Kein nennenswerter Niederschlag |
+| `0.5` bis `< 5 mm` | Leichter Niederschlag |
+| `5` bis `< 15 mm` | Maessiger Niederschlag |
+| `>= 15 mm` | Starker Niederschlag |
+
+Manuelles Wetter-Aktualisieren: `POST /api/weather/refresh`, danach
+`GET /api/weather/complete`. Der Backend-Endpunkt umgeht den Wettercache
+**nicht**. Die GUI darf keinen erzwungenen neuen Providerabruf zusichern.
+
+Bei nicht verfuegbarem Wetter zeigt der Bestand Platzhalter und den Hinweis
+"Automatische Bewaesserung gesperrt". REST-Erreichbarkeit, WebSocket,
+Wetterdienst und MQTT sind verschiedene Statusinformationen.
+
+## 5. Konfiguration und Verwaltung
+
+### 5.1 Sequenzen
+
+Liste mit Name, Schrittanzahl, Summe der Basislaufzeiten und den einzelnen
+Zonennamen/Laufzeiten in gespeicherter Reihenfolge. Fuer unbekannte Zonen-ID
+verwendet der Bestand "Zone {id}".
+
+Erstellen/Bearbeiten: Name und mindestens eine Zone erforderlich. Je ausgewaehlter
+Zone wird eine Laufzeit eingegeben; Vorbelegung 10 Minuten, HTML-Bereich 1 bis
+60 Minuten. Der Bestandsdialog bietet weder Drag-and-drop-Reihenfolge noch
+mehrfache Auswahl derselben Zone. Neue Schritte werden in der Reihenfolge der
+Zonenliste gesammelt. Die gespeicherte Array-Reihenfolge ist jedoch fachlich
+die Ausfuehrungsreihenfolge, nicht bloss ein Layoutdetail.
+
+Speichern: `POST /api/sequences` oder `PUT /api/sequences/{id}` mit
+`{"name":"Morgenrunde","zones":[{"zone_id":1,"duration":10}]}`.
+Erfolgreiche Aenderung schliesst den Editor und laedt die Liste neu.
+Der PUT-Vertrag verlangt ganzzahlige `zone_id`/`duration`, Dauer mindestens 1;
+ein Backend-Maximum von 60 ist dort nicht definiert.
+
+Starten: Bestaetigung mit Sequenzname und Summe der Basislaufzeiten;
+`POST /api/sequences/{id}/start`, ohne Body. Das Backend stoppt vor diesem
+manuellen Sequenzstart bereits aktive Zonen. Die Sequenz selbst wird asynchron
+gestartet und saisonal angepasst.
+
+Backend-Grenze: `success:true` meldet die Annahme des Sequenzstarts.
+Ausfuehrungsfehler, saisonal uebersprungene Schritte oder eine Wintersperre
+koennen erst danach wirksam werden. Kein REST-Fortschrittsobjekt und kein
+Sequenz-Abschlussereignis werden von dieser GUI verwendet. Wetterpruefungen
+fuer automatische Starts sind kein Bestandteil des manuellen Sequenz-Endpunkts.
+
+Loeschen: Bestaetigung, `DELETE /api/sequences/{id}`, Liste neu laden.
+Es gibt im Bestand keinen Einzelstopp-Button fuer eine Sequenz; der globale
+Stopp steht im Dashboard zur Verfuegung.
+
+### 5.2 Zeitplaene
+
+Liste mit Uhrzeit, optionalem Name, Aktivierungsflag, Wochentagen,
+`sequence_name`, `total_duration` und berechnetem naechstem Termin fuer aktive
+Zeitplaene. Fehlende Sequenzzuordnung wird als "Unbekannt" angezeigt.
+`total_duration` ist die Summe der gespeicherten Basislaufzeiten, keine
+saisonal angepasste Ist-Dauer und enthaelt keine Pausen.
+
+Erstellen/Bearbeiten: optionaler Name, erforderliche Sequenz, Uhrzeit
+(Vorbelegung 06:00) und mindestens ein Wochentag. Der Bestand sendet:
+
+```json
+{
+  "name": "Morgenbewaesserung",
+  "sequence_id": 2,
+  "days": "[1,3,5]",
+  "time": "06:00",
+  "enabled": 1
+}
+```
+
+**`days` ist ein JSON-kodiertes Array innerhalb eines JSON-Strings**, kein direktes Array und
+keine CSV-Liste. Derselbe Vertrag gilt beim Lesen.
+
+Speichern via POST/PUT, anschliessend Liste neu laden. Der Bestand sendet auch
+beim Bearbeiten immer `enabled:1` und aktiviert dadurch einen deaktivierten
+Zeitplan wieder; Abschnitt 10 kennzeichnet dies als zu entscheidende Abweichung.
+
+Aktivieren/Deaktivieren: partielles
+`PUT /api/schedules/{id}` mit `{"enabled":1}` bzw. `{"enabled":0}`.
+Loeschen nach Bestaetigung via DELETE.
+Mehrere Uhrzeiten werden durch mehrere Zeitplaene abgebildet; pro Datensatz
+gibt es nur eine Uhrzeit. Backend-Crons werden nach CRUD neu registriert.
+
+### 5.3 Setup: Loxone und Wetter
+
+Loxone: konfigurierte Hostadresse **nur anzeigen**. Der aktuelle Setup-Dialog
+bearbeitet keine Zugangsdaten und keine Hostadresse.
+Verbindungstest via `POST /api/setup/test-connection` ohne Body; das Backend
+testet seine gespeicherte Konfiguration.
+
+| Wetterfeld | Werte/Bereich | Rueckfall im bestehenden Formular |
+|---|---|---|
+| Provider | `open-meteo`, `openweathermap` | `open-meteo` |
+| API-Key | Eingabe nur fuer OpenWeatherMap sichtbar | leer |
+| Breitengrad | Zahl; Backend-Test `-90` bis `90` | `50.1109` |
+| Laengengrad | Zahl; Backend-Test `-180` bis `180` | `8.6821` |
+| Regen-Schwellwert | Zahl `>= 0` mm; Eingabeschritt `0.1` | `2` |
+| Prognosehorizont | ganze Zahl `1` bis `5` Tage | `1` |
+| Mindesttemperatur | endliche Zahl Celsius; Schritt `0.1` | `5` |
+
+Gelieferte Konfiguration hat Vorrang vor Formular-Rueckfaellen. Die Backend-
+Standortdefaults sind anders und werden nicht durch diese Tabelle ersetzt.
+Legacy-Lesefallbacks: `weather.lat`/`weather.lon` und
+`weather.rainAmountThreshold`. Das alte `weather.rainThreshold` war eine
+Wahrscheinlichkeit und darf nicht als Millimeterwert verwendet werden.
+
+Der Wettertest sendet die **aktuellen, noch nicht gespeicherten** Formularwerte
+an `/api/weather/test`. Erfolg zeigt `currentTemperature` und `forecastRainMm`.
+Testen speichert die Konfiguration nicht.
+
+Gesamtkonfiguration speichern: erneut Wettertest ausfuehren; nur bei Erfolg
+`POST /api/settings/config` mit Wetterobjekt und allen Zonennamen senden.
+Im Bestand folgt nach Erfolg eine Rueckkehr zum Dashboard nach etwa zwei
+Sekunden. Die bisherige Meldung "Server wird neu geladen" ist keine
+Backend-Neustartgarantie.
+
+```json
+{
+  "weather": {
+    "provider": "open-meteo",
+    "apiKey": "",
+    "location": {"latitude": 48.7, "longitude": 16.65},
+    "rain": {"thresholdMm": 2, "forecastDays": 1},
+    "temperature": {"minimumCelsius": 5}
+  },
+  "zones": [{"id": 1, "name": "Beet"}]
+}
+```
+
+`GET /api/settings/config` entfernt Loxone-/MQTT-Passwoerter und den Wetter-
+API-Key. Fuer Wetter wird `apiKeyConfigured` geliefert. Bei Test/Speichern
+mit leerem Key und unveraendertem Provider verwendet das Backend den bereits
+gespeicherten Key. Eine leere Eingabe ist deshalb **kein Loeschauftrag**.
+Keine geheimen Werte in Go-Templates, Browserstorage oder GUI-Logs spiegeln.
+
+### 5.4 Setup: Zonenverwaltung
+
+Anzeigen und Bearbeiten von Name und Standarddauer. Namensaenderungen werden
+mit der Gesamtkonfiguration gespeichert; Standarddauer wird dagegen sofort
+bei Feldwechsel per `PUT /api/zones/{id}` mit
+`{"default_duration":10}` gespeichert. Bestandsvalidierung: ganze Zahl 1 bis
+120 Minuten, danach Liste neu laden.
+
+Hinzufuegen sendet derzeit:
+
+```json
+{
+  "id": 3,
+  "name": "Zone 3",
+  "position": "unbekannt",
+  "loxone_output": "IrrigationValve3",
+  "loxone_input": ""
+}
+```
+
+Der Bestand berechnet den Vorschlagsindex als hoechste geladene ID plus eins.
+**Das Backend ignoriert die mitgesendete `id` und vergibt sie selbst.**
+Die zurueckgelieferte `id` bzw. die anschliessend geladene Liste ist massgeblich;
+ID und automatisch vorgeschlagener Ventilname koennen nach Loeschungen
+auseinanderfallen.
+
+Loeschen nach Bestaetigung via `DELETE /api/zones/{id}`. Listen danach nachladen.
+Kein bestehendes Eingabefeld fuer Ausgangs-/Sensorzuordnung; die README nennt
+hier mehr Moeglichkeiten, als die aktuelle Setup-Seite implementiert.
+
+### 5.5 Setup: Wintersperre
+
+Status laden, Aktivierungscheckbox und Hinweis "Alle Bewaesserungsfunktionen
+sind deaktiviert". Aenderung wird sofort mit `{"enabled":true|false}`
+gespeichert; kein Klick auf Gesamtkonfiguration erforderlich.
+
+Backend-Grenze: Das Setzen der Wintersperre schreibt nur den Sperrstatus und
+publiziert ihn ueber MQTT. Es fuehrt **keinen globalen Stopp bereits laufender
+Bewaesserungen** aus. Neue Starts werden an den Backend-Pruefstellen blockiert.
+Wintersperre und globaler Stopp sind unterschiedliche Aktionen.
+
+### 5.6 Setup: Saisonale Faktoren
+
+Zwoelf Monatswerte in Prozent darstellen. Prozentwert durch 100 teilen und
+gemeinsam per `/api/seasonal-factors/bulk` speichern:
+`{"factors":[0,0,0,0.6,0.8,0.9,1,1,0.9,0.7,0,0]}`.
+Die Reihenfolge ist Januar bis Dezember, exakt zwoelf Zahlen im Bereich 0 bis 1.
+
+Die GUI konfiguriert nur, sie skaliert keine Startpayloads. Sequenzen werden im
+Backend saisonal angepasst, einschliesslich manuell gestarteter Sequenzen.
+Die pauschale Bestandshilfe "0% bedeutet keine Bewaesserung" gilt nicht fuer
+alle Ausfuehrungspfade; siehe Abschnitt 10.
+
+### 5.7 Setup: Taegliche Bewaesserungspruefung
+
+Aktivieren/Deaktivieren, Pruefzeit (Vorbelegung 04:00), Modus `zones` oder
+`sequence`. Detailfelder bei Aktivierung sichtbar; Sequenzauswahl nur im
+Sequenzmodus. Die Auswahl verwendet die bestehenden Sequenzen.
+
+Speichern unabhaengig von der Gesamtkonfiguration:
+
+```json
+{"enabled":true,"time":"04:00","mode":"sequence","sequence_id":"2"}
+```
+
+Im Zonenmodus `sequence_id:null`. Bei aktivierter Pruefung im Sequenzmodus muss
+eine Sequenz gewaehlt sein. Die aktuelle GUI sendet die ausgewaehlte ID als
+String; GET liefert sie numerisch oder `null`. Die API speichert die Settings
+und plant den Daily-Check neu.
+
+Backend-Grenze: Daily-Check im Zonenmodus prueft aktivierte Zonen anhand ihrer
+Feuchtigkeit und Standarddauer; er ist nicht mit dem separaten
+`auto_water_enabled`-Cron gleichzusetzen. Sequenzmodus fuehrt die konfigurierte
+Sequenz aus. Die GUI fuehrt selbst keine periodischen Bewaesserungspruefungen aus.
+
+### 5.8 MQTT und Feuchtigkeit
+
+MQTT-Status anzeigen: verbunden/nicht verbunden und Basis-Topic.
+Basis-Topic erforderlich; Speichern sendet
+`{"enabled":true,"baseTopic":"irrigation"}` an `/api/mqtt/config`.
+Danach Status nach etwa einer Sekunde nachladen.
+
+Backend-Grenze: Die bestehende GUI bearbeitet **keine Brokeradresse,
+Benutzer-/Passwortdaten oder Sensor-Topics** und besitzt keinen MQTT-Aus-
+Schalter. Die Karte "Sensor-Zuordnung" zeigt `loxone_input` nur lesend.
+
+Je Zone: Name, Sensorbezeichnung oder "Kein Sensor", aktuelle Feuchtigkeit,
+`moisture_threshold` und `moisture_optimal` sowie automatische Bewaesserung.
+Eingabebereich Feuchtigkeitswerte 0 bis 100, Vorbelegungen im Bestand 30/60.
+Feldwechsel speichern jeweils nur das geaenderte Feld:
+
+```json
+{"moisture_threshold":30}
+```
+
+Analog `{"moisture_optimal":60}` und `{"auto_water_enabled":1|0}`.
+Kein Voll-Neuladen der Zonen nach Feldwechsel, damit der Eingabefokus erhalten
+bleibt. Der sichtbare Hilfetext erklaert Bewaesserung unter dem Schwellwert und
+ohne erwarteten Regen; die tatsaechliche Entscheidung verbleibt beim Backend.
+
+### 5.9 Export
+
+Aktion "Backup jetzt erstellen" ruft `POST /api/backup/export` ohne Body auf.
+Erfolg: serverseitigen Pfad `saved_to` anzeigen.
+
+Backend-Grenze: Der Export enthaelt Zonen, Sequenzen und Zeitplaene, aber nicht
+die gesamte Anwendungskonfiguration, Winter-/Daily-Check-Einstellungen,
+Saisonfaktoren oder Logs. Er ist ein Datenexport, kein vollstaendiges Backup.
+Die aktuelle GUI laedt keine Datei herunter und bietet keinen Import an.
+
+## 6. Weitere Ansichten
+
+### 6.1 24h-Regenvorhersage
+
+Beim Einstieg und manuellen Aktualisieren
+`GET /api/weather/forecast-hourly`. Ladezustand anzeigen, Refresh waehrenddessen
+deaktivieren; Fehler separat anzeigen. Kein periodischer Refresh im Bestand.
+
+Standort, aktuelle Temperatur/Luftfeuchtigkeit/Wind, Summe des Niederschlags
+der ersten 24 Werte, Zeitreihen Niederschlag/Temperatur, stundenbezogene
+Niederschlagsverteilung und letzter GUI-Aktualisierungszeitpunkt anzeigen.
+Zeitreihen verwenden gemeinsame Indizes von `time`, `precipitation` und
+`temperature`; konkrete Balken-/Liniengestaltung ist frei.
+
+Analyse im Bestand: Summe unter 0.5 mm bedeutet weitgehend trocken.
+Andernfalls ersten Index mit Niederschlag `> 0.1 mm` suchen, zeitliche Einordnung
+in `<6`, `<12`, `<18` oder spaeter; bei Maximum `>5 mm` Hinweis auf den
+staerksten Niederschlag, ausserdem Gesamtsumme mit einer Nachkommastelle.
+Die Bestandsanalyse verwechselt teilweise relative Stundenindizes mit Uhrzeiten;
+dies ist keine verbindliche Zeitsemantik.
+
+Backend-Grenze: OpenWeatherMap liefert aktuell kein `forecastHourly`.
+Der Detailendpunkt antwortet dann HTTP 503, auch wenn aktuelles Wetter verfuegbar
+ist. Keine stundenweisen Daten aus anderen APIs nachladen oder erfinden.
+Provideranzeige nicht pauschal auf Open-Meteo festlegen.
+
+### 6.2 Systemlogs
+
+Abruf `/api/logs?lines=N`. Auswahl 50, 100, 200 oder 500; Vorgabe 100.
+Die Antwort enthaelt bereits formatierte Textzeilen, keine strukturierten
+Syslog-Ereignisse. Reihenfolge beibehalten und im Bestand zum Ende scrollen.
+
+Lokale, gross-/kleinschreibungsunabhaengige Teilstringsuche ueber die geladenen
+Zeilen. Filter sendet keinen Backend-Aufruf. Refresh und Wechsel der
+Zeilenanzahl laden neu. Auto-Refresh ist initial aus und laedt bei Aktivierung
+alle fuenf Sekunden.
+
+"Clear" leert **nur die sichtbare Darstellung**. Es loescht weder die
+Backend-Logdatei noch den lokalen `allLogs`-Cache; Refresh oder erneutes Filtern
+kann die Zeilen wieder sichtbar machen.
+
+Bestandsklassifikation anhand von Textmarkern, in dieser Prioritaet:
+Fehler (`ERROR`, Fehlersymbol, `Fehler`), Warnung (`WARN`, Warnsymbol),
+Erfolg (`SUCCESS`, Erfolgssymbol), Information (`INFO`, MQTT-/Wettersymbol).
+Alle Logtexte als Text/escaped HTML rendern.
+
+Backend-Grenze: Kein serverseitiger Suchfilter, Cursor, Logstream, Severity-Feld
+oder Loesch-Endpunkt. Viewer-Funktionen, die solche Vertraege voraussetzen,
+duerfen nicht unveraendert uebernommen werden.
+
+### 6.3 Hilfe und interaktive API-Dokumentation
+
+Fachliche Hilfethemen: Funktionsuebersicht, Loxone-Einrichtung, MQTT-Einrichtung,
+API-Nutzung, automatische Bewaesserung, Fehlerbehebung.
+Zur Hauptansicht und zur bestehenden Swagger-UI verlinken.
+
+Swagger-UI bleibt ein separat nutzbares Dokumentationswerkzeug mit
+OpenAPI-Anzeige, Suche und "Try it out". Keine Umstellung der Backend-API auf
+ein vermeintlich aktuelleres OpenAPI-Schema allein fuer die GUI.
+Bei Widerspruechen haben die implementierten Routen Vorrang vor veralteten
+Hilfebeispielen und der mitgelieferten OpenAPI-Datei.
+
+### 6.4 Wall-Panel
+
+Eigenstaendige rein lesende Ansicht, ohne Start-, Stopp- oder Konfigurationsaufrufe:
+Uhrzeit mit Sekunden, deutscher Wochentag/Datum und ISO-Kalenderwoche;
+Standort, Verbindungsanzeige und Datenstand.
+
+Wetter: aktueller Zustand, Temperatur, Feuchtigkeit, Wind, Regenhistorie 24h/48h.
+Prognose: naechste sechs verfuegbare Stunden ab aktuellem Zeitpunkt mit
+Temperatur, Wettersymbol, Niederschlag und Wind; taegliche Prognose ab heute
+mit Min-/Maxtemperatur, Niederschlag und maximalem Wind.
+Die Beschriftung "5-Tage Prognose" garantiert nicht fuenf gelieferte Datensaetze;
+der Bestand zeigt alle gelieferten zukuenftigen Tage.
+
+Bewaesserung: Zonenstatus/Feuchtigkeit, Zahl aktiver Zonen und die drei naechsten
+aktivierten Zeitplaene, nach lokal berechnetem naechstem Termin sortiert.
+Bestand zeigt nur die ersten neun Zonen; diese Begrenzung ist eine
+Darstellungsentscheidung, keine Backend-Begrenzung.
+
+Initiale Abrufe und periodische Aktualisierung gemaess Abschnitt 8.
+WebSocket aktualisiert Zone und Feuchtigkeit; bei unbekanntem `zone_name`
+den Namen aus der geladenen Zonenliste verwenden.
+
+## 7. Unveraenderliche Backend-Schnittstelle
+
+### 7.1 Transport und Antwortformen
+
+REST verwendet HTTP(S), JSON und fuer JSON-Schreibpayloads
+`Content-Type: application/json`. Bestehende GUI-Aufrufe sind relativ zur
+aktuellen Origin. Kein GUI-Login-/Session-/Tokenprotokoll wird im Bestand
+implementiert. Das ist keine Aussage ueber notwendige externe Zugriffskontrolle.
+
+Die Go-Umsetzung kann die bestehenden Aufrufe im Browser belassen oder einen
+Go-seitigen Adapter/Reverse-Proxy verwenden. Dies ist eine spaetere
+Integrationsentscheidung, keine neue Backend-API. Ein Adapter muss Methoden,
+Pfade, Body-Typen, HTTP-Status und Fehlermeldungen erhalten und darf keine
+Steuerungslogik, Schedulerjobs oder direkten Datenbankzugriffe hinzufuegen.
+
+Erfolgreiche Listen sind oft nackte Arrays, nicht `{data:[...]}`.
+Schreibaktionen liefern typischerweise `{success:true,message:...}`, bei
+Erstellung zusaetzlich `id`. Fehler: `{error:...}` oder
+`{success:false,error:...,message?:...}`. Nicht alle Endpunkte verwenden dieselbe
+Statuscode-Konvention. Kein automatisches Wiederholen von Schreibaktionen bei
+Timeout: deren Wirkung kann bereits eingetreten sein.
+
+### 7.2 Endpunktmatrix des GUI-Core
+
+`{id}` bezeichnet die persistente Backend-ID. "Ohne" bedeutet kein Request-Body.
+Antwortspalten nennen die fuer die GUI relevanten Felder, nicht zwingend alle
+zusaetzlich gelieferten Felder.
+
+| Methode und Pfad | Request | Erfolgsantwort / Verwendung |
+|---|---|---|
+| `GET /api/zones` | ohne | `Zone[]` |
+| `POST /api/zones` | Name, Position, Ausgang, Eingang; siehe 5.4 | `success`, `id`, `message` |
+| `PUT /api/zones/{id}` | partiell: `name`, `default_duration`, `moisture_threshold`, `moisture_optimal`, `auto_water_enabled` | `success`, `message` |
+| `DELETE /api/zones/{id}` | ohne | `success`, `message` |
+| `POST /api/zones/{id}/start` | `{}` im Core | `success`, `message` |
+| `POST /api/zones/{id}/stop` | ohne | `success`, `message` |
+| `POST /api/operations/stop-all` | ohne | `success`, `message`, `zones_stopped`, `sequences_stopped` |
+| `GET /api/sequences` | ohne | `Sequence[]`, `zones` bereits Array |
+| `POST /api/sequences` | `name`, `zones:[{zone_id,duration}]` | `success`, `id`, `message` |
+| `PUT /api/sequences/{id}` | `name`, `zones:[{zone_id,duration}]` | `success`, `message` |
+| `DELETE /api/sequences/{id}` | ohne | `success`, `message` |
+| `POST /api/sequences/{id}/start` | ohne | `success`, `message`, `zones` als Schrittanzahl |
+| `GET /api/schedules` | ohne | `Schedule[]`, inkl. Sequenzname und Basisdauer |
+| `POST /api/schedules` | `name`, `sequence_id`, `days`-String, `time`, `enabled` | `success`, `id`, `message` |
+| `PUT /api/schedules/{id}` | volle Editorwerte oder nur `enabled` | `success`, `message` |
+| `DELETE /api/schedules/{id}` | ohne | `success`, `message` |
+| `GET /api/settings/config` | ohne | Konfigurationsobjekt, Geheimnisse entfernt |
+| `POST /api/settings/config` | `weather`, `zones:[{id,name}]` | `success`, `message` |
+| `POST /api/setup/test-connection` | ohne | `success`, ggf. `error` |
+| `POST /api/weather/test` | `{"weather":{...}}` | `success`, `provider`, `currentTemperature`, `forecastRainMm` |
+| `GET /api/settings/winter-mode` | ohne | `enabled:boolean`, `activatedAt:string|null` |
+| `POST /api/settings/winter-mode` | `enabled:boolean` | `success`, `message`, `winterMode` |
+| `GET /api/seasonal-factors` | ohne | Array aus `month`, `factor`, ggf. `description`, `updated_at` |
+| `POST /api/seasonal-factors/bulk` | `factors:number[12]` | `success`, `message` |
+| `GET /api/settings/daily-check` | ohne | `enabled:boolean`, `time`, `mode`, `sequence_id:number|null` |
+| `POST /api/settings/daily-check` | `enabled`, `time`, `mode`, `sequence_id` | `success`, `message`, `config` |
+| `GET /api/mqtt/status` | ohne | `enabled`, `connected`, `broker`, `baseTopic` |
+| `POST /api/mqtt/config` | `enabled:true`, `baseTopic` | `success`, `config` mit MQTT-Status |
+| `POST /api/backup/export` | ohne | `success`, `saved_to` |
+| `GET /api/weather/complete` | ohne | Komplettes Wetterobjekt |
+| `GET /api/weather/current` | ohne | `current`, `history?`, `location`, `timestamp`, `provider` |
+| `GET /api/weather/forecast` | ohne | `forecast`, `dailyForecast?`, `forecastHourly?`, Metadaten |
+| `GET /api/weather/forecast-hourly` | ohne | `forecastHourly`, `current`, Metadaten; sonst ggf. 503 |
+| `POST /api/weather/refresh` | ohne | `success`, `message`, `data` |
+| `GET /api/logs?lines=N` | Query-Zahl | `success`, `source:"file"`, `logs:string[]`, `count` |
+| `GET /api/config/ws-port` | ohne | `{"wsPort":3001}`; Port ist dynamisch |
+
+### 7.3 Fuer die GUI relevante Lesemodelle
+
+| Modell | Relevante Felder |
+|---|---|
+| Zone | `id`, `name`, `loxone_output`, `loxone_input`, `is_active`, `last_watered`, `moisture`, `default_duration`, `moisture_threshold`, `moisture_optimal`, `auto_water_enabled` |
+| Sequence | `id`, `name`, `zones:[{zone_id,duration}]`, `created_at` |
+| Schedule | `id`, `name`, `sequence_id`, `days:string`, `time`, `enabled` (0/1), `sequence_name`, `sequence_zones` (String/null), `total_duration` |
+| Weather.current | `temperature`, `humidity`, `windSpeed`, `description`, `icon`, `code`, `condition`, `emoji` |
+| Weather.forecast | `rainProbability`, `willRain`, `rainAmountNext24h`, `rainAmountForecastMm`, `daily:number[]` |
+| Weather.history | `rainLast24h`, `rainLast48h`; nicht bei jedem Provider vorhanden |
+| Weather.forecastHourly | parallele Arrays `time`, `temperature`, `humidity`, `windSpeed`, `precipitation`, `precipitationProbability`, `weatherCode`; optional |
+| Weather.dailyForecast | Array mit `date`, `tempMin`, `tempMax`, `precipitation`, `windSpeedMax`, `weatherCode`, `emoji`; optional |
+| Weather-Metadaten | `location`, `timestamp`, `provider` |
+
+Zusaetzliche Backend-Felder tolerieren. `sequence_zones` in Zeitplaenen bleibt
+ein String; `zones` in der Sequenzliste ist dagegen bereits dekodiert.
+Fehlende Providerdaten nicht zu neuen Pflichtfeldern machen.
+
+## 8. Live-Daten und Aktualisierungszyklen
+
+### 8.1 WebSocket-Vertrag
+
+Port via `GET /api/config/ws-port` laden, dann Verbindung zum aktuellen
+Hostname und gelieferten Port, Pfad `/`. Dashboard verwendet `ws` fuer HTTP und
+`wss` fuer HTTPS. Der Backend-WebSocket selbst ist ein separater unverschluesselter
+Server; HTTPS/WSS benoetigt entsprechende vorgeschaltete Terminierung.
+Nicht ungeprueft denselben Port wie die HTTP-GUI verwenden.
+
+Kein Subscribe-/Handshake-Payload, Snapshot oder Heartbeat wird durch die
+Bestands-GUI definiert. Der Server broadcastet Ereignisse:
+
+```json
+{"type":"zone_update","data":{"zone_id":1,"is_active":true,"control_method":"loxone"}}
+```
+
+```json
+{"type":"moisture_update","data":{"zone_id":1,"moisture":42,"zone_name":"Beet","timestamp":"2026-12-07T12:00:00.000Z"}}
+```
+
+Verbindlich relevant: `type`, `data.zone_id`, `data.is_active` bzw.
+`data.moisture`. `zone_name`, `timestamp`, `source`, `control_method` und
+`context` koennen je Sender fehlen oder zusaetzlich vorhanden sein.
+`mqtt_status` wird im Backend ebenfalls gesendet, aber von den bestehenden
+GUI-Seiten nicht ausgewertet; es hat `connected` auf oberster Ebene.
+
+Bei `zone_update` Aktivstatus aktualisieren, bei `moisture_update`
+Feuchtigkeit. REST bleibt fuer vollstaendige Listen notwendig.
+Dashboard versucht nach Verbindungsabbruch oder fehlgeschlagener Portabfrage
+nach fuenf Sekunden erneut zu verbinden.
+
+### 8.2 Bestehende Refresh-Matrix
+
+| Ansicht/Daten | Initial | Periodisch | Nach Aktion |
+|---|---|---|---|
+| Dashboard-Zonen | ja | 30 Sekunden plus WebSocket | Start/Stopp/globaler Stopp: ca. 2 Sekunden |
+| Dashboard-Wetter | ja | 5 Minuten | manueller Refresh, danach komplett laden |
+| Dashboard-Konfiguration | ja | nein | nicht automatisch |
+| Sequenzen/Zonen fuer Editor | ja | nein | Sequenz speichern/loeschen: Sequenzen neu laden |
+| Zeitplaene/Sequenzen fuer Auswahl | ja | nein | Zeitplan-CRUD/Aktivierung: Zeitplaene neu laden |
+| Setup | ja | nein | aktionsbezogen, siehe Abschnitt 5 |
+| MQTT/Sensoren | ja | nein | MQTT-Speichern: Status nach ca. 1 Sekunde |
+| Regen-Detail | ja | nein | manuelles Aktualisieren |
+| Logs | ja | optional 5 Sekunden | Refresh/Zeilenanzahl |
+| Wall-Panel-Uhr | ja | 1 Sekunde, lokal | keine |
+| Wall-Panel-Wetter/Prognose | ja | jeweils 5 Minuten | keine |
+| Wall-Panel-Zonen/Zeitplaene | ja | 30 Sekunden plus Zonen-WebSocket | keine |
+
+Diese Zyklen dienen der Verhaltensparitaet, nicht der Vorgabe einer bestimmten
+Go-/JavaScript-Architektur. Beim Verlassen einer Ansicht duerfen keine mehrfachen
+Timer oder WebSocket-Verbindungen aus alten Instanzen weiterlaufen.
+
+## 9. Grenzen zwischen GUI und Bewaesserungslogik
+
+Automatische Starts prueft das Backend: abgeschlossene Initialkonfiguration,
+Wintersperre, verfuegbare Wetterdaten, prognostizierten Niederschlag und
+Mindesttemperatur. Regen blockiert bei `>=` Schwellwert, Temperatur bei `<`
+Mindesttemperatur.
+
+Ohne erfolgreiche Wetterdaten seit Start bleibt Automatik gesperrt. Auch mit
+alten Cachewerten wird sie gesperrt, sobald das letzte erfolgreiche Update
+mindestens zwei Stunden zurueckliegt. Ein erfolgreicher Wetter-GET allein
+beweist daher nicht, dass Automatik erlaubt ist.
+
+Der bestehende, vom GUI-Core noch nicht verwendete
+`GET /api/weather/status` kann bei einer bewusst uebernommenen Statusverbesserung
+ohne Backend-Aenderung genutzt werden. Antwort:
+`status` (`healthy|degraded|unavailable|suspended`), `provider`,
+`lastSuccessfulUpdate`, `failureDurationMinutes`,
+`automaticIrrigation` (`allowed|blocked|suspended`),
+`weatherServiceAvailable`, `automaticIrrigationAllowed`, `lastError`.
+Dieser Wetterstatus umfasst **nicht** die Wintersperre oder alle
+zonenspezifischen Ausfuehrungsbedingungen.
+
+Der separate feuchtigkeitsbasierte Auto-Watering-Cron laeuft alle sechs Stunden
+(`0 */6 * * *`), nicht alle fuenf Minuten. Er verwendet den optimalen Zielwert
+zur Laufzeitberechnung. Daily-Check ist ein eigener konfigurierbarer taeglicher
+Job. Zeitplaene sind wiederum eigene Wochen-Crons.
+
+Die Go-GUI legt keine eigenen Bewaesserungstimer an, berechnet keine
+steuerungswirksame saisonale Dauer und publiziert keine direkten MQTT- oder
+Loxone-Befehle. Nach Annahme einer Aktion arbeitet das Backend unabhaengig vom
+offenen Browser weiter.
+
+## 10. Bekannte Abweichungen und Portierungsentscheidungen
+
+Die folgenden Punkte verhindern, dass Bestandsfehler als fachliche Zusicherung
+in die Go-Umsetzung gelangen. Empfehlungen aendern nur die neue GUI, nicht das
+Backend; ihre Uebernahme ist beim Viewer-Abgleich explizit festzuhalten.
+
+| Befund | Grenze bzw. Empfehlung |
+|---|---|
+| Sequenz-POST gilt im alten Frontend auch ohne `success:true` als Erfolg; Einzelstopp prueft die Antwort nicht | Empfehlung: HTTP-Status und Antwortvertrag pruefen, Fehler sichtbar machen, keine falsche Erfolgsanzeige |
+| Viele Lade-/Speicherfehler landen nur in der Browserkonsole | Empfehlung: sichtbare Lade-, Fehler-, Leer- und veraltete Datenzustaende je Bereich |
+| `moisture` und Schwellwerte werden teilweise mit Truthiness/`||` ausgewertet | Empfehlung: gueltige 0 anzeigen; fehlend/null getrennt behandeln. Backend-Feuchtigkeitsentscheidung nicht in der GUI korrigieren |
+| Dashboard-WebSocket aendert DOM, nicht die gecachte Zonenliste | Empfehlung: zentralen lokalen Zustand aktualisieren und nach Reconnect per REST abgleichen |
+| HTTP-Erreichbarkeit wird teilweise vorschnell als "Verbunden" angezeigt | Empfehlung: erst nach erfolgreichem Abruf; REST-, WS-, Wetter- und MQTT-Status unterscheiden |
+| Wall-Panel verwendet immer `ws://` und bricht bei fehlgeschlagener Portabfrage ohne Retry ab | Empfehlung: gleiche Protokollauswahl und Wiederverbindung wie Dashboard |
+| Wall-Panel zerlegt `days` als CSV statt JSON-String | Empfehlung: denselben JSON-Vertrag wie Zeitplanseite verwenden |
+| Zeitplanseite sucht den naechsten Termin nur bis Tag +6 | Empfehlung: auch Tag +7 pruefen, damit ein heute bereits vergangener Wochenlauf naechste Woche erscheint |
+| Bearbeiten eines deaktivierten Zeitplans sendet `enabled:1` | Empfehlung: Aktivstatus erhalten, solange nicht explizit umgeschaltet |
+| Sequenzeditor sammelt Schritte beim Bearbeiten erneut nach Zonen-ID | Empfehlung: bestehende Ausfuehrungsreihenfolge erhalten; Reihenfolge ist fachlich relevant |
+| Neuladen der Setup-Zonen bei Dauerwechsel kann ungespeicherte Namen verwerfen | Empfehlung: lokale Namensentwuerfe erhalten; Sofortspeichern der Dauer vom Gesamtspeichern trennen |
+| OpenWeatherMap liefert keine Historie/Stunden-/Tagesdetailarrays | Backend-Grenze: Teilansichten als nicht verfuegbar darstellen, keine Nullen/Prognosen erfinden |
+| Wetter-Refresh liest den Cache, Daten koennen trotz HTTP 200 veraltet sein | Empfehlung: Backend-Zeitstempel anzeigen; optional vorhandenen Wetterstatus nutzen |
+| Regenanalyse/Tooltips verwechseln Index und Uhrzeit; Datenquelle ist statisch benannt | Empfehlung: `forecastHourly.time` und `provider` verwenden |
+| Saisonhilfe behauptet global "0% = keine Bewaesserung" | Backend-Grenze: Sequenzen ueberspringen bei Faktor <10% oder angepasster Dauer <2 Minuten; Daily-Check-Einzelzonen behalten durch den Helper mindestens 1 Minute. Keine generelle Saison-Sperre zusichern |
+| Wintersperre wird als umfassende Deaktivierung beschrieben | Backend-Grenze: verhindert neue Starts, stoppt laufende Bewaesserung nicht automatisch |
+| "Vollstaendiges Backup" exportiert nur drei Datensatzgruppen | Empfehlung: korrekt "Datenexport" nennen und Umfang anzeigen |
+| Hilfe/README nennen Broker-/Zuordnungsfelder, 12-Zonenlimit, andere Regenregeln und alte API-Pfade | Empfehlung: Hilfetexte aus dem belegten Core und aktuellen Backend-Vertrag neu formulieren |
+| Manifest/Apple-Metadaten sind vorhanden, aber kein Service Worker/Offline-Betrieb | Backend-Grenze: keine Offline-Steuerung oder vollstaendige PWA-Funktionalitaet zusichern |
+
+Physische Rueckmeldungen sind steuerungsmethodenabhaengig. Tasmota kann Status
+spaeter per MQTT melden; Loxone/generisches MQTT aktualisieren den DB-Status
+ohne gleichwertige physische Rueckmeldung. Deshalb weder REST-Erfolg noch
+`zone_update` pauschal als gesicherten Ventilzustand beschreiben.
+
+## 11. Abgleich mit dem Syslog-Viewer und Go-Umsetzung
+
+Vor Implementierung die Viewer-Spezifikation mit folgenden Grenzen abgleichen:
+
+| Aus dieser Spezifikation uebernehmen | Vom Viewer bzw. Integrationsentwurf festlegen |
+|---|---|
+| Funktionsbereiche, Feldsemantik und Bedienaktionen | Navigation, Anordnung, Formulare/Editoren und Komponenten |
+| REST-Pfade, JSON-Modelle und WebSocket-Ereignisse | Go-Framework, Renderingstrategie, Assets und Frontend-Client |
+| Backend-Hoheit ueber Bewaesserung | HTTP-/WS-Routing und Deployment der neuen GUI |
+| Log-Tail aus Textzeilen und lokale Suche | Logdarstellung, Tastaturbedienung, Scrollverhalten |
+| Fehler-/Statussemantik und dokumentierte Grenzen | Benachrichtigungs- und Statuskomponenten |
+| Bestaetigungen fuer gefaehrliche/destruktive Aktionen | Viewer-konforme Bestaetigungsdarstellung |
+
+Go-Lesemodelle sollen optionale Werte beispielsweise mit Pointer-/Nullable-
+Feldern abbilden. Fuer partielle Updates eigene Request-Typen verwenden, damit
+weggelassene Felder nicht versehentlich mit Nullwerten ueberschrieben werden.
+`days` braucht ausdruecklich eine zweite JSON-Dekodierung.
+HTML-Ausgabe muss Daten und Logtexte escapen.
+
+Keine fachlich unbegruendeten Viewer-Funktionen wie Syslog-Parser, serverseitige
+Suche, Retentionverwaltung oder Log-Loeschen hinzufuegen. Neue Layoutanforderungen
+duerfen keine Backend-Aenderung erzwingen.
+
+## 12. Abnahmegrundlage fuer die spaetere Implementierung
+
+Die folgende Matrix prueft Funktions- und Vertragsparitaet, nicht Pixelparitaet.
+Empfehlungsfaelle gelten erst nach bewusster Uebernahme gemaess Abschnitt 10.
+
+| ID | Pruefung | Erwartetes Ergebnis |
+|---|---|---|
+| A01 | Leere und nicht lueckenlose Zonen-/Sequenz-/Zeitplanlisten | Kein festes 12-Zonenlimit; korrekte Leerzustaende und IDs |
+| A02 | Inaktive Zone starten | Genau ein POST mit `{}`; Backend-Standarddauer, keine GUI-Skalierung |
+| A03 | Aktive Zone stoppen | POST zum Einzelstopp; Status nachgeladen/aktualisiert |
+| A04 | Wintersperre beim Einzelstart | HTTP 423 als Sperrfehler, keine Erfolgsmeldung |
+| A05 | Wetterausfall bei manuellem Einzelstart | Keine frontendseitige Wetterblockade |
+| A06 | Globaler Stopp bestaetigt/abgebrochen | Nur bestaetigt Operations-Endpunkt; beide Zaehler auswerten |
+| A07 | Sequenz erstellen/bearbeiten/loeschen | Array-Payload, Pflichtname, mindestens eine Zone, Liste nach Erfolg neu |
+| A08 | Sequenz starten | Bestaetigung mit Basisdauer; Annahme nicht als Abschluss dargestellt |
+| A09 | Zeitplan erstellen und aktivieren/deaktivieren | `days` als JSON-String; Aktivflag numerisch, Toggle partiell |
+| A10 | Wetterprovider testen und Gesamtkonfiguration speichern | Aktuelle Formwerte getestet; bei Testfehler kein Konfigurations-POST |
+| A11 | Vorhandener OpenWeatherMap-Key, leere neue Eingabe | `apiKeyConfigured` beachten; gespeicherten Key nicht auslesen/Loeschung behaupten |
+| A12 | Zonenname und Standarddauer bearbeiten | Unterschiedliche Speicheraktionen und Payloads |
+| A13 | Zone hinzufuegen/loeschen | Backend-ID uebernehmen; Loeschen nur nach Bestaetigung |
+| A14 | Wintersperre umschalten | Boolean-Payload; nicht mit globalem Stopp gleichsetzen |
+| A15 | Saisonwerte speichern | Exakt 12 Zahlen 0 bis 1, Januar zuerst; keine Startpayload-Skalierung |
+| A16 | Daily-Check beider Modi | Modus/Pruefzeit gespeichert; aktive Sequenzpruefung benoetigt Auswahl |
+| A17 | MQTT-Basis-Topic und Zonenparameter | Nur vorhandene Konfigurationsfelder; Einzelupdates fuer Sensorparameter |
+| A18 | Export | Serverpfad und tatsaechlicher Umfang; kein impliziter Download/Restore |
+| A19 | Regenwerte am Schwellwert bzw. Temperatur am Minimum | Regenvergleich `>=`; Temperaturvergleich `<`, unterschiedliche Einheiten |
+| A20 | Open-Meteo/OpenWeatherMap und fehlende optionale Felder | Verfuegbare Daten anzeigen, unmoegliche Detailansicht als Fehler/fehlend |
+| A21 | Logs laden, suchen, clear und auto-refresh | Textliste, lokale Suche/Leerung; kein Backend-Loeschen |
+| A22 | WebSocket-Zonen-/Feuchtigkeitsereignisse | IDs zuordnen; optionale Zusatzfelder nicht voraussetzen |
+| A23 | WebSocket-Abbruch | Dashboard-Reconnect ca. 5s; REST-Polling bleibt aktiv |
+| A24 | Wall-Panel | Nur lesende Aufrufe, Uhr/KW, Prognose und Bewaesserungsstatus |
+| A25 | API-/Netzwerkfehler und Timeout einer Schreibaktion | Kein blindes Retry; keine zugesicherte Ausfuehrung ohne Erfolgsvertrag |
+| A26 | Viewer-Neugestaltung | Alle Core-Funktionen erreichbar, API unveraendert, kein Irrigation-Scheduler in Go |
+| R01 | 0% Feuchtigkeit/Schwellwert | Bei uebernommener Empfehlung als gueltige Null dargestellt |
+| R02 | Wochenlauf heute bereits vergangen | Bei uebernommener Empfehlung naechster Termin an Tag +7 |
+| R03 | Deaktivierten Zeitplan/abweichende Sequenzreihenfolge bearbeiten | Bei uebernommener Empfehlung Aktivstatus bzw. Reihenfolge erhalten |
+| R04 | Live-Update, Reconnect, danach REST-Render | Bei uebernommener Empfehlung keine Rueckkehr zu veraltetem lokalen Status |
+
+## 13. Quellen und Nachverfolgbarkeit
+
+Die Spezifikation wurde statisch aus GUI-Code und implementierten Backend-Routen
+abgeleitet; sie ist kein Protokoll eines Live-Tests mit Ventilen oder Wetterprovidern.
+Quellpfade relativ zum Repository; Zeilen beziehen sich auf den oben genannten Stand.
+
+| Thema | Primaere Quellen |
+|---|---|
+| Dashboard/REST/WebSocket | `webfrontend/html/index.html:522-965` |
+| Setup und Speichergrenzen | `webfrontend/html/setup.html:540-1085` |
+| Sequenzen und Editor | `webfrontend/html/sequences.html:434-714` |
+| Zeitplaene, `days`, naechster Termin | `webfrontend/html/schedules.html:449-690` |
+| MQTT-GUI und Sensorparameter | `webfrontend/html/mqtt-config.html:143-310` |
+| Logs und lokale Clear-/Suchfunktion | `webfrontend/html/logs.html:255-347` |
+| Regenanalyse und Diagrammdaten | `webfrontend/html/rain-forecast.html:420-770` |
+| Wall-Panel | `webfrontend/wall-panel/index.html:117-484` |
+| Hilfe und Swagger-Verweis | `webfrontend/html/help.html:23-425`, `webfrontend/docs/swagger-ui.html:270-343` |
+| Static-Routing, Loxone-Test, WS-Port | `src/server.js:71-132` |
+| Zonen-CRUD und Einzelstart/-stopp | `src/routes/zones.js:36-193` |
+| Sequenz-CRUD und asynchroner Start | `src/routes/sequences.js:16-155` |
+| Zeitplan-CRUD und Basisdauer | `src/routes/schedules.js:17-143` |
+| Globaler Stopp | `src/routes/operations.js:20-58` |
+| Settings, Geheimnisse, Winter/Daily-Check | `src/routes/settings.js:23-159` |
+| Wetter-Responseformen | `src/routes/weather.js:10-170` |
+| MQTT-Vertrag | `src/routes/mqtt.js:21-61` |
+| Exportumfang | `src/routes/backup.js:16-78` |
+| Log-Tail und Faktoren | `src/routes/logs.js:8-47`, `src/routes/seasonal-factors.js:91-130` |
+| Wettercache/-status/-restriktionen/Providermodelle | `src/services/weather.js:204-265`, `src/services/weather.js:380-542`, `src/services/weather.js:547-671` |
+| Saisonale Unterschiede | `src/services/seasonal-adjustment.js:44-55`, `src/services/seasonal-adjustment.js:107-147` |
+| Sequenzablauf und Backend-Timer | `src/services/sequences.js:12-130`, `src/services/zone-runner.js:12-73` |
+| Auto-Watering und Daily-Check | `src/services/scheduler.js:106-197`, `src/services/daily-check.js:161-238` |
+| WS-Server und Ereignisvarianten | `src/services/websocket-manager.js:10-41`, `src/services/zone-control.js:334-367`, `src/services/mqtt-message-handler.js:121-130`, `src/services/mqtt-message-handler.js:197-237` |
+| ID-Vergabe, Sortierung, Winterpersistenz | `src/database/queries.js:57-59`, `src/database/queries.js:131-150`, `src/database/queries.js:269-280`, `src/database/queries.js:440-444` |
+| Wetterkonfigurationsmigration | `src/config/loader.js:37-75` |
