@@ -8,9 +8,9 @@ name: API conformance
 # checked against webfrontend/docs/openapi.yaml; known differences are
 # listed in test/openapi/baseline-node.txt.
 #
-# The Go backend (cmd/irrigationd, plan 5.3 onwards) runs the tests listed
-# in test/conformance/go-tests.txt against the same environment
-# (overlay compose.go.yaml); the list grows with every plan step.
+# The Go backend (cmd/irrigationd) runs the whole suite against the same
+# environment (overlay compose.go.yaml); since plan step 7 every test
+# applies to it, and every operation of the document must be recorded.
 
 on:
   pull_request:
@@ -140,22 +140,12 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
-      - name: Tests in scope (test/conformance/go-tests.txt)
-        id: scope
-        run: |
-          names=$(grep -v '^#' test/conformance/go-tests.txt | grep -v '^[[:space:]]*$')
-          main=$(echo "$names" | grep -v '^TestBestand' | grep -v '^TestTiming' | paste -sd'|')
-          bestand=$(echo "$names" | grep '^TestBestand' | paste -sd'|')
-          echo "main=^($main)\$" >> "$GITHUB_OUTPUT"
-          echo "bestand=^($bestand)\$" >> "$GITHUB_OUTPUT"
       - name: Start Mosquitto, device simulator and Go backend
         run: $COMPOSE up -d --build --wait --wait-timeout 180
       - name: API conformance tests
-        env:
-          RUN: ${{ steps.scope.outputs.main }}
         run: |
           IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records \
-            go test -count=1 -v -run "$RUN" ./test/conformance/ 2>&1 | tee conformance.log
+            go test -count=1 -v ./test/conformance/ 2>&1 | tee conformance.log
           exit "${PIPESTATUS[0]}"
       - name: Expected deviations
         if: always()
@@ -173,15 +163,13 @@ jobs:
       - name: Recorded responses against the OpenAPI document
         run: |
           pip install -q -r test/openapi/requirements.txt
-          python3 test/openapi/check.py --records "$RUNNER_TEMP/records" --backend go
+          python3 test/openapi/check.py --records "$RUNNER_TEMP/records" --backend go --require-all
       - name: Restart the backend with the anonymised database
         run: $COMPOSE -f test/conformance/env/compose.go-bestand.yaml up -d --wait --wait-timeout 180 --force-recreate backend
       - name: Tests on the anonymised database
-        env:
-          RUN: ${{ steps.scope.outputs.bestand }}
         run: |
           IRRIGATION_TEST_DATASET=bestand IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records-bestand \
-            go test -count=1 -v -run "$RUN" ./test/conformance/ 2>&1 | tee conformance-bestand.log
+            go test -count=1 -v -run 'TestBestand' ./test/conformance/ 2>&1 | tee conformance-bestand.log
           exit "${PIPESTATUS[0]}"
       - name: Recorded responses (anonymised database) against the OpenAPI document
         run: python3 test/openapi/check.py --records "$RUNNER_TEMP/records-bestand" --backend go
@@ -254,7 +242,7 @@ jobs:
         if: always()
         run: $COMPOSE down -v
 
-  # Timing tests of test/conformance/go-tests.txt against the Go backend.
+  # Timing tests against the Go backend.
   timing-go:
     name: Conformance timing (Go backend)
     runs-on: ubuntu-latest
@@ -275,18 +263,11 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
-      - name: Timing tests in scope (test/conformance/go-tests.txt)
-        id: scope
-        run: |
-          timing=$(grep '^TestTiming' test/conformance/go-tests.txt | paste -sd'|')
-          echo "timing=^($timing)\$" >> "$GITHUB_OUTPUT"
       - name: Start Mosquitto, device simulator and Go backend
         run: $COMPOSE up -d --build --wait --wait-timeout 180
       - name: Tests on the backend clock
-        env:
-          RUN: ${{ steps.scope.outputs.timing }}
         run: |
-          go test -count=1 -timeout 15m -v -run "$RUN" ./test/conformance/ 2>&1 | tee timing.log
+          go test -count=1 -timeout 15m -v -run 'TestTiming' ./test/conformance/ 2>&1 | tee timing.log
           exit "${PIPESTATUS[0]}"
       - name: Expected deviations
         if: always()

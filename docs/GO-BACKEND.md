@@ -6,19 +6,20 @@ REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
 bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
 Node-Image zurueckwechseln kann.
 
-Stand: Schritt 6 ([#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18)),
-Scheduler, Wetter, MQTT und WebSocket, auf Schritt 5
+Stand: Schritt 7 ([#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19)),
+restliche Routen, auf Schritt 6
+([#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18),
+Scheduler, Wetter, MQTT und WebSocket), Schritt 5
 ([#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17),
 Zonen, Sequenzen und Fachlogik), Schritt 4
 ([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16),
 Ablaufsteuerung und Aktoren) und Schritt 3
 ([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
-Grundgeruest, Konfiguration und Persistenz). Zeitplaene, Daily-Check,
-Feuchte-Automatik und Wetter-Update laufen zur Uhrzeit; Wetter, MQTT
-(Feuchte, Befehle, Systemstatus) und WebSocket arbeiten wie im
-Node-Backend. Es fehlen noch die restlichen Routen aus Schritt 7 (Setup,
-Backup, Datenbank, Tasmota- und MQTT-Werkzeuge, statische Seiten); bis
-dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
+Grundgeruest, Konfiguration und Persistenz). Das Go-Backend bedient alle
+45 Pfade (56 Operationen) aus `openapi.yaml` sowie die statischen Seiten
+des Node-Backends und besteht die gesamte API-Konformitaetssuite. Fuer den
+Betrieb fehlt noch die Umstellung mit Paritaetspruefung und Rueckfallweg
+(Schritt 9).
 
 ## Aufbau
 
@@ -36,6 +37,7 @@ dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
 | `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Feuchte, Befehle, Zonen- und Systemstatus |
 | `internal/scheduler` | Eigener Scheduler (E-02): Wochen- und Tageszeiten sowie Intervalle in einer IANA-Zeitzone (E-08), Sommer-/Winterzeit |
 | `internal/weather` | Wetter von Open-Meteo oder OpenWeatherMap, Cache, Ausfallfrist und Bewaesserungsregeln wie im Node-Backend |
+| `webfrontend` | eingebettete statische Seiten (alte Web-GUI, Wall-Panel, Icons, OpenAPI mit Swagger UI) |
 | `internal/ws` | WebSocket-Server auf `IRRIGATION_WS_PORT`: `zone_update`, `moisture_update`, `mqtt_status` |
 | `internal/clock` | Uhr als Schnittstelle; Tests stellen eine kuenstliche Uhr vor, statt Laufzeiten abzuwarten |
 
@@ -53,6 +55,8 @@ dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
 | `IRRIGATION_HTTP_READ_HEADER_TIMEOUT` | `10s` | Zeitlimit fuer Anfrage-Header |
 | `IRRIGATION_HTTP_IDLE_TIMEOUT` | `120s` | Zeitlimit fuer Keep-Alive-Verbindungen |
 | `IRRIGATION_MAX_REQUEST_BYTES` | `10485760` | Hoechstgroesse eines Request-Body (mindestens 1 MiB) |
+| `IRRIGATION_EXPORT_DIR` | `/data/exports` | Verzeichnis der Dateien von `POST /api/backup/export` |
+| `IRRIGATION_DATABASE_RESET` | `false` | `true` schaltet `POST /api/database/reset` frei; sonst 404 wie das Node-Backend im Betrieb |
 
 Ungueltige Werte verhindern den Start; alle Fehler werden gemeinsam gemeldet.
 
@@ -377,6 +381,94 @@ Nachrichten im Rueckstand ist, wird getrennt.
 `GET /api/weather/complete`, `POST /api/weather/test`,
 `POST /api/weather/refresh`, `POST /api/weather/clear-cache`.
 
+## Restliche Routen und statische Seiten (Schritt 7)
+
+`POST /api/backup/export`, `POST /api/backup/import`,
+`POST /api/database/reset`, `GET /api/zones/control-stats`,
+`POST /api/setup/test-connection`, `POST /api/mqtt/test`,
+`POST /api/mqtt/clear-retained`, `POST /api/tasmota/test`,
+`POST /api/tasmota/query-all`.
+
+**Statische Seiten.** Wie im Node-Backend liefert das Go-Backend die alte
+Web-GUI unter `/`, das Wall-Panel unter `/wall-panel/`, die Icons unter
+`/static/` und `openapi.yaml` mit Swagger UI unter `/docs/` aus. Die Dateien
+aus `webfrontend/` sind in das Programm eingebettet (`go:embed`); das Image
+braucht dafuer kein zusaetzliches Verzeichnis und das Root-Dateisystem
+bleibt read-only. Verzeichnisse ohne `index.html` werden nicht aufgelistet
+(404). Andere Methoden als GET und HEAD ausserhalb von `/api` und
+unbekannte `/api`-Pfade mit beliebiger Methode beantwortet das Backend mit
+404 wie Express. Die Seiten bleiben, bis der Viewer sie abloest.
+
+**Antwort-Header.** Wie im Node-Backend (`cors()`, `helmet()` ohne
+Content-Security-Policy) tragen alle Antworten
+`Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: SAMEORIGIN` und `Referrer-Policy: no-referrer`;
+CORS-Preflight-Anfragen (`OPTIONS`) werden mit 204 beantwortet.
+
+**Export.** Der Export enthaelt Zonen (alle Spalten, also auch
+`moisture_updated_at`), Sequenzen und Zeitplaene wie im Node-Backend, wird
+in einer Lesetransaktion gelesen und als
+`export_<Zeitstempel>.json` in `IRRIGATION_EXPORT_DIR` geschrieben (ueber
+eine temporaere Datei, damit nie ein halber Export unter dem endgueltigen
+Namen liegt). `?download=1` liefert den Export zusaetzlich als Download.
+Alte Exportdateien werden wie im Node-Backend nicht aufgeraeumt.
+
+**Import.** Der Import ersetzt Zonen, Sequenzen und Zeitplaene in einer
+Transaktion und behaelt die IDs. Abweichend vom Node-Backend:
+
+1. `data.zones`, `data.sequences` und `data.schedules` muessen Arrays sein,
+   jeder Eintrag ein Objekt, IDs positive ganze Zahlen ohne Doppelte und die
+   `sequence_id` eines Zeitplans muss im Import vorkommen; sonst 400 und
+   nichts geaendert. Im Node-Backend loeschte ein fehlendes Array still alle
+   Eintraege dieser Art, und ein Zeitplan ohne Sequenz liess sich einspielen.
+2. Zonen, die im Import vorkommen, werden an Ort und Stelle aktualisiert;
+   nur Zonen, die fehlen, werden geloescht. Das Go-Backend prueft
+   Fremdschluessel (das Node-Backend schaltet sie nicht ein); Loeschen und
+   Neuanlegen wie im Node-Backend wuerde deshalb den Zonenbezug der
+   Historie (`zone_id`) verlieren. Fuer geloeschte Zonen bleibt der Name in
+   der Historie, `zone_id` wird `null` wie beim Loeschen einer Zone.
+3. `is_active` wird nicht aus dem Backup uebernommen, sondern auf 0 gesetzt:
+   der Ventilzustand ist Laufzeitzustand, kein Datenbestand.
+4. Solange eine Bewaesserung laeuft oder ein Ventil nicht sicher geschlossen
+   ist, wird der Import mit 409 abgelehnt; erst alle Zonen stoppen.
+5. Nach dem Import werden Zeitplaene und Daily-Check neu eingeplant.
+
+**Datenbank zuruecksetzen.** Das Node-Backend registriert
+`POST /api/database/reset` im Betrieb (`NODE_ENV=production`) nicht. Das
+Go-Backend bietet die Route nur mit `IRRIGATION_DATABASE_RESET=true` an
+(fuer Test- und Entwicklungsumgebungen), sonst 404. Sie loescht dieselben
+Tabellen wie das Node-Backend und legt sie mit den Standardzeilen neu an;
+die Saisonfaktoren bleiben wie im Node-Backend erhalten. Waehrend einer
+Bewaesserung 409.
+
+**Loxone-Verbindungstest.** `POST /api/setup/test-connection` prueft die
+gespeicherten Zugangsdaten mit `GET /dev/cfg/api` und Basic Auth
+(5 Sekunden). Host, Benutzer und Passwort muessen gesetzt sein, sonst 400.
+Ein Fehlschlag kommt wie im Node-Backend mit 200 und `success:false`; die
+Meldung unterscheidet falsche Zugangsdaten (401), fehlende Berechtigung
+(403), andere Statuscodes, Zeitueberschreitung und Nichterreichbarkeit
+(im Node-Backend kam bei Netzwerkfehlern nur "Verbindung fehlgeschlagen").
+Der Host darf wie im Node-Setup mit `http://` oder `https://` angegeben
+sein; das gilt jetzt auch fuer das Schalten von Loxone-Zonen.
+
+**MQTT- und Tasmota-Werkzeuge.** `POST /api/mqtt/test` sendet `value` an
+`<baseTopic>/sensors/<sensor>/moisture`; `sensor` und `value` sind Pflicht
+(400, wie in `openapi.yaml` beschrieben; das Node-Backend sendete ohne
+`value` den Text `undefined`). `POST /api/mqtt/clear-retained` loescht
+dieselben retained Topics wie das Node-Backend (Systemstatus,
+Wintersperre, Daily-Check, Version, Laufzeit, Status und Detail je Zone).
+`POST /api/tasmota/test` fragt `cmnd/<topic>/POWER<relay>` ab und wartet
+3 Sekunden auf die Antwort des Geraets (auch fuer Geraete ohne Zone);
+`relay` fehlt oder 0: Relais 1, negativ: 400. `POST /api/tasmota/query-all`
+fragt alle Tasmota-Relais der Zonen im Hintergrund ab; ohne
+MQTT-Verbindung 503 (das Node-Backend meldete Erfolg, ohne etwas zu tun).
+Ohne Verbindung antworten alle vier Routen mit 503.
+
+**Steuerungsstatistik.** `GET /api/zones/control-stats` liefert die Anzahl
+der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
+`mqtt_connected`; im Node-Backend war die Route durch
+`GET /api/zones/{id}` verdeckt (NODE-02).
+
 ## Abweichungen zum Node-Backend
 
 | Bereich | Node-Backend | Go-Backend |
@@ -411,6 +503,12 @@ Nachrichten im Rueckstand ist, wird getrennt.
 | `<baseTopic>/status/system` beim Beenden | bleibt `Online` (Last Will nur bei Verbindungsabbruch) | `Offline` |
 | Wettervorhersage `dailyForecast` | "heute" nach UTC-Datum | "heute" in `IRRIGATION_TIMEZONE` |
 | WebSocket-Port belegt | Programm bricht ab | Programm startet nicht, Fehler im Log |
+| `GET /api/zones/control-stats` | 400, verdeckt durch `/zones/{id}` (NODE-02) | 200 wie dokumentiert |
+| `POST /api/backup/import` | fehlende Listen loeschen still alle Eintraege dieser Art; Zeitplan ohne Sequenz moeglich; `is_active` aus dem Backup | Listen Pflicht, Pruefung vorab (400); Zonen an Ort und Stelle aktualisiert; `is_active` 0; 409 waehrend einer Bewaesserung |
+| `POST /api/database/reset` | im Betrieb 404 | 404, ausser `IRRIGATION_DATABASE_RESET=true`; 409 waehrend einer Bewaesserung |
+| `POST /api/mqtt/test` ohne `value` | sendet `undefined` | 400 |
+| `POST /api/tasmota/query-all` ohne MQTT | 200, keine Abfrage | 503 |
+| Verzeichnis ohne `index.html` | 404 | 404 (keine Auflistung) |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.
@@ -430,7 +528,8 @@ Scheduler ueber Zeitzonen und Sommer-/Winterzeit, die Wetterentscheidung an
 den Grenzwerten, das Parsen aufgezeichneter Antworten beider Provider
 (`internal/weather/testdata`), die MQTT-Zuordnung, Daily-Check (auch
 BE-06: Faktor 0 % giesst nicht), Zeitplaene und Feuchte-Automatik mit
-kuenstlicher Uhr und die Routen ab. Die
-API-Konformitaetstests laufen in CI gegen das Go-Backend fuer die Tests in
-[`test/conformance/go-tests.txt`](../test/conformance/go-tests.txt), siehe
-[README der Suite](../test/conformance/README.md).
+kuenstlicher Uhr und die Routen ab, auch Export und Import (Rundlauf,
+Historienbezug, Ablehnungen), Loxone-Verbindungstest gegen einen
+Test-Server, Tasmota-Abfrage mit simuliertem Geraet und die statischen
+Seiten. Die API-Konformitaetstests laufen in CI vollstaendig gegen das
+Go-Backend, siehe [README der Suite](../test/conformance/README.md).

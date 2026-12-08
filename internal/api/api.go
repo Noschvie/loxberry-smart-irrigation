@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"mime"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
@@ -28,8 +30,7 @@ import (
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
 )
 
-// MQTT is the MQTT connection as far as the API needs it. Until the MQTT
-// client exists (plan 5.6) the backend uses NoMQTT.
+// MQTT is the MQTT connection as far as the API needs it (package mqtt).
 type MQTT interface {
 	// Connected reports whether the broker connection is up.
 	Connected() bool
@@ -38,6 +39,13 @@ type MQTT interface {
 	Apply(ctx context.Context, cfg appconfig.MQTT) error
 	// WinterMode publishes the retained winter lock status.
 	WinterMode(ctx context.Context, enabled bool)
+	// BaseTopic is the base topic of the status topics.
+	BaseTopic() string
+	// Publish sends a message (actuator.ErrNotConnected without
+	// connection).
+	Publish(ctx context.Context, topic string, payload []byte, qos byte, retain bool) error
+	// QueryTasmota asks the relays of the zones for their state.
+	QueryTasmota(ctx context.Context, zones []actuator.Zone)
 }
 
 // NoMQTT is never connected.
@@ -51,6 +59,17 @@ func (NoMQTT) Apply(context.Context, appconfig.MQTT) error { return nil }
 
 // WinterMode does nothing.
 func (NoMQTT) WinterMode(context.Context, bool) {}
+
+// BaseTopic is the default base topic.
+func (NoMQTT) BaseTopic() string { return appconfig.DefaultBaseTopic }
+
+// Publish fails: not connected.
+func (NoMQTT) Publish(context.Context, string, []byte, byte, bool) error {
+	return actuator.ErrNotConnected
+}
+
+// QueryTasmota does nothing.
+func (NoMQTT) QueryTasmota(context.Context, []actuator.Zone) {}
 
 // Options of the API handler.
 type Options struct {
@@ -77,6 +96,21 @@ type Options struct {
 	Location *time.Location // time zone of the current month (E-08)
 	// MaxRequestBytes limits request bodies.
 	MaxRequestBytes int64
+	// TasmotaFeedback delivers device answers to POST /api/tasmota/test;
+	// TasmotaTimeout is its wait (0: actuator.TasmotaTimeout).
+	TasmotaFeedback *actuator.FeedbackHub
+	TasmotaTimeout  time.Duration
+	// Loxone checks the Miniserver access (POST /api/setup/test-connection);
+	// nil: built from Config.
+	Loxone *actuator.Loxone
+	// ExportDir receives the files of POST /api/backup/export.
+	ExportDir string
+	// DatabaseReset serves POST /api/database/reset; off it answers 404 as
+	// the Node backend in production.
+	DatabaseReset bool
+	// Static holds the pages served outside /api (package webfrontend):
+	// html at /, wall-panel, static and docs; nil: none.
+	Static fs.FS
 	// Now returns the current time; tests set it.
 	Now func() time.Time
 }
@@ -105,6 +139,12 @@ func NewHandler(o Options) http.Handler {
 	if o.MaxRequestBytes <= 0 {
 		o.MaxRequestBytes = 10 << 20
 	}
+	if o.TasmotaFeedback == nil {
+		o.TasmotaFeedback = actuator.NewFeedbackHub()
+	}
+	if o.ExportDir == "" {
+		o.ExportDir = "exports"
+	}
 	s := &server{Options: o}
 	mux := http.NewServeMux()
 	s.routes(mux)
@@ -130,6 +170,13 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/schedules/{id}", s.deleteSchedule)
 	mux.HandleFunc("GET /api/history", s.history)
 	mux.HandleFunc("GET /api/database/schema", s.databaseSchema)
+	if s.DatabaseReset {
+		mux.HandleFunc("POST /api/database/reset", s.databaseReset)
+	}
+	mux.HandleFunc("POST /api/backup/export", s.backupExport)
+	mux.HandleFunc("POST /api/backup/import", s.backupImport)
+	mux.HandleFunc("GET /api/zones/control-stats", s.zoneControlStats)
+	mux.HandleFunc("POST /api/setup/test-connection", s.setupTestConnection)
 
 	mux.HandleFunc("GET /api/settings/config", s.getSettingsConfig)
 	mux.HandleFunc("POST /api/settings/config", s.postSettingsConfig)
@@ -141,6 +188,10 @@ func (s *server) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/mqtt/status", s.mqttStatus)
 	mux.HandleFunc("POST /api/mqtt/config", s.mqttConfig)
+	mux.HandleFunc("POST /api/mqtt/test", s.mqttTest)
+	mux.HandleFunc("POST /api/mqtt/clear-retained", s.mqttClearRetained)
+	mux.HandleFunc("POST /api/tasmota/test", s.tasmotaTest)
+	mux.HandleFunc("POST /api/tasmota/query-all", s.tasmotaQueryAll)
 
 	if s.Control != nil {
 		mux.HandleFunc("POST /api/zones", s.createZone)
@@ -169,6 +220,11 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/seasonal-factors/current", s.seasonalFactorCurrent)
 	mux.HandleFunc("PUT /api/seasonal-factors/{month}", s.putSeasonalFactor)
 	mux.HandleFunc("POST /api/seasonal-factors/bulk", s.seasonalFactorsBulk)
+
+	// Unknown API paths answer 404 for every method (Express), not 405
+	// because of the static pages below.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
+	s.staticRoutes(mux)
 }
 
 // middleware recovers from panics, limits request bodies and logs every
@@ -190,6 +246,11 @@ func (s *server) middleware(next http.Handler) http.Handler {
 			s.Logger.Debug("request", "method", r.Method, "path", r.URL.Path, "status", rw.status,
 				"duration_ms", time.Since(start).Milliseconds())
 		}()
+		setCommonHeaders(rw.Header())
+		if r.Method == http.MethodOptions {
+			preflight(rw, r)
+			return
+		}
 		r.Body = http.MaxBytesReader(rw, r.Body, s.MaxRequestBytes)
 		next.ServeHTTP(rw, r)
 	})

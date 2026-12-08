@@ -1348,6 +1348,12 @@ paths:
                 $ref: '#/components/schemas/SuccessResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '409':
+          description: "Go-Backend: abgelehnt, solange eine Bewaesserung laeuft oder ein Ventil nicht sicher geschlossen ist"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1375,6 +1381,12 @@ paths:
                   message:
                     type: string
                     example: "Status-Abfrage gestartet"
+        '503':
+          description: Go-Backend - MQTT nicht verbunden (Node antwortet 200 und fragt nichts ab)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1416,7 +1428,7 @@ paths:
                     example: true
                   message:
                     type: string
-                    example: "Tasmota Devcie gefunden"
+                    example: "Tasmota Device gefunden"
                   topic:
                     type: string
                     example: "garden_valve_1"
@@ -1513,7 +1525,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
         '404':
-          description: Route nicht registriert, wenn NODE_ENV=production (Betrieb)
+          description: Route nicht registriert, wenn NODE_ENV=production (Node, Betrieb) bzw. ohne IRRIGATION_DATABASE_RESET=true (Go)
+        '409':
+          description: "Go-Backend: abgelehnt, solange eine Bewaesserung laeuft oder ein Ventil nicht sicher geschlossen ist"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalServerError'
 

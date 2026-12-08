@@ -127,8 +127,8 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | erledigt | [#31](https://github.com/Noschvie/loxberry-smart-irrigation/pull/31) |
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | erledigt | [#32](https://github.com/Noschvie/loxberry-smart-irrigation/pull/32) |
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
-| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | in Arbeit | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
-| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | offen | – |
+| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
+| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | in Arbeit | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
 | 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
 | 9 | Paritaet, Umstellung und Rueckfall | 7; Viewer-Abnahme fuer den gemeinsamen Betrieb | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | offen | – |
 | 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
@@ -362,6 +362,36 @@ Zeit wie im Node-Backend ausloesen.
 - Alle 45 Pfade aus `openapi.yaml` portieren, auch ausserhalb des GUI-Core (E-10),
   einschliesslich der in Node defekten Routen mit ihrem beabsichtigten Verhalten.
 - Logformat von `GET /api/logs` fuer die GUI-Logansicht beibehalten.
+
+- Umsetzung (2026-12-08): `internal/api` (Backup, Datenbank, Setup-Test,
+  MQTT-/Tasmota-Werkzeuge, Steuerungsstatistik, statische Seiten, CORS- und
+  Sicherheits-Header), Paket `webfrontend` (eingebettete Seiten),
+  `store.Export`/`Import`/`Reset`, `actuator.Probe` und
+  `Loxone.Check`. Neue Betriebsparameter `IRRIGATION_EXPORT_DIR` und
+  `IRRIGATION_DATABASE_RESET`. Die gesamte Suite laeuft in CI gegen das
+  Go-Backend, `go-tests.txt` entfaellt; die OpenAPI-Pruefung verlangt fuer
+  Go jede Operation (`--require-all`). Details in
+  [GO-BACKEND.md](GO-BACKEND.md), Abschnitt "Restliche Routen".
+- Festlegungen (2026-12-08, zur Bestaetigung im Review):
+  1. Statische Seiten (alte GUI, Wall-Panel, Icons, Swagger UI) werden wie
+     im Node-Backend ausgeliefert, in das Programm eingebettet; keine
+     Verzeichnisauflistung.
+  2. CORS (`*`) und die Sicherheits-Header von `helmet` bleiben wie im
+     Node-Backend, bis der Viewer mit Anmeldung davor steht.
+  3. `POST /api/database/reset` bleibt im Betrieb 404 wie heute; nur mit
+     `IRRIGATION_DATABASE_RESET=true` (Test/Entwicklung) verfuegbar.
+     Saisonfaktoren bleiben dabei wie im Node-Backend erhalten.
+  4. Import: alle drei Listen Pflicht, Pruefung vorab (IDs, Schritte,
+     Sequenzbezug der Zeitplaene), sonst 400 ohne Aenderung; Zonen an Ort
+     und Stelle aktualisieren, damit die Historie ihren Zonenbezug behaelt;
+     `is_active` nicht aus dem Backup; 409 waehrend einer Bewaesserung
+     (gilt auch fuer den Reset).
+  5. Exportdateien unter `IRRIGATION_EXPORT_DIR` (Standard
+     `/data/exports`), wie bisher ohne automatisches Aufraeumen.
+  6. `POST /api/mqtt/test`: `value` Pflicht (400); `POST /api/tasmota/query-all`
+     ohne MQTT-Verbindung 503 statt Erfolg ohne Wirkung.
+  7. Loxone-Verbindungstest mit genaueren Fehlermeldungen; Host mit
+     `http://`/`https://` wird auch beim Schalten akzeptiert.
 
 **Fertig, wenn:** Die gesamte API-Konformitaetssuite gegen das Go-Backend gruen ist
 und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.

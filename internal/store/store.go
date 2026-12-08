@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 
 	_ "modernc.org/sqlite" // database/sql driver "sqlite", no cgo
 )
@@ -22,7 +23,9 @@ var ErrNotFound = errors.New("not found")
 // Store is the database of the backend.
 type Store struct {
 	db *sql.DB
-	// columns holds the columns per table; see selectList.
+	// columns holds the columns per table; see selectList. Reset replaces
+	// it, so it is read under mu.
+	mu      sync.RWMutex
 	columns map[string][]column
 }
 
@@ -191,7 +194,7 @@ type column struct {
 // SELECT *, in table order, so that columns of older installations are
 // returned as well.
 func (s *Store) loadSelectLists(ctx context.Context) error {
-	s.columns = map[string][]column{}
+	columns := map[string][]column{}
 	for _, table := range []string{"zones", "sequences", "schedules", "history", "seasonal_factors", "settings"} {
 		rows, err := s.db.QueryContext(ctx, `SELECT name, type FROM pragma_table_info(?) ORDER BY cid`, table)
 		if err != nil {
@@ -215,8 +218,11 @@ func (s *Store) loadSelectLists(ctx context.Context) error {
 		if len(cols) == 0 {
 			return fmt.Errorf("table %s missing", table)
 		}
-		s.columns[table] = cols
+		columns[table] = cols
 	}
+	s.mu.Lock()
+	s.columns = columns
+	s.mu.Unlock()
 	return nil
 }
 
@@ -228,7 +234,9 @@ func (s *Store) selectList(table, alias string) string {
 	if alias != "" {
 		prefix = alias + "."
 	}
+	s.mu.RLock()
 	cols := s.columns[table]
+	s.mu.RUnlock()
 	out := make([]string, len(cols))
 	for i, c := range cols {
 		if c.isTime {

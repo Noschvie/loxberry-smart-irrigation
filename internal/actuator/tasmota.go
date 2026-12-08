@@ -5,6 +5,7 @@ package actuator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -71,6 +72,43 @@ func (t *Tasmota) Switch(ctx context.Context, z Zone, on bool) (Result, error) {
 		case <-ctx.Done():
 			return Result{Feedback: Unconfirmed}, nil
 		}
+	}
+}
+
+// ErrNoAnswer: the device did not answer a state query in time.
+var ErrNoAnswer = errors.New("Timeout - Keine Antwort")
+
+// Probe asks relay of a Tasmota device for its state (empty payload to
+// cmnd/<device>/POWER<relay>, as the Node backend's device test) and waits
+// up to timeout (0: TasmotaTimeout) for the answer. The device need not
+// belong to a zone.
+func Probe(ctx context.Context, pub Publisher, hub *FeedbackHub, device string, relay int64, timeout time.Duration) (on bool, err error) {
+	if !pub.Connected() {
+		return false, ErrNotConnected
+	}
+	if relay < 1 {
+		relay = 1
+	}
+	w := hub.watch(device, relay)
+	defer hub.unwatch(w)
+	pctx, cancel := context.WithTimeout(ctx, PublishTimeout)
+	err = pub.Publish(pctx, fmt.Sprintf("cmnd/%s/POWER%d", device, relay), nil, 1, false)
+	cancel()
+	if err != nil {
+		return false, err
+	}
+	if timeout <= 0 {
+		timeout = TasmotaTimeout
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case on = <-w.c:
+		return on, nil
+	case <-timer.C:
+		return false, ErrNoAnswer
+	case <-ctx.Done():
+		return false, ctx.Err()
 	}
 }
 

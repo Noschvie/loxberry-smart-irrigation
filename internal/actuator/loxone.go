@@ -4,6 +4,7 @@ package actuator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,7 +46,10 @@ func (l *Loxone) Switch(ctx context.Context, z Zone, on bool) (Result, error) {
 	if on {
 		value = "1"
 	}
-	u := &url.URL{Scheme: "http", Host: cfg.Host, Path: "/dev/sps/io/" + z.LoxoneOutput + "/" + value}
+	u, err := loxoneURL(cfg.Host, "/dev/sps/io/"+z.LoxoneOutput+"/"+value)
+	if err != nil {
+		return Result{}, fmt.Errorf("Loxone: %w", err)
+	}
 	timeout := l.Timeout
 	if timeout <= 0 {
 		timeout = LoxoneTimeout
@@ -77,4 +81,67 @@ func (l *Loxone) Switch(ctx context.Context, z Zone, on bool) (Result, error) {
 		return Result{}, fmt.Errorf("Loxone: Code %s", m[1])
 	}
 	return Result{Feedback: NoFeedback}, nil
+}
+
+// loxoneURL builds the URL of path on the Miniserver. host is host[:port]
+// or, as the setup check of the Node backend accepts it, a URL with
+// http:// or https://.
+func loxoneURL(host, path string) (*url.URL, error) {
+	host = strings.TrimSpace(host)
+	if strings.HasPrefix(host, "http://") || strings.HasPrefix(host, "https://") {
+		u, err := url.Parse(host)
+		if err != nil || u.Host == "" {
+			return nil, fmt.Errorf("ungültiger Host %q", host)
+		}
+		return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(u.Path, "/") + path}, nil
+	}
+	return &url.URL{Scheme: "http", Host: host, Path: path}, nil
+}
+
+// Check tests the access to the Miniserver like the setup of the Node
+// backend: GET /dev/cfg/api with Basic auth must answer 200. Host,
+// username and password must be set. The error text is shown to the user.
+func (l *Loxone) Check(ctx context.Context) error {
+	cfg := l.Config()
+	if cfg.Host == "" || cfg.Username == "" || cfg.Password == "" {
+		return ErrNotConfigured
+	}
+	u, err := loxoneURL(cfg.Host, "/dev/cfg/api")
+	if err != nil {
+		return err
+	}
+	timeout := l.Timeout
+	if timeout <= 0 {
+		timeout = LoxoneTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(cfg.Username, cfg.Password)
+	client := l.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return errors.New("Zeitüberschreitung (Miniserver nicht erreichbar)")
+		}
+		return errors.New("Verbindung fehlgeschlagen (Miniserver nicht erreichbar)")
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusUnauthorized:
+		return errors.New("Ungültige Zugangsdaten (Benutzername/Passwort falsch)")
+	case http.StatusForbidden:
+		return errors.New("Zugriff verweigert (Berechtigungen prüfen)")
+	default:
+		return fmt.Errorf("Miniserver antwortete mit Status %d", resp.StatusCode)
+	}
 }

@@ -68,15 +68,15 @@ Abweichungen.
 Das Go-Backend (`cmd/irrigationd`, [GO-BACKEND.md](../../docs/GO-BACKEND.md))
 laeuft in derselben Umgebung; das Overlay
 [`env/compose.go.yaml`](env/compose.go.yaml) ersetzt den Node-Container durch
-das Image aus dem `Dockerfile`. Waehrend der Portierung muss es die
-Tests in [`go-tests.txt`](go-tests.txt) bestehen; die Liste waechst mit jedem
-Planschritt, bis sie die ganze Suite umfasst.
+das Image aus dem `Dockerfile`. Seit Schritt 7 des Backend-Plans
+(#19) besteht es die gesamte Suite; die fruehere Liste `go-tests.txt`
+entfaellt.
 
 ```sh
 docker compose -f test/conformance/env/compose.yaml \
   -f test/conformance/env/compose.go.yaml up -d --build --wait
 IRRIGATION_TEST_URL=http://127.0.0.1:13000 IRRIGATION_TEST_BACKEND=go \
-  go test -count=1 -v -run '^(TestHealth|TestLogs)$' ./test/conformance/
+  go test -count=1 -v ./test/conformance/
 
 # mit der anonymisierten Datenbank
 docker compose -f test/conformance/env/compose.yaml \
@@ -87,10 +87,10 @@ IRRIGATION_TEST_DATASET=bestand \
   go test -count=1 -v -run 'TestBestand' ./test/conformance/
 ```
 
-In CI baut der Job `conformance-go` den regulaeren Ausdruck fuer `-run` aus
-`go-tests.txt` und prueft die aufgezeichneten Antworten mit
-`check.py --backend go` gegen `openapi.yaml`. Die `TestTiming*`-Eintraege
-der Liste laufen im eigenen Job `timing-go`.
+In CI laeuft im Job `conformance-go` die ganze Suite; die aufgezeichneten
+Antworten prueft `check.py --backend go --require-all` gegen
+`openapi.yaml`, jede dokumentierte Operation muss also vorkommen. Die
+`TestTiming*`-Tests laufen im eigenen Job `timing-go`.
 
 ## Anonymisierte Bestandsdatenbank
 

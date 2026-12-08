@@ -28,6 +28,8 @@ const (
 	EnvReadHeaderTimeout = "IRRIGATION_HTTP_READ_HEADER_TIMEOUT"
 	EnvIdleTimeout       = "IRRIGATION_HTTP_IDLE_TIMEOUT"
 	EnvMaxRequestBytes   = "IRRIGATION_MAX_REQUEST_BYTES"
+	EnvExportDir         = "IRRIGATION_EXPORT_DIR"
+	EnvDatabaseReset     = "IRRIGATION_DATABASE_RESET"
 )
 
 // Defaults match the container layout: one writable volume at /data.
@@ -38,6 +40,7 @@ const (
 	DefaultConfigFile      = "/data/config.json"
 	DefaultTimezone        = "Europe/Vienna"
 	DefaultMaxRequestBytes = 10 << 20
+	DefaultExportDir       = "/data/exports"
 )
 
 // Config holds the operating parameters.
@@ -63,6 +66,11 @@ type Config struct {
 	IdleTimeout       time.Duration
 	// MaxRequestBytes limits request bodies.
 	MaxRequestBytes int64
+	// ExportDir receives the files of POST /api/backup/export.
+	ExportDir string
+	// DatabaseReset enables POST /api/database/reset (off: 404, as the
+	// Node backend in production).
+	DatabaseReset bool
 }
 
 // Load reads and validates the configuration. All errors are reported
@@ -92,6 +100,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		ListenAddr:        get(EnvListenAddr, DefaultListenAddr),
 		DBPath:            get(EnvDBPath, DefaultDBPath),
 		ConfigFile:        get(EnvConfigFile, DefaultConfigFile),
+		ExportDir:         get(EnvExportDir, DefaultExportDir),
 		ShutdownTimeout:   duration(EnvShutdownTimeout, 10*time.Second),
 		ReadHeaderTimeout: duration(EnvReadHeaderTimeout, 10*time.Second),
 		IdleTimeout:       duration(EnvIdleTimeout, 120*time.Second),
@@ -133,6 +142,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		} else {
 			cfg.MaxRequestBytes = n
 		}
+	}
+
+	if v := get(EnvDatabaseReset, ""); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q is not true or false", EnvDatabaseReset, v))
+		}
+		cfg.DatabaseReset = b
 	}
 
 	if err := errors.Join(errs...); err != nil {

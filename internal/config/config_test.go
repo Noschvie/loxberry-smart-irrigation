@@ -21,7 +21,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.ListenAddr != ":3000" || cfg.WSPort != 3001 || cfg.DBPath != "/data/irrigation.db" ||
 		cfg.ConfigFile != "/data/config.json" || cfg.Timezone.String() != "Europe/Vienna" ||
 		cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 10*time.Second ||
-		cfg.MaxRequestBytes != DefaultMaxRequestBytes {
+		cfg.MaxRequestBytes != DefaultMaxRequestBytes || cfg.ExportDir != "/data/exports" || cfg.DatabaseReset {
 		t.Errorf("defaults %+v", cfg)
 	}
 }
@@ -35,13 +35,15 @@ func TestLoadValues(t *testing.T) {
 		EnvTimezone:        "UTC",
 		EnvLogLevel:        "debug",
 		EnvShutdownTimeout: "3s",
+		EnvExportDir:       "/tmp/exports",
+		EnvDatabaseReset:   "true",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.ListenAddr != "127.0.0.1:8000" || cfg.WSPort != 8001 || cfg.DBPath != "/tmp/x.db" ||
 		cfg.ConfigFile != "/tmp/c.json" || cfg.Timezone != time.UTC || cfg.LogLevel != slog.LevelDebug ||
-		cfg.ShutdownTimeout != 3*time.Second {
+		cfg.ShutdownTimeout != 3*time.Second || cfg.ExportDir != "/tmp/exports" || !cfg.DatabaseReset {
 		t.Errorf("values %+v", cfg)
 	}
 }
@@ -54,12 +56,13 @@ func TestLoadErrors(t *testing.T) {
 		EnvLogLevel:        "loud",
 		EnvShutdownTimeout: "-1s",
 		EnvMaxRequestBytes: "10",
+		EnvDatabaseReset:   "maybe",
 	}))
 	if err == nil {
 		t.Fatal("invalid configuration accepted")
 	}
 	// Every error is reported at once.
-	for _, name := range []string{EnvListenAddr, EnvWSPort, EnvTimezone, EnvLogLevel, EnvShutdownTimeout, EnvMaxRequestBytes} {
+	for _, name := range []string{EnvListenAddr, EnvWSPort, EnvTimezone, EnvLogLevel, EnvShutdownTimeout, EnvMaxRequestBytes, EnvDatabaseReset} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error does not name %s: %v", name, err)
 		}
