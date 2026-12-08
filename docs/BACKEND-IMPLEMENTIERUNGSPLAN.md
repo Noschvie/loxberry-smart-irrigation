@@ -64,7 +64,7 @@ Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
 | HTTP | `net/http` mit `http.ServeMux` und Methoden-/Pfadmustern (`r.PathValue`), kein Web-Framework | Pfade, Statuscodes und Fehlerformen der bestehenden API-Spezifikation; PMSS-`problem+json` wird fuer bestehende Endpunkte nicht uebernommen |
 | MQTT | Eclipse Paho Go, MQTT 5, `autopaho` fuer Verbindungsaufbau und Reconnect, keine eigene Reconnect-Schicht | Broker muss MQTT 5 unterstuetzen (Mosquitto 2 tut das); Tasmota-Geraete bleiben davon unberuehrt |
 | Nebenlaeufigkeit | Goroutinen, Channels und `context.Context` fuer Timeouts und Abbruch | Grundlage des Ablaufsteuerers (5.4) |
-| Projektstruktur | `cmd/<programm>/`, `internal/<paket>/`, `api/openapi.yaml`, `test/integration/`, `docs/` | Programmname des Backends nach E-01 |
+| Projektstruktur | `cmd/<programm>/`, `internal/<paket>/`, `api/openapi.yaml`, `test/integration/`, `docs/` | Festgelegt (E-01): ein Go-Modul in diesem Repository mit `cmd/viewer` (Web-GUI) und `cmd/irrigationd` (Backend); gemeinsame Pakete unter `internal/` |
 | Quelltext | Englisch (Bezeichner, Kommentare, Commit-Nachrichten); SPDX-Kopfzeile in jeder Quelldatei; `gofmt`, `go vet`, `go mod tidy -diff` in CI | SPDX mit der Irrigation-Lizenz MIT statt AGPL-3.0-or-later. Texte der API (Fehlermeldungen in Antworten) bleiben wie in der API-Spezifikation |
 | Konfiguration | Betriebsparameter ueber Umgebungsvariablen mit einheitlichem Praefix und Defaults, validiert beim Start | Festgelegt: Nur Betriebsparameter (Ports, Pfade, Log-Level, Zeitlimits, Zeitzone) kommen aus Umgebungsvariablen, Praefix `IRRIGATION_` (E-11). Die per API aenderbare Fachkonfiguration bleibt in der bestehenden Konfigurationsdatei |
 | Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
@@ -144,7 +144,6 @@ Issue festhalten:
 
 | ID | Entscheidung | Bezug |
 |---|---|---|
-| E-01 | Repository-Struktur nach PMSS-Muster: ein Go-Modul mit `cmd/viewer` und `cmd/irrigationd` oder getrennte Module/Repositories; Programmname | Schritt 3 |
 | E-02 | Ergaenzende Bibliotheken zu den PMSS-Festlegungen (HTTP und MQTT sind festgelegt): SQLite-Treiber (Vorschlag `modernc.org/sqlite`), WebSocket, Cron oder eigene Zeitsteuerung | Schritt 3 |
 | E-03 | Neue `success`-Semantik und HTTP-Status bei bekanntem Schaltfehler; Darstellung unbestaetigter Zustaende | BE-02 |
 | E-04 | Stoppt der Einzelstopp einer Zone auch den zugehoerigen Sequenz-/Daily-Check-Lauf? | BE-01 |
@@ -158,6 +157,8 @@ Issue festhalten:
 Bereits festgelegt (2026-12-08):
 
 - Node-Version eingefroren; alle Verbesserungen nur im Go-Backend.
+- E-01: Ein Go-Modul in diesem Repository mit `cmd/viewer` und
+  `cmd/irrigationd`; Viewer und Backend bleiben getrennte Programme und Images.
 - E-11: Betriebsparameter aus Umgebungsvariablen mit Praefix `IRRIGATION_`;
   Fachkonfiguration bleibt in der Konfigurationsdatei.
 - E-12: Logging ueber den phylax-syslog-service; `GET /api/logs` aus einem
@@ -199,7 +200,8 @@ aus BE-01 bis BE-08 als markierte Abweichungen sichtbar sind.
 
 ### 5.3 Go-Grundgeruest, Konfiguration und Persistenz
 
-- Programm nach den Rahmenbedingungen (Abschnitt 3) und E-01, E-02 anlegen:
+- `cmd/irrigationd` im gemeinsamen Go-Modul (E-01) nach den Rahmenbedingungen
+  (Abschnitt 3) und E-02 anlegen:
   Betriebsparameter aus Umgebungsvariablen (E-11), `log/slog` mit Ringpuffer
   fuer `GET /api/logs` (3.1, E-12), Graceful
   Shutdown, `healthcheck`-Unterkommando, SPDX-Kopfzeilen.
