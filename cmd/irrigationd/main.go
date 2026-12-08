@@ -40,6 +40,7 @@ import (
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/ws"
+	"github.com/Noschvie/loxberry-smart-irrigation/webfrontend"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
@@ -155,10 +156,11 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 			mq.QueryTasmota(ctx, targets)
 		},
 	})
+	loxone := &actuator.Loxone{Config: func() appconfig.Loxone { return appCfg.Get().Loxone }}
 	ctl = control.New(control.Options{
 		Store: db,
 		Actuators: actuator.Set{
-			store.MethodLoxone:  &actuator.Loxone{Config: func() appconfig.Loxone { return appCfg.Get().Loxone }},
+			store.MethodLoxone:  loxone,
 			store.MethodTasmota: &actuator.Tasmota{Pub: mq, Feedback: feedback},
 			store.MethodMQTT:    &actuator.GenericMQTT{Pub: mq},
 		},
@@ -200,6 +202,11 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		WSPort:             cfg.WSPort,
 		Location:           cfg.Timezone,
 		MaxRequestBytes:    cfg.MaxRequestBytes,
+		TasmotaFeedback:    feedback,
+		Loxone:             loxone,
+		ExportDir:          cfg.ExportDir,
+		DatabaseReset:      cfg.DatabaseReset,
+		Static:             webfrontend.FS,
 	})
 	wsSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.WSPort),

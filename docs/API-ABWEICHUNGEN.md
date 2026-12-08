@@ -85,6 +85,14 @@ HTTP 502 (`SwitchFailed`) bei Start, Stopp und Globalstopp, das Feld
 (Pflicht: `name`, `control_method`). Die Antworten des Node-Backends passen
 weiterhin zum Dokument.
 
+Fuer Schritt 7 (#19) ergaenzt `openapi.yaml` die Antworten 409 bei
+`POST /backup/import` und `POST /database/reset` (waehrend einer
+Bewaesserung) und 503 bei `POST /tasmota/query-all` (ohne
+MQTT-Verbindung). Die Abweichungen im Verhalten dieser Routen (Import mit
+Pruefung vorab, Reset nur mit `IRRIGATION_DATABASE_RESET=true`, `value`
+Pflicht bei `POST /mqtt/test`) stehen in
+[GO-BACKEND.md](GO-BACKEND.md), Abschnitt "Restliche Routen".
+
 Die aus BE-Items und Entscheidungen folgenden Verhaltensaenderungen (BE-02,
 BE-03, E-05, BE-08 usw.) stehen mit Ist- und Zielverhalten in
 [`test/conformance/README.md`](../test/conformance/README.md) und

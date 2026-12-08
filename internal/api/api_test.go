@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,10 +37,46 @@ const testConfig = `{
 }`
 
 type fakeMQTT struct {
+	mu        sync.Mutex
 	winter    []bool
 	connected bool
 	applied   []appconfig.MQTT
 	err       error
+	published []published
+	queried   chan []actuator.Zone
+	// onPublish, if set, runs for every message (device simulation).
+	onPublish func(p published)
+}
+
+type published struct {
+	topic   string
+	payload string
+	retain  bool
+}
+
+func (f *fakeMQTT) BaseTopic() string { return "irrigation" }
+func (f *fakeMQTT) Publish(_ context.Context, topic string, payload []byte, _ byte, retain bool) error {
+	if !f.connected {
+		return actuator.ErrNotConnected
+	}
+	p := published{topic, string(payload), retain}
+	f.mu.Lock()
+	f.published = append(f.published, p)
+	f.mu.Unlock()
+	if f.onPublish != nil {
+		f.onPublish(p)
+	}
+	return nil
+}
+func (f *fakeMQTT) QueryTasmota(_ context.Context, zones []actuator.Zone) {
+	if f.queried != nil {
+		f.queried <- zones
+	}
+}
+func (f *fakeMQTT) messages() []published {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]published(nil), f.published...)
 }
 
 func (f *fakeMQTT) Connected() bool { return f.connected }
@@ -62,6 +99,7 @@ type env struct {
 	mqtt    *fakeMQTT
 	reloads *atomic.Int32
 	weather *weatherFake
+	opts    Options
 }
 
 func newEnv(t *testing.T) *env {
@@ -100,14 +138,18 @@ func newEnvWith(t *testing.T, act actuator.Actuator) *env {
 	}
 	reloads := &atomic.Int32{}
 	wf := newWeatherFake(t, cfg, vienna)
-	h := NewHandler(Options{
+	opts := Options{
 		Logger: logger, Store: db, Config: cfg, Logs: ring, MQTT: m, WSPort: 3001, Location: vienna, Control: ctl,
 		// 31 July 22:30 UTC is already August in Vienna.
 		Now:                func() time.Time { return time.Date(2026, 7, 31, 22, 30, 0, 0, time.UTC) },
 		OnSchedulesChanged: func() { reloads.Add(1) },
 		Weather:            wf.svc,
-	})
-	return &env{t: t, h: h, db: db, dbPath: dbPath, cfg: cfg, cfgPath: cfgPath, ring: ring, mqtt: m, reloads: reloads, weather: wf}
+		ExportDir:          filepath.Join(dir, "exports"),
+		TasmotaFeedback:    actuator.NewFeedbackHub(),
+		TasmotaTimeout:     200 * time.Millisecond,
+	}
+	h := NewHandler(opts)
+	return &env{t: t, h: h, db: db, dbPath: dbPath, cfg: cfg, cfgPath: cfgPath, ring: ring, mqtt: m, reloads: reloads, weather: wf, opts: opts}
 }
 
 type resp struct {
