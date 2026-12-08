@@ -310,6 +310,17 @@ je Minute auf die Uhr; ein Termin, der mehr als 5 Minuten verpasst wurde
 (Rechner im Ruhezustand, Uhr verstellt), wird ausgelassen und protokolliert.
 Termine waehrend einer Ausfallzeit werden nicht nachgeholt (wie Node).
 
+Beispiel fuer `Europe/Vienna` im Jahr 2027:
+
+| Tag | Was passiert um 02:00 | Zeitplan 02:30 | Zeitplan 03:30 |
+|---|---|---|---|
+| So, 28. Maerz (Sommerzeit) | Uhr springt von 02:00 auf 03:00, 02:00 bis 02:59 gibt es nicht | laeuft um 03:30 | laeuft um 03:30 (einmal) |
+| So, 31. Oktober (Winterzeit) | Uhr springt von 03:00 zurueck auf 02:00, 02:00 bis 02:59 gibt es zweimal | laeuft einmal, beim ersten 02:30 | laeuft einmal |
+
+An allen anderen Tagen laeuft jeder Termin genau zur eingestellten Uhrzeit.
+Wer Umstellungsnaechte vermeiden will, legt Zeitplaene ausserhalb von
+02:00 bis 02:59 an.
+
 **Daily-Check.** Wintersperre: kein Lauf, Grund `Wintersperre aktiv`.
 Sonst Sequenzmodus (konfigurierte Sequenz als Lauf `daily_check`) oder
 Einzelzonenmodus: aktivierte Zonen nach Prioritaet, Entscheidung nach

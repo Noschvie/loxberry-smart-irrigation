@@ -326,6 +326,25 @@ zugehoerigen API-Konformitaetstests erfuellt sind.
   (`TestTimingDailyCheckSeasonZero`) gehoert hierher. Sommer-/Winterzeit:
   fehlende Uhrzeit eine Stunde spaeter, doppelte Uhrzeit einmal; verpasste
   Termine werden nicht nachgeholt. Details in [GO-BACKEND.md](GO-BACKEND.md).
+- Entschieden (2026-12-08, im Review von #34 angenommen):
+  1. Sommer-/Winterzeit: Eine Uhrzeit, die es bei der Umstellung auf
+     Sommerzeit nicht gibt (Ende Maerz fehlt 02:00 bis 02:59), laeuft eine
+     Stunde spaeter (02:30 laeuft um 03:30). Eine Uhrzeit, die es bei der
+     Umstellung auf Winterzeit zweimal gibt (Ende Oktober 02:00 bis 02:59),
+     laeuft nur einmal, beim ersten Auftreten.
+  2. Verpasste Termine werden nicht nachgeholt; ein Termin, der mehr als
+     5 Minuten zu spaet bemerkt wird, entfaellt und wird protokolliert.
+  3. Die Feuchte-Automatik giesst die faelligen Zonen nacheinander in einem
+     Lauf `moisture`, mit 5 Sekunden Pause zwischen den Zonen.
+  4. Zeitplanlaeufe stehen in der Historie mit `schedule` und
+     `schedule_<id>`.
+  5. Feuchtewerte ueber MQTT werden auf ganze Prozent gerundet; Werte
+     ausserhalb 0 bis 100 werden verworfen und protokolliert.
+  6. Beim Beenden sendet das Backend `Offline` an
+     `<baseTopic>/status/system`.
+  7. Das Daily-Check-Ergebnis wird nach dem Ende des Laufs veroeffentlicht
+     und enthaelt zusaetzlich `hint` (Zone ohne gueltige Messung) und
+     `run_id`.
 
 **Unit-Tests:** Cron-Berechnung ueber Zeitzonen und DST, Wetterentscheidung an
 den Grenzwerten, Parsen der Providerantworten aus aufgezeichneten Beispielen,
