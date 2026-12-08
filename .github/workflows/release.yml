@@ -1,0 +1,238 @@
+name: Release
+
+# Build and push of the production image (plan 5.2, E-13, pmss pattern):
+# API conformance tests first, then a multi-arch build (linux/amd64,
+# linux/arm64) and the push to ghcr.io – only if all tests pass.
+#
+#   push to development      → edge, sha-<commit>, development
+#   manual run with version  → release vX.Y.Z of the development head:
+#                              image vX.Y.Z and latest, tag vX.Y.Z,
+#                              main fast-forwarded, GitHub release
+#   pull request             → dry run without push (release files only)
+#   weekly / manual run      → rebuild of development (edge) and of the
+#                              newest release tag (same tag, new digest),
+#                              so base image security updates arrive
+#
+# main only ever receives releases: the release job pushes the released
+# commit to main as a fast-forward. The job stops before building if main
+# is not an ancestor of the development head.
+#
+# Tags created with GITHUB_TOKEN start no other workflow, so this workflow
+# does everything for a release itself.
+
+on:
+  push:
+    branches: [development]
+  schedule:
+    - cron: "17 3 * * 1" # Monday 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version vX.Y.Z (empty: rebuild edge and the newest release)"
+        type: string
+        default: ""
+  # Dry run without push when the release itself changes.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/noschvie/loxberry-smart-irrigation
+
+jobs:
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.t.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: t
+        name: What to build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          edge() {
+            sha=$(git rev-parse "$1")
+            echo "{\"ref\":\"$sha\",\"version\":\"edge-${sha:0:7}\",\"release\":false,\"tags\":\"$IMAGE:edge,$IMAGE:sha-${sha:0:7},$IMAGE:development\"}"
+          }
+          rebuild() {
+            echo "{\"ref\":\"refs/tags/$1\",\"version\":\"$1\",\"release\":false,\"tags\":\"$IMAGE:$1\"}"
+          }
+          case "$GITHUB_EVENT_NAME/$GITHUB_REF" in
+            push/refs/heads/development)
+              items=$(edge HEAD) ;;
+            pull_request/*)
+              sha=$(git rev-parse HEAD)
+              items="{\"ref\":\"$sha\",\"version\":\"pr-${sha:0:7}\",\"release\":false,\"tags\":\"$IMAGE:pr-${sha:0:7}\"}" ;;
+            workflow_dispatch/refs/heads/development)
+              if [ -n "$VERSION" ]; then
+                if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                  echo "::error::Version '$VERSION' is not vX.Y.Z"; exit 1
+                fi
+                if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+                  echo "::error::Tag $VERSION exists already"; exit 1
+                fi
+                sha=$(git rev-parse origin/development)
+                if ! git merge-base --is-ancestor origin/main "$sha"; then
+                  echo "::error::main is not an ancestor of development ($sha): a release cannot fast-forward main"; exit 1
+                fi
+                items="{\"ref\":\"$sha\",\"version\":\"$VERSION\",\"release\":true,\"tags\":\"$IMAGE:$VERSION,$IMAGE:latest\"}"
+              else
+                items=$(edge origin/development)
+                # Newest release without pre-release suffix.
+                latest=$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+                [ -n "$latest" ] && items="$items,$(rebuild "$latest")"
+              fi ;;
+            schedule/*)
+              items=$(edge origin/development)
+              latest=$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+              [ -n "$latest" ] && items="$items,$(rebuild "$latest")" ;;
+            *)
+              echo "::error::Manual runs only from development" >&2; exit 1 ;;
+          esac
+          echo "matrix={\"include\":[$items]}" >> "$GITHUB_OUTPUT"
+          echo "Targets: [$items]"
+
+  conformance:
+    name: tests ${{ matrix.version }}
+    needs: targets
+    strategy:
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    uses: ./.github/workflows/conformance.yml
+    with:
+      ref: ${{ matrix.ref }}
+
+  image:
+    name: image ${{ matrix.version }}
+    needs: [targets, conformance]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - id: meta
+        name: Labels
+        run: |
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        name: Build and push (linux/amd64, linux/arm64; no push for pull requests)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          # Always fresh base images.
+          pull: true
+          no-cache: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ matrix.tags }}
+          labels: |
+            org.opencontainers.image.title=loxberry-smart-irrigation
+            org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ matrix.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT
+            index:org.opencontainers.image.licenses=MIT
+      - name: Check the pushed image
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$IMAGE@$DIGEST"
+          for p in linux/amd64 linux/arm64; do
+            arch="${p#linux/}"
+            docker buildx imagetools inspect "$IMAGE@$DIGEST" \
+              --format '{{json .Manifest}}' |
+              jq -e --arg arch "$arch" \
+                'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
+                > /dev/null
+          done
+          # The image starts and answers the health check.
+          docker run -d --name check --platform linux/amd64 -p 3000:3000 "$IMAGE@$DIGEST"
+          ok=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs check
+          docker rm -f check
+          test "$ok" = 1
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### ${{ matrix.version }}"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Tags | \`${{ matrix.tags }}\` |"
+            echo "| Digest | \`$DIGEST\` |"
+            echo "| Commit | \`${{ steps.meta.outputs.revision }}\` |"
+            echo
+            echo "Production: pin the digest, e.g. \`image: $IMAGE@$DIGEST\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Only for a manual run with version: tag, main and GitHub release, after
+  # the image has been pushed and checked.
+  publish:
+    name: release ${{ inputs.version }}
+    needs: [targets, image]
+    if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag and fast-forward main
+        env:
+          SHA: ${{ fromJSON(needs.targets.outputs.matrix).include[0].ref }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Release $VERSION" "$SHA"
+          git push origin "refs/tags/$VERSION"
+          # No force: the push fails unless it is a fast-forward.
+          git push origin "$SHA:refs/heads/main"
+      - name: GitHub release
+        run: gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION"
