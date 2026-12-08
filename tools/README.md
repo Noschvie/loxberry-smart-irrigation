@@ -44,3 +44,23 @@ haben keine Aussagekraft); `--include-topics` nimmt sie wieder auf.
 
 Die Ausgabe und die CSV-Datei enthalten die gefundenen Werte im Klartext:
 lokal verwenden, nicht weitergeben und nicht einchecken.
+
+## anonymize-db.py
+
+Ersetzt Begriffe in den Namen einer **Datenbankkopie**: `zones.name`,
+`history.zone_name`, `sequences.name` und `schedules.name`. Alles andere
+(Zeitplaene, Historie, Feuchtewerte, Loxone-Bezeichner) bleibt unveraendert.
+Gross-/Kleinschreibung zaehlt; verbleibende Treffer in anderer Schreibweise
+meldet das Skript als Hinweis.
+
+```sh
+# Probelauf: zeigt nur, wie viele Zeilen sich aendern wuerden
+python3 tools/anonymize-db.py irrigation-kopie.db --replace Alt=Neu --replace Alt2=Neu2
+
+# Schreiben (eine Transaktion, danach VACUUM, damit alte Werte nicht im
+# freien Speicher der Datei bleiben)
+python3 tools/anonymize-db.py irrigation-kopie.db --replace Alt=Neu --replace Alt2=Neu2 --apply
+
+# Kontrolle
+python3 tools/find-sensitive-data.py irrigation-kopie.db
+```
