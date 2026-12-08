@@ -64,3 +64,17 @@ python3 tools/anonymize-db.py irrigation-kopie.db --replace Alt=Neu --replace Al
 # Kontrolle
 python3 tools/find-sensitive-data.py irrigation-kopie.db
 ```
+
+Wichtig:
+
+- Ohne `--apply` ist es nur ein Probelauf. Die Ausgabe beginnt dann mit
+  `PROBELAUF` und endet mit „nichts geschrieben“.
+- Das Backend betreibt die Datenbank im WAL-Modus. Solange ein anderes
+  Programm die Datei offen hat (Backend, DB-Browser, `sqlite3`), landen
+  Aenderungen nur in `irrigation-kopie.db-wal`, und die `.db`-Datei allein
+  enthaelt sie nicht. Mit `--apply` stellt das Skript die Kopie deshalb auf
+  das normale Journal um und bricht mit `FEHLER` ab, wenn die Datei noch
+  geoeffnet ist. Danach oeffnet es die `.db`-Datei allein und meldet unter
+  „Kontrolle“, ob noch ein alter Begriff enthalten ist.
+- Weitergeben nur die `.db`-Datei, nachdem „Kontrolle: … keinen der alten
+  Begriffe mehr“ erschienen ist.
