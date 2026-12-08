@@ -18,7 +18,9 @@ Es braucht nur Python 3, keine weiteren Pakete.
    docker start smart-irrigation
    ```
 
-   Containername anpassen; ohne Docker liegt die Datei unter `data/irrigation.db`.
+   Mit der mitgelieferten `docker-compose.yml` liegen die Dateien auch direkt
+   auf dem Host unter `volumes/data/irrigation.db` und
+   `volumes/config/config.json`; bei gestopptem Container reicht `cp`.
 
 2. Befunde auflisten:
 
