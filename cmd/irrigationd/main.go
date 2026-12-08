@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MIT
+
+// Command irrigationd is the Go backend of Smart Irrigation. It replaces the
+// Node backend step by step and keeps its REST API, database and
+// configuration file (docs/BACKEND-IMPLEMENTIERUNGSPLAN.md).
+//
+// Usage:
+//
+//	irrigationd              run the backend
+//	irrigationd healthcheck  check /api/health of a running backend (exit 0 or 1)
+//	irrigationd version      print the version
+//
+// Operating parameters come from environment variables IRRIGATION_* (see
+// package config); the application settings stay in the configuration file.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+	_ "time/tzdata" // time zones also without tzdata in the image
+
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/api"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/config"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+)
+
+// version is set at build time: -ldflags "-X main.version=v1.2.3".
+var version = "dev"
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr))
+}
+
+func run(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+	cmd := ""
+	if len(args) > 0 {
+		cmd = args[0]
+	}
+	if len(args) > 1 {
+		fmt.Fprintf(stderr, "too many arguments: %v\n", args)
+		return 2
+	}
+	switch cmd {
+	case "version":
+		fmt.Fprintln(stdout, version)
+		return 0
+	case "healthcheck":
+		cfg, err := config.Load(getenv)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		if err := healthcheck(healthURL(cfg.ListenAddr), 3*time.Second); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
+	case "":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return serve(ctx, getenv, stdout, nil)
+	default:
+		fmt.Fprintf(stderr, "unknown command %q (healthcheck, version)\n", cmd)
+		return 2
+	}
+}
+
+// serve runs the backend until ctx is cancelled and then shuts down
+// gracefully. Logs go to stdout as JSON and into the ring buffer of
+// GET /api/logs. ready, if not nil, receives the listen address.
+func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, ready chan<- string) int {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		slog.New(slog.NewJSONHandler(stdout, nil)).Error("invalid configuration", "error", err)
+		return 1
+	}
+	ring := logbuf.NewRing(logbuf.DefaultLines)
+	logger := slog.New(logbuf.NewHandler(
+		slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel}), ring, cfg.Timezone))
+
+	db, err := store.Open(ctx, cfg.DBPath)
+	if err != nil {
+		logger.Error("database", "path", cfg.DBPath, "error", err)
+		return 1
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Warn("database close", "error", err)
+		} else {
+			logger.Info("database closed")
+		}
+	}()
+	if v, err := db.SchemaVersion(ctx); err == nil {
+		logger.Info("database opened", "path", cfg.DBPath, "schema_version", v)
+	}
+
+	appCfg, res, err := appconfig.Load(cfg.ConfigFile)
+	if err != nil {
+		logger.Error("configuration file", "path", cfg.ConfigFile, "error", err)
+		return 1
+	}
+	switch {
+	case res.Created:
+		logger.Warn("configuration file created with defaults", "path", cfg.ConfigFile)
+	case res.Migrated:
+		logger.Info("legacy weather configuration converted", "path", cfg.ConfigFile)
+	default:
+		logger.Info("configuration loaded", "path", cfg.ConfigFile)
+	}
+
+	handler := api.NewHandler(api.Options{
+		Logger:          logger.With("component", "api"),
+		Store:           db,
+		Config:          appCfg,
+		Logs:            ring,
+		WSPort:          cfg.WSPort,
+		Location:        cfg.Timezone,
+		MaxRequestBytes: cfg.MaxRequestBytes,
+	})
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
+		IdleTimeout:       cfg.IdleTimeout,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+	if err := runServer(ctx, srv, cfg.ShutdownTimeout, logger, ready); err != nil {
+		logger.Error("server stopped with error", "error", err)
+		return 1
+	}
+	return 0
+}
+
+// runServer serves until ctx is cancelled, then waits up to timeout for
+// open requests.
+func runServer(ctx context.Context, srv *http.Server, timeout time.Duration, logger *slog.Logger, ready chan<- string) error {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	logger.Info("backend started", "version", version, "addr", ln.Addr().String())
+	if ready != nil {
+		ready <- ln.Addr().String()
+	}
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+
+	logger.Info("shutting down", "timeout", timeout.String())
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+	if err := <-errc; err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	logger.Info("backend stopped")
+	return nil
+}
+
+// healthURL derives the URL of /api/health on the local host from the
+// listen address: ":3000" and "0.0.0.0:3000" become
+// "http://127.0.0.1:3000/api/health".
+func healthURL(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return "http://" + listenAddr + "/api/health"
+	}
+	switch host {
+	case "", "0.0.0.0", "::":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/api/health"
+}
+
+// healthcheck is used by the container HEALTHCHECK; the runtime image has
+// no curl.
+func healthcheck(url string, timeout time.Duration) error {
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Get(url)
+	if err != nil {
+		return fmt.Errorf("healthcheck: %w", err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthcheck: %s returned %s", url, resp.Status)
+	}
+	return nil
+}

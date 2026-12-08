@@ -13,6 +13,11 @@ name: Release
 #                              newest release tag (same tag, new digest),
 #                              so base image security updates arrive
 #
+# The image is the Go backend (cmd/irrigationd, Dockerfile). The frozen
+# Node backend is not published from GitHub any more: it is built only
+# locally inside the conformance tests as their reference (Dockerfile.node);
+# Node images are built outside this repository.
+#
 # main only ever receives releases: the release job pushes the released
 # commit to main as a fast-forward. The job stops before building if main
 # is not an ancestor of the development head.
@@ -66,6 +71,11 @@ jobs:
             sha=$(git rev-parse "$1")
             echo "{\"ref\":\"$sha\",\"version\":\"edge-${sha:0:7}\",\"release\":false,\"tags\":\"$IMAGE:edge,$IMAGE:sha-${sha:0:7},$IMAGE:development\"}"
           }
+          # Release tags from before the Go backend hold the Node Dockerfile:
+          # they are not rebuilt (Node images are no longer published here).
+          has_go() {
+            [ -n "$1" ] && git show "$1:Dockerfile" 2>/dev/null | grep -q '^FROM .*golang:'
+          }
           rebuild() {
             echo "{\"ref\":\"refs/tags/$1\",\"version\":\"$1\",\"release\":false,\"tags\":\"$IMAGE:$1\"}"
           }
@@ -92,12 +102,12 @@ jobs:
                 items=$(edge origin/development)
                 # Newest release without pre-release suffix.
                 latest=$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
-                [ -n "$latest" ] && items="$items,$(rebuild "$latest")"
+                has_go "$latest" && items="$items,$(rebuild "$latest")"
               fi ;;
             schedule/*)
               items=$(edge origin/development)
               latest=$(git tag -l 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
-              [ -n "$latest" ] && items="$items,$(rebuild "$latest")" ;;
+              has_go "$latest" && items="$items,$(rebuild "$latest")" ;;
             *)
               echo "::error::Manual runs only from development" >&2; exit 1 ;;
           esac
@@ -152,10 +162,12 @@ jobs:
           no-cache: true
           sbom: true
           provenance: mode=max
+          build-args: |
+            VERSION=${{ matrix.version }}
           tags: ${{ matrix.tags }}
           labels: |
             org.opencontainers.image.title=loxberry-smart-irrigation
-            org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT
+            org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT (Go backend irrigationd)
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.licenses=MIT
             org.opencontainers.image.version=${{ matrix.version }}
@@ -163,12 +175,13 @@ jobs:
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
           annotations: |
             index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            index:org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT
+            index:org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT (Go backend irrigationd)
             index:org.opencontainers.image.licenses=MIT
       - name: Check the pushed image
         if: github.event_name != 'pull_request'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ matrix.version }}
         run: |
           set -euo pipefail
           docker buildx imagetools inspect "$IMAGE@$DIGEST"
@@ -180,8 +193,12 @@ jobs:
                 'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
                 > /dev/null
           done
-          # The image starts and answers the health check.
-          docker run -d --name check --platform linux/amd64 -p 3000:3000 "$IMAGE@$DIGEST"
+          # Version and non-root user.
+          test "$(docker run --rm --platform linux/amd64 "$IMAGE@$DIGEST" version)" = "$VERSION"
+          test "$(docker run --rm --platform linux/amd64 --entrypoint id "$IMAGE@$DIGEST" -u)" = 10001
+          # The image starts with a read-only root and an empty volume and
+          # answers the health check.
+          docker run -d --name check --platform linux/amd64 --read-only -v release-check:/data -p 3000:3000 "$IMAGE@$DIGEST"
           ok=0
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then ok=1; break; fi
@@ -189,6 +206,7 @@ jobs:
           done
           docker logs check
           docker rm -f check
+          docker volume rm release-check
           test "$ok" = 1
       - name: Summary
         if: github.event_name != 'pull_request'

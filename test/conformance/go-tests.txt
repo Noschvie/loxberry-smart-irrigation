@@ -1,0 +1,30 @@
+# Conformance tests that the Go backend (cmd/irrigationd) has to pass.
+# The list grows with every step of the backend plan
+# (docs/BACKEND-IMPLEMENTIERUNGSPLAN.md, section 4); at step 7 it covers
+# the whole suite and this file goes away.
+#
+# One test name per line. CI runs them with IRRIGATION_TEST_BACKEND=go
+# (.github/workflows/conformance.yml); tests on the anonymised database
+# (TestBestand*) run against the backend restarted with that database.
+
+# Step 3 (#15): skeleton, configuration and persistence
+TestHealth
+TestConfigWSPort
+TestLogs
+TestHistory
+TestDatabaseSchema
+TestDatabaseReset
+TestUnknownRoute
+TestSettingsConfig
+TestWinterMode
+TestDailyCheck
+TestSettingsControlMethods
+TestSeasonalFactors
+TestSeasonalFactorsBulk
+TestSeasonalFactorsBulkAtomic
+TestBestandSchema
+TestBestandZones
+TestBestandSequences
+TestBestandSchedules
+TestBestandHistory
+TestBestandSettings

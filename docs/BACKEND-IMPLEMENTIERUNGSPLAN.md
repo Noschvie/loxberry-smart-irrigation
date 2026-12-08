@@ -30,7 +30,10 @@ Grundsaetze:
   keinen eigenen Scheduler (GUI-Spezifikation 11.6, A26).
 
 Die Node-Version ist eingefroren: Sie bleibt bis zur Umstellung produktiv,
-erhaelt aber keine Korrekturen oder Erweiterungen mehr. Alle notwendigen
+erhaelt aber keine Korrekturen oder Erweiterungen mehr. Ihr Image entsteht
+ausserhalb dieses Repositorys; GitHub veroeffentlicht nur noch das Go-Backend
+und baut das Node-Backend allein als Referenz der API-Konformitaetstests
+(festgelegt 2026-12-08). Alle notwendigen
 Verbesserungen werden ausschliesslich im Go-Backend umgesetzt.
 
 ```text
@@ -70,7 +73,7 @@ Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
 | Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
 | Fehler | Feste, dokumentierte Fehlercodes | Innerhalb der bestehenden Fehlerformen (`success:false`, `error`) |
 | Container | Multi-Stage-Build `golang:1.27-trixie` und `debian:trixie-slim`, `ca-certificates` und `tzdata` verpflichtend, `CGO_ENABLED=0`, Nicht-Root mit fester UID/GID, `HEALTHCHECK` ueber Unterkommando `healthcheck` | Root-Dateisystem read-only; Datenbank, Konfiguration, Exporte und gegebenenfalls Logs in einem beschreibbaren Volume |
-| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13) |
+| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt das Go-Backend; Node-Images werden hier nicht mehr veroeffentlicht |
 | Wartung | Dependabot fuer Go-Module, Actions, Docker-Images und Compose; Wartungs-Workflow prueft Go-Version und `govulncheck` | keine |
 | Tests | `go test -race -count=1 ./...` in jedem Lauf; Unit-Tests mit `httptest`-Gegenstellen; Integrationstests in einer Compose-Umgebung mit echtem Mosquitto vor dem Image-Build | Simulierte Loxone-, Tasmota- und Wetter-Gegenstellen statt Keycloak/DynSec |
 | API-Dokument | `api/openapi.yaml` im Repository; CI prueft Routen und aufgezeichnete Antworten gegen das Dokument | Bestehendes `webfrontend/docs/openapi.yaml` wird zum geprueften Dokument; Grundlage der API-Konformitaetstests (5.2) |
@@ -121,7 +124,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 |---|---|---|---|---|---|
 | 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | erledigt | – |
 | 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | in Arbeit (Grundgeruest) | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
-| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | offen | – |
+| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | in Arbeit | siehe [GO-BACKEND.md](GO-BACKEND.md) |
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02) | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | offen | – |
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | offen | – |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | offen | – |
@@ -225,7 +228,9 @@ aus BE-01 bis BE-08 als markierte Abweichungen sichtbar sind.
 - Datenzugriff in einer Repository-Schicht; Mehrfachschreibvorgaenge in
   Transaktionen, insbesondere die zwoelf Saisonfaktoren (BE-08).
 - Dockerfile und Release-Workflow nach PMSS-Muster; Multi-Arch-Image
-  `linux/amd64` und `linux/arm64`.
+  `linux/amd64` und `linux/arm64`. Das `Dockerfile` baut das Go-Backend, das
+  Release-Image enthaelt nur noch dieses; das Node-Backend wird aus
+  `Dockerfile.node` nur noch fuer die API-Konformitaetstests gebaut.
 
 **Unit-Tests:** Konfiguration laden/speichern mit simuliertem Schreibfehler,
 Migrationen auf leerer und auf Bestandsdatenbank, Transaktionsabbruch bei
@@ -342,15 +347,18 @@ und bestehende Felder unveraendert bleiben.
   Konfiguration; Zeitplaene und Daily-Check ueber mehrere Tage beobachten.
 - Umstellung durch Austausch des Backend-Images; Ports, Pfade und WebSocket
   bleiben gleich, Viewer und Automationen benoetigen keine Aenderung.
-- Backup vor der Umstellung; Rueckfall auf das Node-Image erprobt.
+- Backup vor der Umstellung; Rueckfall auf das Node-Image (ausserhalb dieses
+  Repositorys gebaut) erprobt.
 
 **Fertig, wenn:** Umstellung und Rueckfall in der Testinstallation erprobt und
 dokumentiert sind und das Go-Backend produktiv laeuft.
 
 ### 5.10 Node-Backend stilllegen
 
-- Node-Code, Abhaengigkeiten, Jest-Tests und Node-Image-Pipeline entfernen;
-  README, API-Dokumentation und Docker-Compose aktualisieren.
+- Node-Code, Abhaengigkeiten, Jest-Tests und `Dockerfile.node` entfernen
+  (eine Node-Image-Pipeline gibt es seit Schritt 3 nicht mehr); README,
+  API-Dokumentation und Docker-Compose aktualisieren. Die
+  API-Konformitaetstests laufen danach nur noch gegen das Go-Backend.
 - Abschnitt 1 der GUI-Spezifikation ("Das bestehende Backend bleibt
   unveraendert") auf das Go-Backend anpassen.
 

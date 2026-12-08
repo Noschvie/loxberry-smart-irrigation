@@ -12,7 +12,7 @@
 #   docker compose -f test/conformance/env/compose.yaml down -v
 #
 # IRRIGATION_CONFORMANCE_BACKEND_IMAGE replaces the backend built from the
-# repository Dockerfile (Node reference) with a prebuilt image.
+# Node reference (Dockerfile.node) with a prebuilt image.
 
 name: irrigation-conformance
 
@@ -54,7 +54,7 @@ services:
     image: ${IRRIGATION_CONFORMANCE_BACKEND_IMAGE:-irrigation-conformance-backend}
     build:
       context: ../../..
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.node
     environment:
       TZ: Europe/Vienna
       PORT: "3000"

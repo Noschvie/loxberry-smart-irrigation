@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MIT
+
+// Package api serves the REST API of the backend under /api with the paths,
+// fields, status codes and error forms of the API specification (GUI
+// specification sections 7 and 8, webfrontend/docs/openapi.yaml). Routes
+// follow the Node backend; wanted deviations are listed in
+// test/conformance/deviations.go.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+)
+
+// MQTT is the MQTT connection as far as the API needs it. Until the MQTT
+// client exists (plan 5.6) the backend uses NoMQTT.
+type MQTT interface {
+	// Connected reports whether the broker connection is up.
+	Connected() bool
+	// Apply restarts the connection with the saved settings, or stops it
+	// if MQTT is disabled.
+	Apply(ctx context.Context, cfg appconfig.MQTT) error
+}
+
+// NoMQTT is never connected.
+type NoMQTT struct{}
+
+// Connected is always false.
+func (NoMQTT) Connected() bool { return false }
+
+// Apply does nothing.
+func (NoMQTT) Apply(context.Context, appconfig.MQTT) error { return nil }
+
+// Options of the API handler.
+type Options struct {
+	Logger   *slog.Logger
+	Store    *store.Store
+	Config   *appconfig.Store
+	Logs     *logbuf.Ring
+	MQTT     MQTT
+	WSPort   int
+	Location *time.Location // time zone of the current month (E-08)
+	// MaxRequestBytes limits request bodies.
+	MaxRequestBytes int64
+	// Now returns the current time; tests set it.
+	Now func() time.Time
+}
+
+type server struct {
+	Options
+}
+
+// NewHandler returns the handler of the API.
+func NewHandler(o Options) http.Handler {
+	if o.MQTT == nil {
+		o.MQTT = NoMQTT{}
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Location == nil {
+		o.Location = time.UTC
+	}
+	if o.MaxRequestBytes <= 0 {
+		o.MaxRequestBytes = 10 << 20
+	}
+	s := &server{Options: o}
+	mux := http.NewServeMux()
+	s.routes(mux)
+	return s.middleware(mux)
+}
+
+func (s *server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/health", s.health)
+	mux.HandleFunc("GET /api/config/ws-port", s.wsPort)
+	mux.HandleFunc("GET /api/logs", s.logs)
+
+	mux.HandleFunc("GET /api/zones", s.zones)
+	mux.HandleFunc("GET /api/zones/{id}", s.zone)
+	mux.HandleFunc("GET /api/sequences", s.sequences)
+	mux.HandleFunc("GET /api/schedules", s.schedules)
+	mux.HandleFunc("GET /api/schedules/{id}", s.schedule)
+	mux.HandleFunc("GET /api/history", s.history)
+	mux.HandleFunc("GET /api/database/schema", s.databaseSchema)
+
+	mux.HandleFunc("GET /api/settings/config", s.getSettingsConfig)
+	mux.HandleFunc("POST /api/settings/config", s.postSettingsConfig)
+	mux.HandleFunc("GET /api/settings/winter-mode", s.getWinterMode)
+	mux.HandleFunc("POST /api/settings/winter-mode", s.postWinterMode)
+	mux.HandleFunc("GET /api/settings/daily-check", s.getDailyCheck)
+	mux.HandleFunc("POST /api/settings/daily-check", s.postDailyCheck)
+	mux.HandleFunc("GET /api/settings/control-methods", s.controlMethods)
+
+	mux.HandleFunc("GET /api/mqtt/status", s.mqttStatus)
+	mux.HandleFunc("POST /api/mqtt/config", s.mqttConfig)
+
+	mux.HandleFunc("GET /api/seasonal-factors", s.seasonalFactors)
+	mux.HandleFunc("GET /api/seasonal-factors/current", s.seasonalFactorCurrent)
+	mux.HandleFunc("PUT /api/seasonal-factors/{month}", s.putSeasonalFactor)
+	mux.HandleFunc("POST /api/seasonal-factors/bulk", s.seasonalFactorsBulk)
+}
+
+// middleware recovers from panics, limits request bodies and logs every
+// request at debug level.
+func (s *server) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			if p := recover(); p != nil {
+				if p == http.ErrAbortHandler {
+					panic(p)
+				}
+				s.Logger.Error("request panicked", "method", r.Method, "path", r.URL.Path, "panic", fmt.Sprint(p))
+				if !rw.wrote {
+					writeJSON(rw, http.StatusInternalServerError, map[string]any{"success": false, "error": "Interner Fehler"})
+				}
+			}
+			s.Logger.Debug("request", "method", r.Method, "path", r.URL.Path, "status", rw.status,
+				"duration_ms", time.Since(start).Milliseconds())
+		}()
+		r.Body = http.MaxBytesReader(rw, r.Body, s.MaxRequestBytes)
+		next.ServeHTTP(rw, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if !w.wrote {
+		w.status = code
+		w.wrote = true
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	w.wrote = true
+	return w.ResponseWriter.Write(b)
+}
+
+// writeJSON writes v like Express res.json: application/json in UTF-8,
+// without HTML escaping.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+// errorOnly is the error form {"error": "..."} of most routes.
+func errorOnly(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"error": msg})
+}
+
+// failure is the error form {"success": false, "error": "..."}.
+func failure(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"success": false, "error": msg})
+}
+
+// internalError logs err and answers 500 with the error form of the route.
+// The message is the error text, as in the Node backend.
+func (s *server) internalError(w http.ResponseWriter, r *http.Request, err error, withSuccess bool) {
+	s.Logger.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+	if withSuccess {
+		failure(w, http.StatusInternalServerError, err.Error())
+	} else {
+		errorOnly(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// errBadJSON is a request body that is not JSON.
+var errBadJSON = errors.New("Ungültiges JSON im Request-Body")
+
+// readBody decodes a JSON object body like express.json(): a body without
+// JSON content type or an empty body is an empty object.
+func readBody(r *http.Request) (map[string]any, int, error) {
+	body := map[string]any{}
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if ct != "application/json" && !strings.HasSuffix(ct, "+json") {
+		return body, 0, nil
+	}
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return nil, http.StatusRequestEntityTooLarge, errors.New("Request-Body zu groß")
+		}
+		return nil, http.StatusBadRequest, err
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		return body, 0, nil
+	}
+	var v any
+	if err := json.Unmarshal(data, &v); err != nil {
+		return nil, http.StatusBadRequest, errBadJSON
+	}
+	if m, ok := v.(map[string]any); ok {
+		return m, 0, nil
+	}
+	// Express accepts arrays as body; no route of this API expects one.
+	return body, 0, nil
+}
+
+// parseIntJS is JavaScript parseInt(s, 10): optional whitespace and sign,
+// then the leading digits; false if there are none.
+func parseIntJS(s string) (int64, bool) {
+	s = strings.TrimLeft(s, " \t\n\r\v\f")
+	neg := false
+	if s != "" && (s[0] == '+' || s[0] == '-') {
+		neg = s[0] == '-'
+		s = s[1:]
+	}
+	var n int64
+	digits := 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			break
+		}
+		if n > (math.MaxInt64-9)/10 {
+			return 0, false
+		}
+		n = n*10 + int64(c-'0')
+		digits++
+	}
+	if digits == 0 {
+		return 0, false
+	}
+	if neg {
+		n = -n
+	}
+	return n, true
+}
+
+// roundJS is JavaScript Math.round: halves round towards +Inf.
+func roundJS(x float64) float64 {
+	return math.Floor(x + 0.5)
+}
+
+// jsString formats a decoded JSON value like a JavaScript template literal.
+func jsString(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return x
+	case float64:
+		if x == math.Trunc(x) && math.Abs(x) < 1e21 {
+			return fmt.Sprintf("%.0f", x)
+		}
+		return fmt.Sprint(x)
+	case bool:
+		if x {
+			return "true"
+		}
+		return "false"
+	case []any:
+		parts := make([]string, len(x))
+		for i, e := range x {
+			if e != nil {
+				parts[i] = jsString(e)
+			}
+		}
+		return strings.Join(parts, ",")
+	default:
+		return "[object Object]"
+	}
+}

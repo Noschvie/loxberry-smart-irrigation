@@ -1,0 +1,38 @@
+# Overlay: the Go backend (cmd/irrigationd, Dockerfile) instead
+# of the Node reference. Same ports, network and simulated devices.
+#
+#   docker compose -f test/conformance/env/compose.yaml \
+#     -f test/conformance/env/compose.go.yaml up -d --build --wait
+#   IRRIGATION_TEST_URL=http://127.0.0.1:13000 IRRIGATION_TEST_BACKEND=go \
+#     go test -count=1 -v -run '<tests>' ./test/conformance/
+#
+# With the anonymised database add compose.go-bestand.yaml as well.
+# IRRIGATION_CONFORMANCE_GO_IMAGE replaces the build with a prebuilt image.
+
+services:
+  backend:
+    image: ${IRRIGATION_CONFORMANCE_GO_IMAGE:-irrigation-conformance-go}
+    build:
+      context: ../../..
+      dockerfile: Dockerfile
+    environment:
+      IRRIGATION_LISTEN_ADDR: ":3000"
+      IRRIGATION_WS_PORT: "3001"
+      IRRIGATION_DB_PATH: /data/irrigation.db
+      IRRIGATION_CONFIG_FILE: /data/config.json
+      IRRIGATION_TIMEZONE: Europe/Vienna
+      IRRIGATION_LOG_LEVEL: debug
+    # Fresh configuration on every start; the database of
+    # compose.go-bestand.yaml if it is mounted.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        cp /fixtures/config.json /data/config.json &&
+        if [ -f /fixtures/irrigation.db ]; then cp /fixtures/irrigation.db /data/irrigation.db; fi &&
+        exec /usr/local/bin/irrigationd
+    command: []
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/irrigationd", "healthcheck"]
+      interval: 2s
+      retries: 30

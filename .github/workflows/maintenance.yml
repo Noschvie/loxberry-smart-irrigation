@@ -11,8 +11,8 @@ name: Maintenance
 #                library, checked with the newest patch release of the Go
 #                minor version that the images are built with.
 #
-# The golang build image is read from Dockerfile; as long as that is the
-# Node image, from test/devicesim/Dockerfile.
+# The golang build image is read from Dockerfile (Go backend);
+# test/devicesim/Dockerfile is the fallback.
 #
 # A failed scheduled run is the notification.
 
