@@ -222,9 +222,11 @@ func TestZoneStartTasmota(t *testing.T) {
 		o.Equal(t, "confirmed", true)
 	}
 	// An empty payload is a status query (sent after connect), ON the command.
-	if !hasMessage(sim.Messages(t, "cmnd/"+device+"/"), "cmnd/"+device+"/POWER2", "ON") {
-		t.Errorf("no Tasmota command cmnd/%s/POWER2 = ON", device)
-	}
+	// The recorder gets the command via the broker, possibly after the
+	// response: wait for it instead of checking once.
+	Eventually(t, 5*time.Second, "Tasmota command cmnd/"+device+"/POWER2 = ON", func() bool {
+		return hasMessage(sim.Messages(t, "cmnd/"+device+"/"), "cmnd/"+device+"/POWER2", "ON")
+	})
 	// The device feedback (stat/.../POWER2) sets the zone active.
 	Eventually(t, 5*time.Second, "zone active after Tasmota feedback", func() bool {
 		v, _ := e.zone(t, id).Get("is_active")

@@ -46,6 +46,7 @@ type Env struct {
 	WSURL        string
 	DeviceSimURL string
 	Backend      string
+	Dataset      string // IRRIGATION_TEST_DATASET: test data the backend started with
 	RecordDir    string
 	HTTP         *http.Client
 }
@@ -71,6 +72,7 @@ func loadEnv() *Env {
 			WSURL:        strings.TrimRight(os.Getenv("IRRIGATION_TEST_WS_URL"), "/"),
 			DeviceSimURL: strings.TrimRight(os.Getenv("IRRIGATION_TEST_DEVICESIM_URL"), "/"),
 			Backend:      backend,
+			Dataset:      os.Getenv("IRRIGATION_TEST_DATASET"),
 			RecordDir:    os.Getenv("IRRIGATION_TEST_RECORD_DIR"),
 			// The Node backend sets no timeout for Loxone calls; 30 s bound
 			// every request so a hanging backend fails the test instead of CI.

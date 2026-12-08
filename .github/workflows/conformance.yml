@@ -93,13 +93,22 @@ jobs:
         run: |
           pip install -q -r test/openapi/requirements.txt
           python3 test/openapi/check.py --records "$RUNNER_TEMP/records" --backend node --require-all
+      - name: Restart the backend with the anonymised database
+        run: $COMPOSE -f test/conformance/env/compose.bestand.yaml up -d --wait --wait-timeout 180 --force-recreate backend
+      - name: Tests on the anonymised database
+        run: |
+          IRRIGATION_TEST_DATASET=bestand IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records-bestand \
+            go test -count=1 -v -run 'TestBestand' ./test/conformance/ 2>&1 | tee conformance-bestand.log
+          exit "${PIPESTATUS[0]}"
+      - name: Recorded responses (anonymised database) against the OpenAPI document
+        run: python3 test/openapi/check.py --records "$RUNNER_TEMP/records-bestand" --backend node
       - name: Save logs and records
         if: failure()
         run: |
           mkdir -p logs
           for s in mosquitto devicesim backend; do $COMPOSE logs "$s" > "logs/$s.log" 2>&1; done
-          cp -r "$RUNNER_TEMP/records" logs/ 2>/dev/null || true
-          cp conformance.log logs/ 2>/dev/null || true
+          cp -r "$RUNNER_TEMP/records" "$RUNNER_TEMP/records-bestand" logs/ 2>/dev/null || true
+          cp conformance.log conformance-bestand.log logs/ 2>/dev/null || true
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
