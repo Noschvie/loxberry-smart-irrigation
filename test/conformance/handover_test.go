@@ -62,6 +62,12 @@ var goOnlyFields = map[string]bool{
 	"moisture_updated_at": true,
 }
 
+// Runtime state, not stored data: depends on how far the backend got
+// since its start (GET /settings/config reports the MQTT connection).
+var runtimeFields = map[string]bool{
+	"connected": true,
+}
+
 func setupHandover(t *testing.T) (*Env, string, string) {
 	t.Helper()
 	e := setup(t)
@@ -258,7 +264,8 @@ func (e *Env) handoverSnapshot(t *testing.T) map[string]json.RawMessage {
 // compareHandover compares the reads of two backends on the same data.
 // Objects are compared field by field; lists of objects by id. The Go
 // backend must return every field of the Node backend; fields only one
-// backend knows (goOnlyFields) are not compared.
+// backend knows (goOnlyFields) and runtime state (runtimeFields) are not
+// compared.
 func compareHandover(t *testing.T, op, prevBackend, curBackend string, prev, cur json.RawMessage) {
 	t.Helper()
 	var a, b any
@@ -289,7 +296,7 @@ func diffHandover(where string, a, b any, needAll bool) []string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			if goOnlyFields[k] {
+			if goOnlyFields[k] || runtimeFields[k] {
 				continue
 			}
 			bf, ok := bv[k]

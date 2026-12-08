@@ -32,6 +32,7 @@ func TestDiffHandover(t *testing.T) {
 		{"missing field, Go to Node", node, `[{"id":1,"name":"a"},{"id":2,"name":"b","moisture":5}]`, false, 0},
 		{"0 is not null", `{"moisture":0}`, `{"moisture":null}`, true, 1},
 		{"integer 1 is not true", `{"enabled":1}`, `{"enabled":true}`, true, 1},
+		{"runtime state", `{"mqtt":{"enabled":true,"connected":false}}`, `{"mqtt":{"enabled":true,"connected":true}}`, true, 0},
 		{"months", `[{"month":1,"factor":0.5}]`, `[{"month":1,"factor":0.6}]`, true, 1},
 	}
 	for _, c := range cases {
