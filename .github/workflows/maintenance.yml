@@ -11,9 +11,8 @@ name: Maintenance
 #                library, checked with the newest patch release of the Go
 #                minor version that the images are built with.
 #
-# The golang build image is read from Dockerfile.irrigationd (Go backend);
-# Dockerfile (Node image until the switch-over) and test/devicesim/Dockerfile
-# are fallbacks.
+# The golang build image is read from Dockerfile (Go backend);
+# test/devicesim/Dockerfile is the fallback.
 #
 # A failed scheduled run is the notification.
 
@@ -28,7 +27,6 @@ on:
       - go.mod
       - go.sum
       - Dockerfile
-      - Dockerfile.irrigationd
       - test/devicesim/Dockerfile
 
 permissions:
@@ -48,7 +46,7 @@ jobs:
           # go 1.27.0 → 1.27
           gomod=$(awk '$1 == "go" { split($2, v, "."); print v[1] "." v[2]; exit }' go.mod)
           # FROM … golang:1.27-trixie AS build → 1.27
-          for f in Dockerfile.irrigationd Dockerfile test/devicesim/Dockerfile; do
+          for f in Dockerfile test/devicesim/Dockerfile; do
             dockerfile=$(sed -nE 's/^FROM .*golang:([0-9]+\.[0-9]+)[-.@ ].*/\1/p' "$f" | head -n 1)
             if [ -n "$dockerfile" ]; then break; fi
           done

@@ -12,7 +12,7 @@ simulierten Geraete.
 
 | Teil | Ort | Aufgabe |
 |---|---|---|
-| Testumgebung | [`env/compose.yaml`](env/compose.yaml) | Mosquitto, Geraetesimulator, Backend aus dem Repository-`Dockerfile` |
+| Testumgebung | [`env/compose.yaml`](env/compose.yaml) | Mosquitto, Geraetesimulator, Node-Backend aus `Dockerfile.node` |
 | Geraetesimulator | [`../devicesim`](../devicesim) | Loxone-HTTP (Basic Auth, `/dev/sps/io/...`), Tasmota per MQTT mit und ohne Rueckmeldung, MQTT-Rekorder, Open-Meteo/Nominatim/OpenWeatherMap per HTTPS |
 | Testfaelle | `*_test.go` | je Bereich eine Datei: Zonen, Sequenzen, Zeitplaene, Wetter, MQTT/Tasmota, Einstellungen, Saisonfaktoren, System, WebSocket |
 | Erwartete Abweichungen | [`deviations.go`](deviations.go) | bekannte Abweichungen je Backend mit BE-Item bzw. Entscheidung |
@@ -51,7 +51,7 @@ docker compose -f test/conformance/env/compose.yaml down -v
 | `IRRIGATION_TEST_TIMING` | `1` schaltet die `TestTiming*`-Tests ein (Zeitplaene, Daily-Check, BE-01; etwa acht Minuten) |
 | `IRRIGATION_TEST_DATASET` | `bestand`, wenn das Backend mit der anonymisierten Datenbank gestartet wurde; schaltet die `TestBestand*`-Tests ein |
 | `IRRIGATION_TEST_RECORD_DIR` | schreibt jede Antwort nach `<dir>/<backend>.jsonl` fuer die OpenAPI-Pruefung |
-| `IRRIGATION_CONFORMANCE_BACKEND_IMAGE` | (Compose) fertiges Backend-Image statt Build aus dem `Dockerfile` |
+| `IRRIGATION_CONFORMANCE_BACKEND_IMAGE` | (Compose) fertiges Backend-Image statt Build aus `Dockerfile.node` |
 
 Die Tests laufen nacheinander gegen eine gemeinsame Instanz. Jeder Test legt
 seine Zonen, Sequenzen und Zeitplaene selbst an und raeumt sie wieder auf;
@@ -68,7 +68,7 @@ Abweichungen.
 Das Go-Backend (`cmd/irrigationd`, [GO-BACKEND.md](../../docs/GO-BACKEND.md))
 laeuft in derselben Umgebung; das Overlay
 [`env/compose.go.yaml`](env/compose.go.yaml) ersetzt den Node-Container durch
-das Image aus `Dockerfile.irrigationd`. Waehrend der Portierung muss es die
+das Image aus dem `Dockerfile`. Waehrend der Portierung muss es die
 Tests in [`go-tests.txt`](go-tests.txt) bestehen; die Liste waechst mit jedem
 Planschritt, bis sie die ganze Suite umfasst.
 

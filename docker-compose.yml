@@ -8,7 +8,10 @@
 services:
   smartirrigation:
     container_name: smart-irrigation
-    build: .
+    # Node backend (frozen); the Go backend is built from Dockerfile.
+    build:
+      context: .
+      dockerfile: Dockerfile.node
     restart: unless-stopped
     environment:
       - NODE_ENV=production

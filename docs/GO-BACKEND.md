@@ -41,15 +41,19 @@ Ungueltige Werte verhindern den Start; alle Fehler werden gemeinsam gemeldet.
 
 ## Container
 
-`Dockerfile.irrigationd` baut nach PMSS-Muster (`golang:1.27-trixie`,
+Das `Dockerfile` baut nach PMSS-Muster (`golang:1.27-trixie`,
 `debian:trixie-slim`, `CGO_ENABLED=0`, Benutzer 10001, `HEALTHCHECK` ueber
 `irrigationd healthcheck`) fuer `linux/amd64` und `linux/arm64`. Das
-Root-Dateisystem kann read-only sein:
+Root-Dateisystem kann read-only sein. Veroeffentlicht wird es als
+`ghcr.io/noschvie/loxberry-smart-irrigation` (`edge` aus `development`,
+`vX.Y.Z` bei Releases, siehe [RELEASE.md](RELEASE.md)); Node-Images
+veroeffentlicht GitHub nicht mehr, `Dockerfile.node` dient nur den
+API-Konformitaetstests.
 
 ```yaml
 services:
   irrigationd:
-    image: ghcr.io/noschvie/irrigationd:edge
+    image: ghcr.io/noschvie/loxberry-smart-irrigation:edge
     read_only: true
     environment:
       TZ: Europe/Vienna

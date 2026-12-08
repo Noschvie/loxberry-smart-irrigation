@@ -1,4 +1,4 @@
-# Overlay: the Go backend (cmd/irrigationd, Dockerfile.irrigationd) instead
+# Overlay: the Go backend (cmd/irrigationd, Dockerfile) instead
 # of the Node reference. Same ports, network and simulated devices.
 #
 #   docker compose -f test/conformance/env/compose.yaml \
@@ -14,7 +14,7 @@ services:
     image: ${IRRIGATION_CONFORMANCE_GO_IMAGE:-irrigation-conformance-go}
     build:
       context: ../../..
-      dockerfile: Dockerfile.irrigationd
+      dockerfile: Dockerfile
     environment:
       IRRIGATION_LISTEN_ADDR: ":3000"
       IRRIGATION_WS_PORT: "3001"

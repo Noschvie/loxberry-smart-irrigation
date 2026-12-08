@@ -1,33 +1,45 @@
-FROM node:26-alpine
+# SPDX-License-Identifier: MIT
+#
+# Image of the backend: the Go backend irrigationd (plan 5.3, pmss pattern),
+# published as ghcr.io/noschvie/loxberry-smart-irrigation. Go build
+# stage, Debian slim runtime. The build stage runs on the build platform and
+# cross-compiles, so a multi-arch build (linux/amd64, linux/arm64) needs
+# emulation only for the runtime stage.
+#
+# The root file system can stay read-only: database and configuration file
+# live in the volume /data (mount the directory, not single files: the
+# configuration is written via a temporary file and rename).
 
-LABEL maintainer="Noschvie"
-LABEL description="Smart Irrigation System"
-LABEL version="2.2.1"
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+ARG TARGETOS TARGETARCH
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    -o /out/irrigationd ./cmd/irrigationd
 
-# RUN apk add --no-cache sqlite curl tzdata
-RUN apk add --no-cache curl tzdata
-
-WORKDIR /app
-
-# Copy both files to use the lock file.
-COPY package*.json ./
-
-# better-sqlite3 13.x ships a suitable Alpine/musl prebuild.
-# npm 11 nevertheless tries to run its implicit node-gyp install script.
-RUN npm install --omit=dev --ignore-scripts
-
-COPY src/ ./src/
-COPY webfrontend/ ./webfrontend/
-
-RUN mkdir -p /app/data /app/config /app/backups /app/logs
-
-EXPOSE 3000
-
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:3000/api/health || exit 1
-
-ENV NODE_ENV=production \
-    PORT=3000 \
+FROM debian:trixie-slim
+# ca-certificates and tzdata are mandatory (pmss design 7.7).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 10001 irrigation \
+ && useradd -u 10001 -g irrigation -M -s /usr/sbin/nologin irrigation \
+ && mkdir /data && chown 10001:10001 /data
+COPY --from=build /out/irrigationd /usr/local/bin/
+USER 10001:10001
+ENV IRRIGATION_LISTEN_ADDR=:3000 \
+    IRRIGATION_WS_PORT=3001 \
+    IRRIGATION_DB_PATH=/data/irrigation.db \
+    IRRIGATION_CONFIG_FILE=/data/config.json \
+    IRRIGATION_TIMEZONE=Europe/Vienna \
     TZ=Europe/Vienna
-
-CMD ["node", "src/server.js"]
+VOLUME /data
+EXPOSE 3000 3001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/irrigationd", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/irrigationd"]

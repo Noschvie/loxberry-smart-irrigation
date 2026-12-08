@@ -32,9 +32,9 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Base images: Dockerfile (production image), Dockerfile.irrigationd (Go
-  # backend) and the device simulator (golang:1.27-trixie,
-  # debian:trixie-slim). A pull request for
+  # Base images: Dockerfile (Go backend, published image), Dockerfile.node
+  # (Node reference of the conformance tests) and the device simulator
+  # (golang:1.27-trixie, debian:trixie-slim). A pull request for
   # golang:1.28-trixie is the reminder for the switch; go.mod has to be
   # changed in the same pull request.
   - package-ecosystem: docker
