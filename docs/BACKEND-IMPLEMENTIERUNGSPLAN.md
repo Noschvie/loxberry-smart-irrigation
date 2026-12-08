@@ -60,11 +60,11 @@ Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
 | Bereich | Festlegung (aus PMSS) | Anpassung fuer Irrigation |
 |---|---|---|
 | Sprache und Version | Go, jeweils aktuelle Minor-Version (derzeit 1.27); Wechsel auf die naechste Minor-Version bewusst in `go.mod` und Dockerfile gemeinsam | keine |
-| Abhaengigkeiten | So weit wie moeglich Standardbibliothek; kleine, pruefbare Abhaengigkeitsliste | Zusaetzlich noetig: SQLite-Treiber ohne cgo (`modernc.org/sqlite`), WebSocket- und gegebenenfalls Cron-Bibliothek (E-02) |
+| Abhaengigkeiten | So weit wie moeglich Standardbibliothek; kleine, pruefbare Abhaengigkeitsliste | Zusaetzlich noetig: SQLite-Treiber ohne cgo (`modernc.org/sqlite`), WebSocket ueber `coder/websocket`, eigener Scheduler statt Cron-Bibliothek (E-02) |
 | HTTP | `net/http` mit `http.ServeMux` und Methoden-/Pfadmustern (`r.PathValue`), kein Web-Framework | Pfade, Statuscodes und Fehlerformen der bestehenden API-Spezifikation; PMSS-`problem+json` wird fuer bestehende Endpunkte nicht uebernommen |
 | MQTT | Eclipse Paho Go, MQTT 5, `autopaho` fuer Verbindungsaufbau und Reconnect, keine eigene Reconnect-Schicht | Broker muss MQTT 5 unterstuetzen (Mosquitto 2 tut das); Tasmota-Geraete bleiben davon unberuehrt |
 | Nebenlaeufigkeit | Goroutinen, Channels und `context.Context` fuer Timeouts und Abbruch | Grundlage des Ablaufsteuerers (5.4) |
-| Projektstruktur | `cmd/<programm>/`, `internal/<paket>/`, `api/openapi.yaml`, `test/integration/`, `docs/` | Programmname des Backends nach E-01 |
+| Projektstruktur | `cmd/<programm>/`, `internal/<paket>/`, `api/openapi.yaml`, `test/integration/`, `docs/` | Festgelegt (E-01): ein Go-Modul in diesem Repository mit `cmd/viewer` (Web-GUI) und `cmd/irrigationd` (Backend); gemeinsame Pakete unter `internal/` |
 | Quelltext | Englisch (Bezeichner, Kommentare, Commit-Nachrichten); SPDX-Kopfzeile in jeder Quelldatei; `gofmt`, `go vet`, `go mod tidy -diff` in CI | SPDX mit der Irrigation-Lizenz MIT statt AGPL-3.0-or-later. Texte der API (Fehlermeldungen in Antworten) bleiben wie in der API-Spezifikation |
 | Konfiguration | Betriebsparameter ueber Umgebungsvariablen mit einheitlichem Praefix und Defaults, validiert beim Start | Festgelegt: Nur Betriebsparameter (Ports, Pfade, Log-Level, Zeitlimits, Zeitzone) kommen aus Umgebungsvariablen, Praefix `IRRIGATION_` (E-11). Die per API aenderbare Fachkonfiguration bleibt in der bestehenden Konfigurationsdatei |
 | Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
@@ -119,7 +119,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 
 | Schritt | Ergebnis | Voraussetzung | Issue | Status | Pull Request |
 |---|---|---|---|---|---|
-| 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | offen | – |
+| 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | erledigt | – |
 | 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | offen | – |
 | 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | offen | – |
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02) | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | offen | – |
@@ -139,25 +139,35 @@ Schritt 8 ist optional und kann nach der Umstellung erfolgen.
 
 ### 5.1 Entscheidungen klaeren
 
-Vor dem jeweils betroffenen Schritt festlegen und hier oder im jeweiligen
-Issue festhalten:
-
-| ID | Entscheidung | Bezug |
-|---|---|---|
-| E-01 | Repository-Struktur nach PMSS-Muster: ein Go-Modul mit `cmd/viewer` und `cmd/irrigationd` oder getrennte Module/Repositories; Programmname | Schritt 3 |
-| E-02 | Ergaenzende Bibliotheken zu den PMSS-Festlegungen (HTTP und MQTT sind festgelegt): SQLite-Treiber (Vorschlag `modernc.org/sqlite`), WebSocket, Cron oder eigene Zeitsteuerung | Schritt 3 |
-| E-03 | Neue `success`-Semantik und HTTP-Status bei bekanntem Schaltfehler; Darstellung unbestaetigter Zustaende | BE-02 |
-| E-04 | Stoppt der Einzelstopp einer Zone auch den zugehoerigen Sequenz-/Daily-Check-Lauf? | BE-01 |
-| E-05 | Verhalten alter `POST /api/zones`-Payloads ohne Steuerungsart | BE-03 |
-| E-06 | Automatikverhalten bei fehlender, ungueltiger oder veralteter Feuchtigkeit; Umgang mit Bestandswerten `0` | BE-05 |
-| E-07 | Gilt Saisonfaktor 0 % auch fuer die feuchtigkeitsbasierte Automatik? Rundungs- und Mindestdauerregel | BE-06 |
-| E-08 | Einheitliche Zeitzone fuer alle Cron-Ausfuehrungen oder bisherige Regeln beibehalten | BE-10 |
-| E-09 | Laufstatus nur fuer aktive Laeufe oder mit begrenzter Historie; Aufbewahrung nach Neustart | BE-11 |
-| E-10 | Welche Endpunkte ausserhalb des GUI-Core werden von Automationen genutzt und muessen portiert werden? | Schritt 7 |
-
-Bereits festgelegt (2026-12-08):
+Alle Entscheidungen sind festgelegt (2026-12-08; Issue #13):
 
 - Node-Version eingefroren; alle Verbesserungen nur im Go-Backend.
+- E-01: Ein Go-Modul in diesem Repository mit `cmd/viewer` und
+  `cmd/irrigationd`; Viewer und Backend bleiben getrennte Programme und Images.
+- E-02: SQLite ueber `modernc.org/sqlite` wie im phylax-syslog-service,
+  WebSocket ueber `coder/websocket`, eigener kleiner Scheduler auf Basis der
+  Standardbibliothek (keine Cron-Bibliothek).
+- E-03: Ein bekannter Schaltfehler liefert HTTP 502 mit `success:false` und
+  `error`. Fehlt die Tasmota-Rueckmeldung, bleibt die Antwort ein Erfolg mit
+  dem zusaetzlichen Feld `confirmed:false`.
+- E-04: Der Einzelstopp einer Zone, die zu einem Sequenz- oder Daily-Check-Lauf
+  gehoert, bricht den ganzen Lauf ab.
+- E-05: `POST /api/zones` ohne Steuerungsart wird mit HTTP 400 abgelehnt.
+  Das ist eine gewollte Abweichung gegenueber dem Node-Backend; die alte GUI
+  kann damit keine Zonen mehr anlegen.
+- E-06: Fehlen gueltige oder aktuelle Feuchtigkeitsdaten, wird trotzdem
+  gegossen (Standarddauer der Zone). Das Fehlen wird als Hinweis im Log und im
+  Lauf-/Zonenstatus ausgewiesen. Damit gilt das BE-05-Kriterium "keine
+  unerwartete Bewaesserung durch Bestandswerte" nur fuer die Unterscheidung
+  von 0 %, nicht als Sperre.
+- E-07: Saisonfaktor 0 % sperrt jede Automatik (Daily-Check, Zeitplaene und
+  Feuchte-Automatik). Sonst gilt einheitlich: Dauer = Basisdauer x Faktor,
+  gerundet; uebersprungen wird unter 2 Minuten oder bei Faktor unter 10 %.
+- E-08: Eine IANA-Zeitzone fuer alle Zeitplaene aus `IRRIGATION_TIMEZONE`,
+  Standard `Europe/Vienna`.
+- E-09: Laufstatus fuer aktive und abgeschlossene Laeufe, zusaetzlich in SQLite
+  gespeichert und nach Neustart abrufbar.
+- E-10: Alle 40 Pfade aus `openapi.yaml` werden portiert.
 - E-11: Betriebsparameter aus Umgebungsvariablen mit Praefix `IRRIGATION_`;
   Fachkonfiguration bleibt in der Konfigurationsdatei.
 - E-12: Logging ueber den phylax-syslog-service; `GET /api/logs` aus einem
@@ -166,8 +176,7 @@ Bereits festgelegt (2026-12-08):
   aus `development` erzeugt.
 - Dokumentation vorerst Deutsch, Implementierung Englisch.
 
-**Fertig, wenn:** Die fuer den naechsten Schritt noetigen Entscheidungen
-dokumentiert sind; spaetere bleiben als offen erkennbar.
+**Fertig, wenn:** Alle Entscheidungen dokumentiert sind. Erledigt.
 
 ### 5.2 API-Konformitaetstests und Testumgebung
 
@@ -199,7 +208,8 @@ aus BE-01 bis BE-08 als markierte Abweichungen sichtbar sind.
 
 ### 5.3 Go-Grundgeruest, Konfiguration und Persistenz
 
-- Programm nach den Rahmenbedingungen (Abschnitt 3) und E-01, E-02 anlegen:
+- `cmd/irrigationd` im gemeinsamen Go-Modul (E-01) nach den Rahmenbedingungen
+  (Abschnitt 3) und E-02 anlegen:
   Betriebsparameter aus Umgebungsvariablen (E-11), `log/slog` mit Ringpuffer
   fuer `GET /api/logs` (3.1, E-12), Graceful
   Shutdown, `healthcheck`-Unterkommando, SPDX-Kopfzeilen.
@@ -233,7 +243,8 @@ nachtraeglich zu korrigieren.
 - Aktoren fuer Loxone, Tasmota und generisches MQTT hinter einer gemeinsamen
   Schnittstelle. Ergebnis ist Erfolg, Fehler oder unbestaetigt; ein Timeout
   ist keine Geraetebestaetigung. Angeforderter und gemeldeter Zustand werden
-  getrennt gefuehrt (BE-02, E-03).
+  getrennt gefuehrt; Fehler als HTTP 502, unbestaetigt als `confirmed:false`
+  (BE-02, E-03).
 - Jeder Lauf (manuell, Sequenz, Daily-Check, Feuchtigkeitsautomatik) erhaelt
   eine eindeutige Lauf-ID und einen eigenen `context.Context`. Alle
   Wartezeiten sind abbrechbar; der globale Stopp bricht alle Laeufe ab und
@@ -253,13 +264,14 @@ gegen simulierte Geraete erfuellt sind.
 ### 5.5 Zonen, Sequenzen und Fachlogik
 
 - Zonen mit Steuerungsart und passendem Ziel atomar anlegen; tatsaechliche ID
-  zurueckgeben; unvollstaendige Zonen nicht als betriebsbereit ausweisen (BE-03, E-05).
+  zurueckgeben; Anlage ohne Steuerungsart mit HTTP 400 ablehnen (BE-03, E-05).
 - Feuchtigkeit: gemessene 0 % von fehlenden, ungueltigen und veralteten Daten
   unterscheiden; keine Truthiness-Fallbacks fuer Mess-, Schwell- und
-  Optimalwert; Bestandswerte ohne Herkunft loesen keine Bewaesserung aus (BE-05, E-06).
-- Saisonfaktoren: Faktor 0 % startet im Daily-Check-Einzelzonenmodus keine
-  Zone; die Sequenzregel (Ueberspringen unter 10 % bzw. unter 2 Minuten)
-  bleibt erhalten (BE-06, E-07).
+  Optimalwert; ohne gueltige oder aktuelle Daten wird mit der Standarddauer
+  gegossen und das Fehlen als Hinweis ausgewiesen (BE-05, E-06).
+- Saisonfaktoren: Faktor 0 % sperrt jede Automatik; sonst einheitlich
+  Basisdauer x Faktor, gerundet, Ueberspringen unter 2 Minuten oder unter 10 %
+  (BE-06, E-07).
 - Wintersperre, Sequenzen, Zeitplaene und Historie wie im Node-Backend,
   einschliesslich Reihenfolge der Sequenzschritte.
 
@@ -272,8 +284,8 @@ zugehoerigen API-Konformitaetstests erfuellt sind.
 
 ### 5.6 Scheduler, Wetter, MQTT und WebSocket
 
-- Wochenzeitplaene, Daily-Check, Wetter-Update und Auto-Watering mit
-  expliziter IANA-Zeitzone je Job; Verhalten bei Sommer-/Winterzeit getestet
+- Wochenzeitplaene, Daily-Check, Wetter-Update und Auto-Watering ueber den
+  eigenen Scheduler (E-02) mit einer IANA-Zeitzone aus `IRRIGATION_TIMEZONE`; Verhalten bei Sommer-/Winterzeit getestet
   (BE-10, E-08). Ausfuehrung ausschliesslich ueber den Ablaufsteuerer.
 - Wetterprovider Open-Meteo und OpenWeatherMap mit unveraenderter
   Entscheidungslogik (Regen `>=` Schwelle, Temperatur `<` Minimum,
@@ -296,8 +308,7 @@ Zeit wie im Node-Backend ausloesen.
 - Setup und Loxone-Verbindungstest, Backup/Export, Datenbank, Logs, Tasmota,
   `GET /api/config/ws-port` und die statische Auslieferung von Wall-Panel und
   OpenAPI, soweit sie bis zur Abloesung durch den Viewer noch noetig sind.
-- Endpunkte ausserhalb des GUI-Core nach E-10 portieren; nicht benoetigte
-  Endpunkte nur nach ausdruecklicher Entscheidung weglassen.
+- Alle 40 Pfade aus `openapi.yaml` portieren, auch ausserhalb des GUI-Core (E-10).
 - Logformat von `GET /api/logs` fuer die GUI-Logansicht beibehalten.
 
 **Fertig, wenn:** Die gesamte API-Konformitaetssuite gegen das Go-Backend gruen ist
@@ -309,7 +320,8 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Zahlenarray zu ersetzen (BE-09).
 - Effektive Zeitzonen fuer Wochenzeitplaene und Daily-Check lesbar machen (BE-10).
 - Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
-  bereitstellen, auch nach WebSocket-Reconnect abrufbar (BE-11, E-09).
+  bereitstellen, in SQLite gespeichert und nach WebSocket-Reconnect und
+  Neustart abrufbar (BE-11, E-09).
 - Strukturierten Grund fuer wetterbedingte Sperren ergaenzen (BE-12).
 - Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
   Viewer nutzen.
@@ -397,8 +409,9 @@ abgedeckt:
   weitergehende Sicherheit zusichern.
 - Ohne vollstaendige API-Konformitaetssuite koennen undokumentierte Eigenheiten des
   Node-Backends verloren gehen, auf die Automationen sich verlassen.
-- Korrigierte Fehlersemantik (BE-02, BE-07) kann Automationen betreffen, die
-  bisher immer `success:true` erhielten.
+- Korrigierte Fehlersemantik (BE-02, BE-07) und die Ablehnung alter
+  Zonen-Anlagen ohne Steuerungsart (E-05) koennen Automationen und die alte
+  GUI betreffen, die bisher immer `success:true` erhielten.
 - Schema-Migrationen muessen bis zur Stilllegung von beiden Implementierungen
   gelesen werden koennen.
 - Ohne CI auf `development` werden Regressionen erst im Betrieb sichtbar.
