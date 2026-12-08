@@ -6,18 +6,19 @@ REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
 bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
 Node-Image zurueckwechseln kann.
 
-Stand: Schritt 5 ([#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17)),
-Zonen, Sequenzen und Fachlogik, auf Schritt 4
+Stand: Schritt 6 ([#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18)),
+Scheduler, Wetter, MQTT und WebSocket, auf Schritt 5
+([#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17),
+Zonen, Sequenzen und Fachlogik), Schritt 4
 ([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16),
 Ablaufsteuerung und Aktoren) und Schritt 3
 ([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
-Grundgeruest, Konfiguration und Persistenz). Zonen, Sequenzen und Zeitplaene
-lassen sich anlegen, aendern und loeschen; Zonen, Sequenzen und Zeitplaene
-lassen sich von Hand starten, alles laesst sich global stoppen. Die
-Bewaesserungsentscheidung nach Feuchte und die Saisonanpassung stehen bereit.
-Scheduler (Zeitplaene und Daily-Check zur Uhrzeit), Feuchte-Automatik,
-Wetter, der restliche MQTT-Umfang und WebSocket folgen in den Schritten 6 und
-7; bis dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
+Grundgeruest, Konfiguration und Persistenz). Zeitplaene, Daily-Check,
+Feuchte-Automatik und Wetter-Update laufen zur Uhrzeit; Wetter, MQTT
+(Feuchte, Befehle, Systemstatus) und WebSocket arbeiten wie im
+Node-Backend. Es fehlen noch die restlichen Routen aus Schritt 7 (Setup,
+Backup, Datenbank, Tasmota- und MQTT-Werkzeuge, statische Seiten); bis
+dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
 
 ## Aufbau
 
@@ -32,7 +33,10 @@ Wetter, der restliche MQTT-Umfang und WebSocket folgen in den Schritten 6 und
 | `internal/control` | Ablaufsteuerung: einziger Ort, der Ventile schaltet; Interlock, Laeufe mit Lauf-ID und eigenem `context.Context`, Einzel- und Globalstopp (BE-01, BE-02) |
 | `internal/irrigation` | Fachlogik: Bewaesserungsentscheidung nach Feuchte (BE-05, E-06), Saisonanpassung (BE-06, E-07), Planung von Sequenzen, Daily-Check und Feuchte-Automatik; startet Sequenzen ueber den Ablaufsteuerer |
 | `internal/actuator` | Aktoren Loxone (HTTP), Tasmota (MQTT mit Rueckmeldung) und generisches MQTT hinter einer Schnittstelle |
-| `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Zonenstatus |
+| `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Feuchte, Befehle, Zonen- und Systemstatus |
+| `internal/scheduler` | Eigener Scheduler (E-02): Wochen- und Tageszeiten sowie Intervalle in einer IANA-Zeitzone (E-08), Sommer-/Winterzeit |
+| `internal/weather` | Wetter von Open-Meteo oder OpenWeatherMap, Cache, Ausfallfrist und Bewaesserungsregeln wie im Node-Backend |
+| `internal/ws` | WebSocket-Server auf `IRRIGATION_WS_PORT`: `zone_update`, `moisture_update`, `mqtt_status` |
 | `internal/clock` | Uhr als Schnittstelle; Tests stellen eine kuenstliche Uhr vor, statt Laufzeiten abzuwarten |
 
 ## Betriebsparameter
@@ -40,10 +44,10 @@ Wetter, der restliche MQTT-Umfang und WebSocket folgen in den Schritten 6 und
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `IRRIGATION_LISTEN_ADDR` | `:3000` | Adresse der REST-API |
-| `IRRIGATION_WS_PORT` | `3001` | Port des WebSocket-Servers, gemeldet von `GET /api/config/ws-port` (Server folgt in Schritt 6) |
+| `IRRIGATION_WS_PORT` | `3001` | Port des WebSocket-Servers, gemeldet von `GET /api/config/ws-port` |
 | `IRRIGATION_DB_PATH` | `/data/irrigation.db` | SQLite-Datenbank |
 | `IRRIGATION_CONFIG_FILE` | `/data/config.json` | Konfigurationsdatei |
-| `IRRIGATION_TIMEZONE` | `Europe/Vienna` | Zeitzone fuer Zeitplaene, aktuellen Monat und Logzeilen (E-08) |
+| `IRRIGATION_TIMEZONE` | `Europe/Vienna` | Zeitzone fuer Zeitplaene, Daily-Check, Intervalle, aktuellen Monat und Logzeilen (E-08) |
 | `IRRIGATION_LOG_LEVEL` | `info` | `debug`, `info`, `warn` oder `error` |
 | `IRRIGATION_SHUTDOWN_TIMEOUT` | `10s` | Wartezeit fuer offene Anfragen beim Beenden |
 | `IRRIGATION_HTTP_READ_HEADER_TIMEOUT` | `10s` | Zeitlimit fuer Anfrage-Header |
@@ -74,6 +78,7 @@ services:
       - irrigation-data:/data
     ports:
       - "3000:3000"
+      - "3001:3001"
 ```
 
 Datenbank und Konfiguration liegen im Volume `/data`. Fuer eine bestehende
@@ -193,8 +198,8 @@ spaeter angelegter (Befund NEW-01 des Node-Backends). Nach jedem Verbinden
 fragt es den Zustand aller Tasmota-Relais ab (leere Nachricht an
 `cmnd/<topic>/POWER<n>`). Es veroeffentlicht `<baseTopic>/status/zone/<id>`
 (`ON`/`OFF`) und beim Start `<baseTopic>/detail/zone/<id>` (JSON), beides
-retained, wie das Node-Backend. Feuchtesensoren, Befehle per MQTT,
-Systemstatus und Wintersperre folgen in Schritt 6.
+retained, wie das Node-Backend. Weitere Themen seit Schritt 6 stehen im
+Abschnitt Scheduler, Wetter, MQTT und WebSocket.
 
 **Zonen anlegen (BE-03, E-05).** `POST /api/zones` legt Steuerungsart und
 Ziel gemeinsam an: `control_method` (`loxone`, `tasmota`, `mqtt`) ist
@@ -218,7 +223,9 @@ nicht, wenn das scheitert.
 `GET /api/seasonal-factors/current`, `PUT /api/seasonal-factors/{month}`,
 `POST /api/seasonal-factors/bulk`.
 
-Die Wintersperre wird noch nicht per MQTT veroeffentlicht (Schritt 6).
+Seit Schritt 6 veroeffentlicht `POST /api/settings/winter-mode` die
+Wintersperre retained per MQTT, und `POST /api/settings/daily-check` plant
+den Daily-Check sofort neu.
 
 ## Routen in Schritt 4
 
@@ -265,10 +272,8 @@ die Vorgaben 30 bzw. 60.
 | keine, veraltete oder ungueltige Messung | Standarddauer mit Hinweis (E-06) | nicht gegossen, Grund im Log (der Sensor ist optional; solche Zonen giessen ueber Zeitplan oder Daily-Check) |
 
 Beide Dauern werden danach saisonal angepasst. Daily-Check und
-Feuchte-Automatik werden in Schritt 6 vom Scheduler ausgeloest; die
-Planung (`irrigation.DailyCheckZones`, `irrigation.MoistureAutomation`)
-ist fertig und getestet. Die Feuchtewerte schreibt ab Schritt 6 der
-MQTT-Empfang mit Zeitstempel.
+Feuchte-Automatik loest seit Schritt 6 der Scheduler aus; die Feuchtewerte
+schreibt der MQTT-Empfang mit Zeitstempel.
 
 ## Routen in Schritt 5
 
@@ -281,6 +286,85 @@ Antworten und Fehlerformen wie beim Node-Backend. Ein Sequenzstart laeuft
 im Hintergrund ueber den Ablaufsteuerer (5 Sekunden Pause zwischen Zonen,
 spaeterer Start gewinnt, Globalstopp bricht ab). Die Wintersperre prueft
 der Ablaufsteuerer bei jedem Schritt.
+
+## Scheduler, Wetter, MQTT und WebSocket (Schritt 6)
+
+**Scheduler (E-02, E-08, BE-10).** Ein eigener Scheduler auf der
+Standardbibliothek ersetzt `node-cron`. Alle Zeiten gelten in
+`IRRIGATION_TIMEZONE`, auch der Daily-Check (im Node-Backend ohne
+Zeitzonenoption).
+
+| Auftrag | Zeit | Wirkung |
+|---|---|---|
+| Zeitplan `schedule_<id>` | Uhrzeit und Wochentage des Zeitplans | startet die Sequenz als Lauf `schedule` (Historie `schedule`/`schedule_<id>`); nicht unter Wintersperre, nicht wenn das Wetter es verbietet |
+| `daily_check` | `daily_check_time`, wenn aktiviert | Daily-Check (siehe unten) |
+| `moisture` | 0, 6, 12 und 18 Uhr | Feuchte-Automatik |
+| `weather` | alle 20 Minuten (:00, :20, :40) | Wetter-Update |
+
+Zeitplaene und Daily-Check werden beim Start und nach jeder Aenderung
+ueber die API neu eingeplant. Sommer-/Winterzeit: Eine Uhrzeit, die es beim
+Umstellen auf Sommerzeit nicht gibt (02:30), laeuft eine Stunde spaeter
+(03:30); eine Uhrzeit, die es beim Umstellen auf Winterzeit zweimal gibt,
+laeuft einmal, beim ersten Auftreten. Der Scheduler sieht mindestens einmal
+je Minute auf die Uhr; ein Termin, der mehr als 5 Minuten verpasst wurde
+(Rechner im Ruhezustand, Uhr verstellt), wird ausgelassen und protokolliert.
+Termine waehrend einer Ausfallzeit werden nicht nachgeholt (wie Node).
+
+**Daily-Check.** Wintersperre: kein Lauf, Grund `Wintersperre aktiv`.
+Sonst Sequenzmodus (konfigurierte Sequenz als Lauf `daily_check`) oder
+Einzelzonenmodus: aktivierte Zonen nach Prioritaet, Entscheidung nach
+Feuchte und Saison wie in Schritt 5, ein Lauf mit 60 Sekunden Pause
+zwischen den Zonen. Das Wetter wird nur geprueft, wenn eine Zone gegossen
+wuerde. Jede uebersprungene Zone steht mit Grund im Log, etwa
+`Saisonaler Faktor zu niedrig (0%)` (BE-06). Das Ergebnis geht nach dem
+Ende des Laufs retained an `<baseTopic>/status/daily-check` (JSON wie
+Node, zusaetzlich `hint` je Zone ohne gueltige Messung und `run_id`) und
+`<baseTopic>/detail/daily-check/{timestamp,zones-watered,zones-skipped,reason}`.
+
+**Feuchte-Automatik.** Aktivierte Zonen mit `auto_water_enabled` und
+gueltiger Messung bis zum Schwellwert, nacheinander in einem Lauf
+`moisture` mit 5 Sekunden Pause; nicht unter Wintersperre, nicht wenn das
+Wetter es verbietet.
+
+**Wetter.** Open-Meteo und OpenWeatherMap wie im Node-Backend: Cache
+20 Minuten, Regenmenge im Prognosezeitraum `>=` Schwelle oder Temperatur
+`<` Minimum sperrt die Automatik, ohne erfolgreiches Update seit zwei
+Stunden ist sie ausgesetzt, ohne abgeschlossene Einrichtung
+(`initialized`) ebenfalls. Jedes erfolgreiche Update schreibt
+`weather_log`. Ortsname per Nominatim, 7 Tage zwischengespeichert. Routen:
+`GET /api/weather/status`, `current`, `forecast`, `forecast-hourly`,
+`complete`, `POST /api/weather/test`, `refresh`, `clear-cache`. Die
+Zertifikate des Systems gelten (`SSL_CERT_FILE` fuer eigene CAs).
+
+**MQTT.** Zusaetzlich zu Schritt 4:
+
+| Thema | Richtung | Inhalt |
+|---|---|---|
+| `<baseTopic>/moisture/zone/<id>` | empfangen | Feuchte in Prozent; gerundet, 0..100, mit Zeitstempel gespeichert, `moisture_update` per WebSocket; andere Werte werden verworfen und protokolliert |
+| `tele/<geraet>/SENSOR` | empfangen | `Moisture` fuer alle Zonen mit diesem Tasmota-Topic |
+| `<baseTopic>/command/zone/<id>` | empfangen | `start` (10 Minuten, Historie `mqtt`/`mqtt_command`) oder `stop` |
+| `<baseTopic>/status/system` | gesendet | `Online` nach jedem Verbinden, `Offline` beim Beenden und als Last Will |
+| `<baseTopic>/detail/system/version`, `uptime` | gesendet | Version, Zeitpunkt des Verbindens (ms) |
+| `<baseTopic>/status/winter-mode` | gesendet | `active`/`inactive` nach dem Verbinden und bei jeder Aenderung |
+
+Die Verbindung wird alle 5 Sekunden neu versucht; Abonnements und
+Systemstatus werden nach jedem Verbinden erneuert.
+
+**WebSocket.** Eigener Server auf `IRRIGATION_WS_PORT`, jeder Pfad, jede
+Herkunft (wie Node). Nachrichten wie im Node-Backend:
+`zone_update` (`zone_id`, `is_active`, `control_method`, `context` mit
+`trigger_type`, `trigger_source`, beim Start `duration`; aus
+Tasmota-Rueckmeldungen `zone_name`, `source: tasmota_feedback`,
+`timestamp`), `moisture_update` (`zone_id`, `zone_name`, `moisture`,
+`timestamp`) und `mqtt_status` (`connected`). Ein Client, der 64
+Nachrichten im Rueckstand ist, wird getrennt.
+
+## Routen in Schritt 6
+
+`GET /api/weather/status`, `GET /api/weather/current`,
+`GET /api/weather/forecast`, `GET /api/weather/forecast-hourly`,
+`GET /api/weather/complete`, `POST /api/weather/test`,
+`POST /api/weather/refresh`, `POST /api/weather/clear-cache`.
 
 ## Abweichungen zum Node-Backend
 
@@ -307,7 +391,15 @@ der Ablaufsteuerer bei jedem Schritt.
 | `POST/PUT /api/schedules` | `enabled:true` und unbekannte Sequenz: 500; ungueltige Tage/Uhrzeit gespeichert (NODE-03) | `enabled` als Boolean oder 0/1; Tage 0..6, Uhrzeit HH:MM, Sequenz muss existieren, sonst 400 |
 | Saisonfaktor im Daily-Check-Einzelzonenmodus | mindestens 1 Minute, auch bei 0 % (BE-06) | Regel aus E-07: 0 % und unter 10 % giessen nicht |
 | Sequenzstart | stoppt vorab alle Zonen, auch bei nur uebersprungenen Schritten | Interlock erst beim ersten Schritt, der laeuft |
-| Feuchte-Automatik | alle Zonen, auch deaktivierte; Faktor nicht beruecksichtigt | nur aktivierte Zonen; Saisonanpassung (E-07) |
+| Feuchte-Automatik | alle Zonen, auch deaktivierte; Faktor nicht beruecksichtigt; alle faelligen Zonen werden fast gleichzeitig gestartet, der Interlock laesst nur die letzte laufen | nur aktivierte Zonen; Saisonanpassung (E-07); nacheinander in einem Lauf mit 5 Sekunden Pause |
+| Daily-Check-Zeit | ohne Zeitzonenoption (Zeitzone des Containers) | `IRRIGATION_TIMEZONE` (E-08); ungueltige Uhrzeit: nicht eingeplant, Fehler im Log |
+| Sommer-/Winterzeit | Verhalten von `node-cron` | fehlende Uhrzeit eine Stunde spaeter, doppelte einmal (Abschnitt Scheduler) |
+| Historie eines Zeitplans | `trigger_type` ohne Zeitplanbezug | `schedule`/`schedule_<id>` |
+| Daily-Check-Ergebnis | ohne Hinweis zu fehlenden Messwerten | zusaetzlich `hint` je Zone und `run_id` |
+| Feuchte per MQTT | jeder Zahlenwert wird gespeichert, auch ausserhalb 0..100 und mit Nachkommastellen | gerundet; Werte ausserhalb 0..100 verworfen |
+| `<baseTopic>/status/system` beim Beenden | bleibt `Online` (Last Will nur bei Verbindungsabbruch) | `Offline` |
+| Wettervorhersage `dailyForecast` | "heute" nach UTC-Datum | "heute" in `IRRIGATION_TIMEZONE` |
+| WebSocket-Port belegt | Programm bricht ab | Programm startet nicht, Fehler im Log |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.
@@ -322,8 +414,12 @@ Die Unit-Tests decken Konfiguration (Schreibfehler, Neustart, altes Format),
 Migrationen auf leerer und auf der anonymisierten Bestandsdatenbank,
 Transaktionsabbruch bei ungueltigem Saisonwert, den Ablaufsteuerer mit
 kuenstlicher Uhr, die Fachlogik tabellengetrieben (Feuchte 0, 100, gleich
-Schwelle, fehlender Sensor, Saisonfaktor mit Rundung und Mindestdauer) und
-die Routen ab. Die
+Schwelle, fehlender Sensor, Saisonfaktor mit Rundung und Mindestdauer), den
+Scheduler ueber Zeitzonen und Sommer-/Winterzeit, die Wetterentscheidung an
+den Grenzwerten, das Parsen aufgezeichneter Antworten beider Provider
+(`internal/weather/testdata`), die MQTT-Zuordnung, Daily-Check (auch
+BE-06: Faktor 0 % giesst nicht), Zeitplaene und Feuchte-Automatik mit
+kuenstlicher Uhr und die Routen ab. Die
 API-Konformitaetstests laufen in CI gegen das Go-Backend fuer die Tests in
 [`test/conformance/go-tests.txt`](../test/conformance/go-tests.txt), siehe
 [README der Suite](../test/conformance/README.md).

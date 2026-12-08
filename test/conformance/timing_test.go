@@ -5,6 +5,7 @@ package conformance
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -153,31 +154,11 @@ func TestTimingDailyCheckStop(t *testing.T) {
 	zA, outA := e.loxoneZone(t)
 	zB, outB := e.loxoneZone(t)
 	for _, z := range []int64{zA, zB} {
-		e.Call(t, "PUT /zones/{id}", map[string]any{"default_duration": 1}, z).Expect(t, 200).Object(t).Success(t)
+		// 2 minutes: the shortest duration the seasonal rule keeps (E-07).
+		e.Call(t, "PUT /zones/{id}", map[string]any{"default_duration": 2}, z).Expect(t, 200).Object(t).Success(t)
 	}
-	// The daily check waters every enabled zone, ordered by priority. The
-	// other zones of the database (the twelve default zones of a new
-	// installation) report a moisture above their threshold and are skipped.
-	for _, z := range e.Call(t, "GET /zones", nil).Expect(t, 200).Array(t) {
-		id := z.Int(t, "id")
-		if id == zA || id == zB {
-			continue
-		}
-		sim.Publish(t, "irrigation/moisture/zone/"+jsonString(id), "100", false)
-		Eventually(t, 5*time.Second, "moisture 100 of the other zones", func() bool {
-			v, _ := e.zone(t, id).Get("moisture")
-			return jsonEqual(v, 100)
-		})
-	}
-	prev := e.Call(t, "GET /settings/daily-check", nil).Expect(t, 200).Object(t)
-	t.Cleanup(func() { e.Call(t, "POST /settings/daily-check", prev.Raw()) })
-
-	c := e.Clock(t)
-	at := c.NextMinute(15 * time.Second)
-	e.Call(t, "POST /settings/daily-check", map[string]any{
-		"enabled": true, "time": HHMM(at), "mode": "zones", "sequence_id": nil,
-	}).Expect(t, 200).Object(t).Success(t)
-	sleepUntil(t, c, at, 0)
+	e.otherZonesWet(t, zA, zB)
+	at := e.dailyCheckAtNextMinute(t)
 
 	// The order of the zones is not specified: the first one switched on
 	// is the running zone, the other one must not follow.
@@ -201,8 +182,8 @@ func TestTimingDailyCheckStop(t *testing.T) {
 	e.Call(t, "POST /operations/stop-all", nil).Expect(t, 200).Object(t).Success(t)
 	e.waitLoxone(t, sim, first, "0")
 
-	// Node waits duration (1 min) plus 60 s before the next zone.
-	startedNext := waitOn(t, sim, next, time.Until(started.Add(2*time.Minute+30*time.Second)))
+	// Node waits duration (2 min) plus 60 s before the next zone.
+	startedNext := waitOn(t, sim, next, time.Until(started.Add(3*time.Minute+30*time.Second)))
 	if e.Deviates(t, "BE-01-DAILY-CHECK") {
 		if !startedNext {
 			t.Errorf("the next zone was not started: the deviation BE-01-DAILY-CHECK no longer holds")
@@ -211,5 +192,76 @@ func TestTimingDailyCheckStop(t *testing.T) {
 	}
 	if startedNext {
 		t.Errorf("the daily check started the next zone after stop-all")
+	}
+}
+
+// otherZonesWet lets the daily check skip every enabled zone except keep:
+// they report a moisture above their threshold (the twelve default zones
+// of a new installation, zones of earlier tests).
+func (e *Env) otherZonesWet(t *testing.T, keep ...int64) {
+	t.Helper()
+	sim := e.Sim(t)
+	for _, z := range e.Call(t, "GET /zones", nil).Expect(t, 200).Array(t) {
+		id := z.Int(t, "id")
+		if slices.Contains(keep, id) {
+			continue
+		}
+		sim.Publish(t, "irrigation/moisture/zone/"+jsonString(id), "100", false)
+		Eventually(t, 5*time.Second, "moisture 100 of the other zones", func() bool {
+			v, _ := e.zone(t, id).Get("moisture")
+			return jsonEqual(v, 100)
+		})
+	}
+}
+
+// dailyCheckAtNextMinute enables the daily check in single-zone mode at
+// the next minute of the backend clock, waits until then and returns the
+// time. The settings are restored after the test.
+func (e *Env) dailyCheckAtNextMinute(t *testing.T) time.Time {
+	t.Helper()
+	prev := e.Call(t, "GET /settings/daily-check", nil).Expect(t, 200).Object(t)
+	t.Cleanup(func() { e.Call(t, "POST /settings/daily-check", prev.Raw()) })
+	c := e.Clock(t)
+	at := c.NextMinute(15 * time.Second)
+	e.Call(t, "POST /settings/daily-check", map[string]any{
+		"enabled": true, "time": HHMM(at), "mode": "zones", "sequence_id": nil,
+	}).Expect(t, 200).Object(t).Success(t)
+	sleepUntil(t, c, at, 0)
+	return at
+}
+
+// TestTimingDailyCheckSeasonZero is the acceptance test of BE-06: with a
+// seasonal factor of 0 % and otherwise allowed conditions the daily check
+// in single-zone mode starts no zone and logs the reason.
+func TestTimingDailyCheckSeasonZero(t *testing.T) {
+	e := setupTiming(t)
+	sim := e.Sim(t)
+	sim.Reset(t)
+	e.stopAllAtEnd(t)
+	e.season(t, 0)
+	z, out := e.loxoneZone(t)
+	e.Call(t, "PUT /zones/{id}", map[string]any{"default_duration": 2}, z).Expect(t, 200).Object(t).Success(t)
+	e.otherZonesWet(t, z)
+
+	at := e.dailyCheckAtNextMinute(t)
+	started := waitOn(t, sim, out, 40*time.Second)
+	if e.Deviates(t, "BE-06-DAILY-CHECK-SEASON") {
+		if !started {
+			t.Errorf("zone was not started: the deviation BE-06-DAILY-CHECK-SEASON no longer holds")
+		}
+		return
+	}
+	if started {
+		t.Fatalf("daily check at %s started a zone at a seasonal factor of 0 %%", HHMM(at))
+	}
+	e.zone(t, z).Equal(t, "is_active", 0)
+	// The reason is logged.
+	found := false
+	for _, l := range e.Call(t, "GET /logs", nil, "?lines=500").Expect(t, 200).Object(t).Arr(t, "logs") {
+		s, _ := l.(string)
+		found = found || strings.Contains(s, "Saisonaler Faktor zu niedrig (0%)")
+	}
+	if !found {
+		t.Errorf("no log line with the reason of the skipped zone")
 	}
 }

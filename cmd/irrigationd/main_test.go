@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,6 +70,7 @@ func TestServe(t *testing.T) {
 		"IRRIGATION_LISTEN_ADDR": "127.0.0.1:0",
 		"IRRIGATION_DB_PATH":     filepath.Join(dir, "irrigation.db"),
 		"IRRIGATION_CONFIG_FILE": filepath.Join(dir, "config.json"),
+		"IRRIGATION_WS_PORT":     freePort(t),
 	}
 	getenv := func(k string) string { return env[k] }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -151,4 +154,15 @@ func TestHealthcheckFails(t *testing.T) {
 	if err := healthcheck("http://127.0.0.1:1/api/health", time.Second); err == nil {
 		t.Error("healthcheck of a closed port succeeded")
 	}
+}
+
+// freePort returns a TCP port that was free a moment ago.
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	return strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
 }

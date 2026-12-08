@@ -758,12 +758,13 @@ func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, err
 
 // DeviceFeedback takes a state reported by a Tasmota device: the zones on
 // that relay are stored as active or inactive and the valve state follows
-// the report. It never waits for a valve command.
-func (c *Controller) DeviceFeedback(ctx context.Context, rep actuator.Report) {
+// the report. It never waits for a valve command. It returns the zones of
+// the relay.
+func (c *Controller) DeviceFeedback(ctx context.Context, rep actuator.Report) []store.ZoneTarget {
 	zs, err := c.o.Store.ZonesByTasmota(ctx, rep.Device, rep.Relay)
 	if err != nil {
 		c.log.Error("database", "op", "zones by tasmota", "error", err)
-		return
+		return nil
 	}
 	for _, zt := range zs {
 		c.dbErr("set zone active from feedback", zt.ID, c.o.Store.SetZoneActive(ctx, zt.ID, rep.On))
@@ -780,6 +781,7 @@ func (c *Controller) DeviceFeedback(ctx context.Context, rep actuator.Report) {
 		c.mu.Unlock()
 		c.log.Debug("tasmota feedback", "zone", zt.ID, "device", rep.Device, "relay", rep.Relay, "on", rep.On)
 	}
+	return zs
 }
 
 // Forget drops the valve state of a deleted zone and aborts its run. The

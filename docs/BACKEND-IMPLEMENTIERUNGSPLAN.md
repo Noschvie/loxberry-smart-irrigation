@@ -126,8 +126,8 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | erledigt | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
 | 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | erledigt | [#31](https://github.com/Noschvie/loxberry-smart-irrigation/pull/31) |
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | erledigt | [#32](https://github.com/Noschvie/loxberry-smart-irrigation/pull/32) |
-| 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | in Arbeit | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
-| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | offen | – |
+| 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
+| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | in Arbeit | – |
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | offen | – |
 | 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
 | 9 | Paritaet, Umstellung und Rueckfall | 7; Viewer-Abnahme fuer den gemeinsamen Betrieb | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | offen | – |
@@ -319,6 +319,13 @@ zugehoerigen API-Konformitaetstests erfuellt sind.
   Systemstatus und Reconnect wie bisher.
 - WebSocket auf dem bisherigen Port mit `zone_update` und `moisture_update`
   im bisherigen Format.
+
+- Umsetzung (2026-12-08): Pakete `internal/scheduler`, `internal/weather`,
+  `internal/ws`; Daily-Check, Zeitplaene und Feuchte-Automatik in
+  `internal/irrigation`. Der BE-06-Akzeptanztest des Daily-Checks
+  (`TestTimingDailyCheckSeasonZero`) gehoert hierher. Sommer-/Winterzeit:
+  fehlende Uhrzeit eine Stunde spaeter, doppelte Uhrzeit einmal; verpasste
+  Termine werden nicht nachgeholt. Details in [GO-BACKEND.md](GO-BACKEND.md).
 
 **Unit-Tests:** Cron-Berechnung ueber Zeitzonen und DST, Wetterentscheidung an
 den Grenzwerten, Parsen der Providerantworten aus aufgezeichneten Beispielen,
