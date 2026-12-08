@@ -11,6 +11,12 @@ Everything else stays unchanged. Without --apply the script only shows
 what would change; with --apply it writes all changes in one transaction.
 Run it on a copy only, never on the live database.
 
+The backend keeps its database in WAL mode: committed changes first go to
+COPY.db-wal and reach COPY.db only once no other program has the file open.
+With --apply the script therefore switches the copy to the rollback journal
+(it stops if another program still holds the file) and afterwards re-opens
+COPY.db alone to check that no old term is left.
+
 Usage:
   python3 tools/anonymize-db.py COPY.db --replace OLD=NEW [--replace OLD=NEW ...] [--apply]
 """
@@ -47,7 +53,23 @@ def main():
     if not path.is_file():
         sys.exit(f"Datei nicht gefunden: {path}")
 
-    con = sqlite3.connect(path)
+    con = sqlite3.connect(path, timeout=1)
+    if args.apply:
+        # Fold a WAL into the file and keep all writes in COPY.db itself. This
+        # needs the only connection: it fails while the backend, a DB browser
+        # or a sqlite3 shell still has the file open.
+        try:
+            mode = con.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+        except sqlite3.OperationalError as err:
+            mode = str(err)
+        if mode.lower() != "delete":
+            con.close()
+            sys.exit(f"FEHLER: {path} ist noch von einem anderen Programm geoeffnet ({mode}).\n"
+                     "Backend, DB-Browser oder sqlite3 schliessen und erneut ausfuehren. Nichts geschrieben.")
+    else:
+        print("PROBELAUF: es wird nichts geschrieben (zum Schreiben --apply angeben).\n")
+        if Path(f"{path}-wal").exists():
+            print(f"Hinweis: {path}-wal existiert; --apply fuehrt sie in {path} zusammen.\n")
     tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     total = 0
     try:
@@ -86,6 +108,32 @@ def main():
         raise
     finally:
         con.close()
+
+    if args.apply:
+        verify(path, tables, args.replace)
+
+
+def verify(path, tables, pairs):
+    """Re-open the file alone and count what is left of the old terms."""
+    for suffix in ("-wal", "-journal"):
+        if Path(f"{path}{suffix}").exists():
+            sys.exit(f"FEHLER: {path}{suffix} ist nach dem Schreiben noch vorhanden; "
+                     f"{path} allein enthaelt die Aenderungen eventuell nicht.")
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        left = 0
+        for old, new in pairs:
+            if old in new:  # e.g. Pool=Poolhaus: the old term stays by design
+                continue
+            for table, col in COLUMNS:
+                if table in tables:
+                    left += con.execute(f'SELECT COUNT(*) FROM "{table}" WHERE instr("{col}", ?) > 0',
+                                        (old,)).fetchone()[0]
+    finally:
+        con.close()
+    if left:
+        sys.exit(f"FEHLER: Kontrolle von {path}: {left} Werte enthalten noch einen alten Begriff.")
+    print(f"Kontrolle: {path} enthaelt keinen der alten Begriffe mehr (Schreibweise wie angegeben).")
 
 
 if __name__ == "__main__":
