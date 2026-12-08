@@ -1,0 +1,4 @@
+# SQLite side files of a local scan
+*.db-shm
+*.db-wal
+*.db-journal

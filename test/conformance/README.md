@@ -48,6 +48,7 @@ docker compose -f test/conformance/env/compose.yaml down -v
 | `IRRIGATION_TEST_WS_URL` | WebSocket-URL |
 | `IRRIGATION_TEST_DEVICESIM_URL` | Steuer-API des Simulators; Tests mit Geraetewirkung werden ohne sie uebersprungen |
 | `IRRIGATION_TEST_BACKEND` | `node` (Standard) oder `go`; waehlt die erwarteten Abweichungen |
+| `IRRIGATION_TEST_DATASET` | `bestand`, wenn das Backend mit der anonymisierten Datenbank gestartet wurde; schaltet die `TestBestand*`-Tests ein |
 | `IRRIGATION_TEST_RECORD_DIR` | schreibt jede Antwort nach `<dir>/<backend>.jsonl` fuer die OpenAPI-Pruefung |
 | `IRRIGATION_CONFORMANCE_BACKEND_IMAGE` | (Compose) fertiges Backend-Image statt Build aus dem `Dockerfile` |
 
@@ -60,6 +61,42 @@ CI: [`.github/workflows/conformance.yml`](../../.github/workflows/conformance.ym
 fuer Pull Requests nach `development` und `main` sowie Pushes auf
 `development`. Die Zusammenfassung des Laufs zeigt die erwarteten
 Abweichungen.
+
+## Anonymisierte Bestandsdatenbank
+
+[`env/testdata/bestand.db`](env/testdata/bestand.db) ist die Datenbank einer
+echten Installation (Stand 2026-12-08), bereinigt mit
+[`tools/find-sensitive-data.py`](../../tools/README.md) und
+[`tools/anonymize-db.py`](../../tools/README.md): Ortsbezogene Zonennamen sind
+ersetzt, der Scan findet keine Adressen, Zugangsdaten oder Koordinaten.
+
+| Tabelle | Zeilen | Hinweis |
+|---|---|---|
+| `zones` | 12 | Loxone-Ausgaenge und Ventile mit generischen Namen |
+| `sequences` | 4 | Schritte verweisen nur auf vorhandene Zonen |
+| `schedules` | 4 | alle deaktiviert, waehrend des Laufs wird nicht gegossen |
+| `history` | 6503 | 2025-12 bis 2026-11, auch Zeilen einer geloeschten Zone (15); ids nicht in `created_at`-Reihenfolge |
+| `weather_log` | 25987 | Messwerte ohne Ortsangabe |
+| `seasonal_factors` | 12 | |
+| `settings` | 4 | Daily-Check deaktiviert |
+| `users`, `config` | 0 | |
+
+Das Compose-Overlay [`env/compose.bestand.yaml`](env/compose.bestand.yaml)
+startet das Backend mit einer Kopie der Datei. Die `TestBestand*`-Tests pruefen
+Struktur, Anzahlen und Verweise, keine Namen; die anderen Tests erwarten eine
+leere Datenbank und laufen deshalb getrennt:
+
+```sh
+docker compose -f test/conformance/env/compose.yaml \
+  -f test/conformance/env/compose.bestand.yaml up -d --build --wait
+IRRIGATION_TEST_URL=http://127.0.0.1:13000 IRRIGATION_TEST_DATASET=bestand \
+  go test -count=1 -v -run 'TestBestand' ./test/conformance/
+```
+
+In CI startet der Workflow das Backend nach dem normalen Lauf mit der
+Datenbank neu, fuehrt die `TestBestand*`-Tests aus und prueft deren Antworten
+gegen `openapi.yaml`. Fuer das Go-Backend ist die Datei der Nachweis, dass es
+eine bestehende Installation ohne Migration oeffnet.
 
 ## Erwartete Abweichungen
 
