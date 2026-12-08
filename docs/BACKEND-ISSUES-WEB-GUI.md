@@ -3,9 +3,11 @@
 ## Status und Rahmen
 
 Diese Liste ergaenzt die [Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md).
-Sie enthaelt Vorschlaege fuer spaeter anzulegende GitHub-Issues, keine bereits
-angelegten Issues. Die Kennungen `BE-01` usw. sind lokale Referenzen und keine
-GitHub-Issue-Nummern. Die Liste aendert weder das Backend noch dessen Schnittstellen.
+Die Punkte sind als GitHub-Issues angelegt; die Kennung `BE-NN` entspricht
+Issue #NN (Spalte "Issue"). Umgesetzt werden sie im Go-Backend gemaess dem
+[Backend-Implementierungsplan](BACKEND-IMPLEMENTIERUNGSPLAN.md); die
+Node-Version ist eingefroren. Die Liste aendert weder das Backend noch dessen
+Schnittstellen.
 
 Grundlage sind die bestehende Implementierung und das GUI-Review vom 07.12.2026.
 Die priorisierten Punkte sind nach ihrer Bedeutung fuer eine sichere und
@@ -24,20 +26,20 @@ ausdruecklich zu entscheiden; keine stille Breaking Change.
 
 ## Uebersicht
 
-| Kennung | Prioritaet | Vorschlag | Einordnung |
-|---|---|---|---|
-| BE-01 | P0 | Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen | Korrektur |
-| BE-02 | P0 | Fehler bei Ventilsteuerung und Interlock zuverlaessig melden | Korrektur |
-| BE-03 | P1 | Zonen mit passender Steuerungsart und Zielzuordnung anlegen | Korrektur, additive Eingabe |
-| BE-04 | P1 | MQTT-Konfiguration ueber Neustarts hinweg persistieren | Korrektur |
-| BE-05 | P1 | Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden | Korrektur, evtl. additive Metadaten |
-| BE-06 | P1 | Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen | Korrektur, Verhaltensentscheidung |
-| BE-07 | P1 | Fehler beim Speichern der Anwendungskonfiguration melden | Korrektur |
-| BE-08 | P2 | Saisonale Faktoren atomar als Ganzes speichern | Korrektur |
-| BE-09 | P2 | Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen | Additive Erweiterung |
-| BE-10 | P2 | Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen | Additive Erweiterung |
-| BE-11 | P2 | Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen | Optionale Erweiterung |
-| BE-12 | P2 | Gruende fuer wetterbedingte Automatik-Sperren bereitstellen | Optionale Erweiterung |
+| Kennung | Issue | Prioritaet | Vorschlag | Einordnung |
+|---|---|---|---|---|
+| BE-01 | [#1](https://github.com/Noschvie/loxberry-smart-irrigation/issues/1) | P0 | Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen | Korrektur |
+| BE-02 | [#2](https://github.com/Noschvie/loxberry-smart-irrigation/issues/2) | P0 | Fehler bei Ventilsteuerung und Interlock zuverlaessig melden | Korrektur |
+| BE-03 | [#3](https://github.com/Noschvie/loxberry-smart-irrigation/issues/3) | P1 | Zonen mit passender Steuerungsart und Zielzuordnung anlegen | Korrektur, additive Eingabe |
+| BE-04 | [#4](https://github.com/Noschvie/loxberry-smart-irrigation/issues/4) | P1 | MQTT-Konfiguration ueber Neustarts hinweg persistieren | Korrektur |
+| BE-05 | [#5](https://github.com/Noschvie/loxberry-smart-irrigation/issues/5) | P1 | Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden | Korrektur, evtl. additive Metadaten |
+| BE-06 | [#6](https://github.com/Noschvie/loxberry-smart-irrigation/issues/6) | P1 | Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen | Korrektur, Verhaltensentscheidung |
+| BE-07 | [#7](https://github.com/Noschvie/loxberry-smart-irrigation/issues/7) | P1 | Fehler beim Speichern der Anwendungskonfiguration melden | Korrektur |
+| BE-08 | [#8](https://github.com/Noschvie/loxberry-smart-irrigation/issues/8) | P2 | Saisonale Faktoren atomar als Ganzes speichern | Korrektur |
+| BE-09 | [#9](https://github.com/Noschvie/loxberry-smart-irrigation/issues/9) | P2 | Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen | Additive Erweiterung |
+| BE-10 | [#10](https://github.com/Noschvie/loxberry-smart-irrigation/issues/10) | P2 | Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen | Additive Erweiterung |
+| BE-11 | [#11](https://github.com/Noschvie/loxberry-smart-irrigation/issues/11) | P2 | Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen | Optionale Erweiterung |
+| BE-12 | [#12](https://github.com/Noschvie/loxberry-smart-irrigation/issues/12) | P2 | Gruende fuer wetterbedingte Automatik-Sperren bereitstellen | Optionale Erweiterung |
 
 ## BE-01: Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen
 

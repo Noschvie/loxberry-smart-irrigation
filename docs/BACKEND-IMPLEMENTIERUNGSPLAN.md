@@ -1,0 +1,404 @@
+# Implementierungsplan fuer das Smart-Irrigation-Backend in Go
+
+## 1. Ziel und Geltungsbereich
+
+Dieser Plan ordnet die Portierung des Backends von Node.js nach Go in
+abgrenzbare Schritte. Das Go-Backend ersetzt das Node-Backend vollstaendig
+und erhaelt dessen REST- und WebSocket-Schnittstelle gemaess der
+[Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md), Abschnitte 7 und 8.
+Die [Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md) BE-01 bis BE-12
+werden nicht mehr im Node-Code korrigiert, sondern sind Anforderungen an das
+Go-Backend. Der Plan ergaenzt den
+[Implementierungsplan der Web-GUI](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
+
+Grundsaetze:
+
+- **API-Spezifikation erhalten:** Pfade, Methoden, Felder, Datentypen, Statuscodes und
+  WebSocket-Ereignisse bleiben wie spezifiziert. Der neue Viewer und
+  bestehende Automationen funktionieren ohne Aenderung mit beiden Backends.
+- **Gewollte Abweichungen sind benannt:** Wo ein BE-Item beobachtbares
+  Verhalten korrigiert (etwa `success:false` bei fehlgeschlagener
+  Ventilsteuerung), wird die Abweichung je Item entschieden, dokumentiert und
+  als erwartete Differenz getestet. Alles andere ist ein Portierungsfehler.
+- **Erweiterungen sind additiv:** Neue Felder oder Endpunkte (BE-09 bis BE-12)
+  ergaenzen die API-Spezifikation und ersetzen nichts.
+- **Bestandsdaten bleiben nutzbar:** Datenbank und Konfigurationsdatei
+  bestehender Installationen werden uebernommen; ein Rueckfall auf das
+  Node-Backend bleibt bis zur Abnahme moeglich.
+- **Getrennte Programme:** Viewer und Backend bleiben getrennte Programme und
+  Images. Der Viewer greift nicht direkt auf die Datenbank zu und enthaelt
+  keinen eigenen Scheduler (GUI-Spezifikation 11.6, A26).
+
+Die Node-Version ist eingefroren: Sie bleibt bis zur Umstellung produktiv,
+erhaelt aber keine Korrekturen oder Erweiterungen mehr. Alle notwendigen
+Verbesserungen werden ausschliesslich im Go-Backend umgesetzt.
+
+```text
+Heute:      Browser --> Viewer (Go) --> Backend (Node)  --> Loxone / MQTT / Tasmota
+Umstellung: Browser --> Viewer (Go) --> Backend (Go)    --> Loxone / MQTT / Tasmota
+            (gleiche Ports, Pfade, Datenbank und Konfiguration)
+```
+
+## 2. Grundlagen und Referenzen
+
+| Dokument | Verwendung |
+|---|---|
+| [Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md), Abschnitte 7 und 8 | Verbindliche API-Spezifikation (REST und WebSocket) zwischen Backend und Frontend fuer den GUI-Core. |
+| [API-Dokumentation](API.md) und [OpenAPI](../webfrontend/docs/openapi.yaml) | Endpunkte ausserhalb des GUI-Core, die Automationen nutzen koennen. |
+| [Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md) | Akzeptanzkriterien BE-01 bis BE-12 als Anforderungen an das Go-Backend. |
+| Node-Backend unter `src/` | Referenzimplementierung fuer alles, was die Dokumente nicht festlegen; bekannte Fehler laut BE-Liste ausgenommen. |
+| [Web-GUI-Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md) | Reihenfolge des Viewers, Stufenmodell (Port 8030, Service-Accounts), Deployment. |
+| PMSS: [Design](https://github.com/Noschvie/phylax-mqtt-security-service/blob/300bc4d7d92af79e26c5664c2ba9b0f49f16821f/docs/phylax-mqtt-security-service-design.md) (7.3, 7.6 bis 7.9), [Implementierungsplan](https://github.com/Noschvie/phylax-mqtt-security-service/blob/300bc4d7d92af79e26c5664c2ba9b0f49f16821f/docs/pmss-implementation-plan.md), [Workflows](https://github.com/Noschvie/phylax-mqtt-security-service/blob/300bc4d7d92af79e26c5664c2ba9b0f49f16821f/.github/workflows), [Dockerfile](https://github.com/Noschvie/phylax-mqtt-security-service/blob/300bc4d7d92af79e26c5664c2ba9b0f49f16821f/Dockerfile) | Vorlage fuer die allgemeinen Rahmenbedingungen in Abschnitt 3; festgelegt auf Commit `300bc4d`. Spaetere Aenderungen gelten nicht automatisch. |
+| phylax-syslog-service: [README](https://github.com/Noschvie/phylax-syslog-service/blob/3432cdbd5a283ffa6be04358599ec7a8fc5dce57/README.md), [Deployment](https://github.com/Noschvie/phylax-syslog-service/blob/3432cdbd5a283ffa6be04358599ec7a8fc5dce57/docs/deployment.md) | Zentrales Logziel nach 3.1; festgelegt auf Commit `3432cdb`. |
+
+## 3. Rahmenbedingungen
+
+Die allgemeinen Rahmenbedingungen werden vom Phylax MQTT Security Service
+(PMSS) uebernommen und nicht neu erfunden. Abweichungen gibt es nur, wo
+Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
+
+| Bereich | Festlegung (aus PMSS) | Anpassung fuer Irrigation |
+|---|---|---|
+| Sprache und Version | Go, jeweils aktuelle Minor-Version (derzeit 1.27); Wechsel auf die naechste Minor-Version bewusst in `go.mod` und Dockerfile gemeinsam | keine |
+| Abhaengigkeiten | So weit wie moeglich Standardbibliothek; kleine, pruefbare Abhaengigkeitsliste | Zusaetzlich noetig: SQLite-Treiber ohne cgo (`modernc.org/sqlite`), WebSocket- und gegebenenfalls Cron-Bibliothek (E-02) |
+| HTTP | `net/http` mit `http.ServeMux` und Methoden-/Pfadmustern (`r.PathValue`), kein Web-Framework | Pfade, Statuscodes und Fehlerformen der bestehenden API-Spezifikation; PMSS-`problem+json` wird fuer bestehende Endpunkte nicht uebernommen |
+| MQTT | Eclipse Paho Go, MQTT 5, `autopaho` fuer Verbindungsaufbau und Reconnect, keine eigene Reconnect-Schicht | Broker muss MQTT 5 unterstuetzen (Mosquitto 2 tut das); Tasmota-Geraete bleiben davon unberuehrt |
+| Nebenlaeufigkeit | Goroutinen, Channels und `context.Context` fuer Timeouts und Abbruch | Grundlage des Ablaufsteuerers (5.4) |
+| Projektstruktur | `cmd/<programm>/`, `internal/<paket>/`, `api/openapi.yaml`, `test/integration/`, `docs/` | Programmname des Backends nach E-01 |
+| Quelltext | Englisch (Bezeichner, Kommentare, Commit-Nachrichten); SPDX-Kopfzeile in jeder Quelldatei; `gofmt`, `go vet`, `go mod tidy -diff` in CI | SPDX mit der Irrigation-Lizenz MIT statt AGPL-3.0-or-later. Texte der API (Fehlermeldungen in Antworten) bleiben wie in der API-Spezifikation |
+| Konfiguration | Betriebsparameter ueber Umgebungsvariablen mit einheitlichem Praefix und Defaults, validiert beim Start | Festgelegt: Nur Betriebsparameter (Ports, Pfade, Log-Level, Zeitlimits, Zeitzone) kommen aus Umgebungsvariablen, Praefix `IRRIGATION_` (E-11). Die per API aenderbare Fachkonfiguration bleibt in der bestehenden Konfigurationsdatei |
+| Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
+| Fehler | Feste, dokumentierte Fehlercodes | Innerhalb der bestehenden Fehlerformen (`success:false`, `error`) |
+| Container | Multi-Stage-Build `golang:1.27-trixie` und `debian:trixie-slim`, `ca-certificates` und `tzdata` verpflichtend, `CGO_ENABLED=0`, Nicht-Root mit fester UID/GID, `HEALTHCHECK` ueber Unterkommando `healthcheck` | Root-Dateisystem read-only; Datenbank, Konfiguration, Exporte und gegebenenfalls Logs in einem beschreibbaren Volume |
+| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13) |
+| Wartung | Dependabot fuer Go-Module, Actions, Docker-Images und Compose; Wartungs-Workflow prueft Go-Version und `govulncheck` | keine |
+| Tests | `go test -race -count=1 ./...` in jedem Lauf; Unit-Tests mit `httptest`-Gegenstellen; Integrationstests in einer Compose-Umgebung mit echtem Mosquitto vor dem Image-Build | Simulierte Loxone-, Tasmota- und Wetter-Gegenstellen statt Keycloak/DynSec |
+| API-Dokument | `api/openapi.yaml` im Repository; CI prueft Routen und aufgezeichnete Antworten gegen das Dokument | Bestehendes `webfrontend/docs/openapi.yaml` wird zum geprueften Dokument; Grundlage der API-Konformitaetstests (5.2) |
+| Arbeitsweise | Jeder Planschritt ein eigener Pull Request; der Plan fuehrt eine Statustabelle mit PR-Verweisen und Checklisten je Schritt | Statustabelle in Abschnitt 4 |
+| Sprache | PMSS-Dokumente sind englisch, deutsche Fassungen archiviert | Festgelegt: Dokumentation vorerst Deutsch; Implementierung (Code, Kommentare, Tests, Workflows) Englisch |
+
+### 3.1 Logging ueber den phylax-syslog-service
+
+Wie bei PMSS schreibt das Backend mit `log/slog` als JSON auf stdout. Docker
+leitet die Ausgabe ueber den `syslog`-Logging-Treiber per UDP an den
+phylax-syslog-service weiter, der sie pro Host in Dateien ablegt, rotiert und
+optional in seiner Nachrichtendatenbank fuer den Syslog Viewer speichert:
+
+```yaml
+services:
+  smart-irrigation:
+    logging:
+      driver: syslog
+      options:
+        syslog-address: "udp://<host-des-phylax-syslog-service>:514"
+        syslog-format: rfc5424
+        tag: smart-irrigation
+```
+
+- Die Adresse loest der Docker-Daemon auf dem Host auf, nicht der Container;
+  ein Compose-Servicename funktioniert hier nicht.
+- UDP blockiert das Backend nicht, wenn der Syslog-Dienst nicht erreichbar ist.
+  Einzelne verlorene Zeilen sind hinnehmbar; `docker logs` bleibt ueber
+  Dockers Dual Logging verfuegbar.
+- Das Backend schreibt fuer die Langzeitablage keine eigene Logdatei mehr; das
+  Root-Dateisystem kann read-only bleiben.
+
+**Folge fuer `GET /api/logs`:** Der Endpunkt gehoert zur API-Spezifikation
+(GUI-Spezifikation 6.2) und bleibt erhalten. Er liefert weiterhin formatierte
+Textzeilen mit den Markern `INFO`, `WARN` und `ERROR`, auf denen die
+Klassifikation der GUI beruht, sowie die Felder `success`, `source`, `logs`
+und `count`; `lines` bleibt auf 2000 begrenzt. Festgelegt (E-12): Ein zweiter
+`slog`-Handler haelt die letzten 2000 Zeilen als Ringpuffer im
+Speicher und formatiert sie im bisherigen Textformat. Abweichungen gegenueber
+heute sind als erwartete Differenzen zu dokumentieren: Die Zeilen reichen nur
+bis zum letzten Neustart zurueck, aeltere Logs stehen im phylax-syslog-service.
+`source` behaelt den Wert `file`, damit bestehende Clients unveraendert bleiben. Die Viewer-GUI
+greift nicht direkt auf den phylax-syslog-service zu.
+
+## 4. Reihenfolge und Abhaengigkeiten
+
+| Schritt | Ergebnis | Voraussetzung | Issue | Status | Pull Request |
+|---|---|---|---|---|---|
+| 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | offen | – |
+| 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | offen | – |
+| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | offen | – |
+| 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02) | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | offen | – |
+| 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | offen | – |
+| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | offen | – |
+| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | offen | – |
+| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
+| 9 | Paritaet, Umstellung und Rueckfall | 7; Viewer-Abnahme fuer den gemeinsamen Betrieb | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | offen | – |
+| 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
+
+Die Backend-Portierung kann parallel zum Viewer laufen, da beide nur ueber
+die bestehende API-Spezifikation gekoppelt sind. Der Viewer wird gegen das Node-Backend
+entwickelt und spaeter ohne Aenderung gegen das Go-Backend betrieben.
+Schritt 8 ist optional und kann nach der Umstellung erfolgen.
+
+## 5. Umsetzungsschritte
+
+### 5.1 Entscheidungen klaeren
+
+Vor dem jeweils betroffenen Schritt festlegen und hier oder im jeweiligen
+Issue festhalten:
+
+| ID | Entscheidung | Bezug |
+|---|---|---|
+| E-01 | Repository-Struktur nach PMSS-Muster: ein Go-Modul mit `cmd/viewer` und `cmd/irrigationd` oder getrennte Module/Repositories; Programmname | Schritt 3 |
+| E-02 | Ergaenzende Bibliotheken zu den PMSS-Festlegungen (HTTP und MQTT sind festgelegt): SQLite-Treiber (Vorschlag `modernc.org/sqlite`), WebSocket, Cron oder eigene Zeitsteuerung | Schritt 3 |
+| E-03 | Neue `success`-Semantik und HTTP-Status bei bekanntem Schaltfehler; Darstellung unbestaetigter Zustaende | BE-02 |
+| E-04 | Stoppt der Einzelstopp einer Zone auch den zugehoerigen Sequenz-/Daily-Check-Lauf? | BE-01 |
+| E-05 | Verhalten alter `POST /api/zones`-Payloads ohne Steuerungsart | BE-03 |
+| E-06 | Automatikverhalten bei fehlender, ungueltiger oder veralteter Feuchtigkeit; Umgang mit Bestandswerten `0` | BE-05 |
+| E-07 | Gilt Saisonfaktor 0 % auch fuer die feuchtigkeitsbasierte Automatik? Rundungs- und Mindestdauerregel | BE-06 |
+| E-08 | Einheitliche Zeitzone fuer alle Cron-Ausfuehrungen oder bisherige Regeln beibehalten | BE-10 |
+| E-09 | Laufstatus nur fuer aktive Laeufe oder mit begrenzter Historie; Aufbewahrung nach Neustart | BE-11 |
+| E-10 | Welche Endpunkte ausserhalb des GUI-Core werden von Automationen genutzt und muessen portiert werden? | Schritt 7 |
+
+Bereits festgelegt (2026-12-08):
+
+- Node-Version eingefroren; alle Verbesserungen nur im Go-Backend.
+- E-11: Betriebsparameter aus Umgebungsvariablen mit Praefix `IRRIGATION_`;
+  Fachkonfiguration bleibt in der Konfigurationsdatei.
+- E-12: Logging ueber den phylax-syslog-service; `GET /api/logs` aus einem
+  Ringpuffer mit 2000 Zeilen, `source` bleibt `file` (3.1).
+- E-13: Arbeitszweig `development`; `main` nur fuer Releases, die ein Workflow
+  aus `development` erzeugt.
+- Dokumentation vorerst Deutsch, Implementierung Englisch.
+
+**Fertig, wenn:** Die fuer den naechsten Schritt noetigen Entscheidungen
+dokumentiert sind; spaetere bleiben als offen erkennbar.
+
+### 5.2 API-Konformitaetstests und Testumgebung
+
+Unit-Tests allein belegen keine API-Kompatibilitaet. Deshalb entsteht zuerst
+eine API-Konformitaetssuite, die das heutige Verhalten des Node-Backends festhaelt.
+
+- Black-Box-Tests fuer REST und WebSocket, die gegen eine laufende Instanz per
+  URL laufen. Sie pruefen Statuscodes, Feldnamen, Datentypen, `null` gegenueber
+  `0`, nackte Arrays, `days` als JSON-String und Fehlerformen.
+- Zuerst gegen das Node-Backend ausfuehren (Referenz), spaeter unveraendert
+  gegen das Go-Backend. Gewollte Abweichungen aus den BE-Items werden je Test
+  als erwartete Differenz markiert, nicht still angepasst.
+- Simulierte Geraete: Loxone-HTTP-Stub mit steuerbaren Fehlern und Timeouts,
+  Tasmota-Simulator per MQTT mit und ohne Rueckmeldung, generischer
+  MQTT-Empfaenger, Wetterprovider-Stubs. Reale Bewaesserung wird nie ausgeloest.
+- Testdaten aus einer anonymisierten Kopie einer echten Datenbank und
+  Konfiguration, damit Bestandsdaten und Grenzfaelle abgedeckt sind.
+- Bestehendes `openapi.yaml` mit der API-Spezifikation abgleichen und wie bei
+  PMSS in CI gegen Routen und aufgezeichnete Antworten pruefen.
+- Workflows nach PMSS-Vorbild aufbauen (`ci.yml` fuer jeden Pull Request,
+  `release.yml` mit Tests vor dem Push und Release-Workflow von `development`
+  nach `main`, `maintenance.yml`, Dependabot) und das
+  auf den Arbeitszweig `development` ausrichten. Die heutigen Node-Workflows testen weder
+  `development` noch `main` und veroeffentlichen Images ohne Tests.
+
+**Fertig, wenn:** Die API-Konformitaetssuite gegen das Node-Backend gruen laeuft,
+in CI auf den relevanten Branches ausgefuehrt wird und die bekannten Fehler
+aus BE-01 bis BE-08 als markierte Abweichungen sichtbar sind.
+
+### 5.3 Go-Grundgeruest, Konfiguration und Persistenz
+
+- Programm nach den Rahmenbedingungen (Abschnitt 3) und E-01, E-02 anlegen:
+  Betriebsparameter aus Umgebungsvariablen (E-11), `log/slog` mit Ringpuffer
+  fuer `GET /api/logs` (3.1, E-12), Graceful
+  Shutdown, `healthcheck`-Unterkommando, SPDX-Kopfzeilen.
+- Bestehende Konfigurationsdatei lesen und atomar schreiben (temporaere Datei
+  und Umbenennen); Schreibfehler erreichen den Aufrufer (BE-07).
+- MQTT-Einstellungen `enabled` und `baseTopic` werden persistiert und nach
+  Neustart geladen (BE-04).
+- Bestehendes SQLite-Schema unveraendert oeffnen; Migrationen versioniert,
+  idempotent und fuer das Node-Backend bis zur Stilllegung lesbar.
+- Datenzugriff in einer Repository-Schicht; Mehrfachschreibvorgaenge in
+  Transaktionen, insbesondere die zwoelf Saisonfaktoren (BE-08).
+- Dockerfile und Release-Workflow nach PMSS-Muster; Multi-Arch-Image
+  `linux/amd64` und `linux/arm64`.
+
+**Unit-Tests:** Konfiguration laden/speichern mit simuliertem Schreibfehler,
+Migrationen auf leerer und auf Bestandsdatenbank, Transaktionsabbruch bei
+ungueltigem Saisonwert.
+
+**Fertig, wenn:** Das Programm eine Kopie einer Bestandsdatenbank oeffnet,
+die lesenden API-Konformitaetstests fuer Health, Zonen, Sequenzen und Zeitplaene
+besteht und BE-04, BE-07 und BE-08 erfuellt sind.
+
+### 5.4 Ablaufsteuerung und Aktoren
+
+Kern des Go-Backends. Er loest BE-01 und BE-02 durch seinen Aufbau, statt sie
+nachtraeglich zu korrigieren.
+
+- Ein zentraler Ablaufsteuerer besitzt den Ventilzustand und serialisiert
+  Start, Stopp und Interlock. Eine Zone wird nur gestartet, wenn das Abschalten
+  der vorherigen bekanntlich erfolgreich war (BE-02).
+- Aktoren fuer Loxone, Tasmota und generisches MQTT hinter einer gemeinsamen
+  Schnittstelle. Ergebnis ist Erfolg, Fehler oder unbestaetigt; ein Timeout
+  ist keine Geraetebestaetigung. Angeforderter und gemeldeter Zustand werden
+  getrennt gefuehrt (BE-02, E-03).
+- Jeder Lauf (manuell, Sequenz, Daily-Check, Feuchtigkeitsautomatik) erhaelt
+  eine eindeutige Lauf-ID und einen eigenen `context.Context`. Alle
+  Wartezeiten sind abbrechbar; der globale Stopp bricht alle Laeufe ab und
+  schaltet alle Zonen aus (BE-01, E-04).
+- Mehrfachstarts derselben Sequenz bleiben unterscheidbar; alte Timer koennen
+  spaetere Laeufe nicht beeinflussen. Teilfehler beim Stoppen werden gemeldet.
+- Uhr als Schnittstelle, damit Laufzeiten in Tests nicht real abgewartet werden.
+
+**Unit-Tests:** Interlock mit fehlschlagendem Abschalten, Stopp waehrend Start,
+Laufzeit, Zwischenpause und Daily-Check-Wartezeit, Mehrfachstart, Timeout und
+Fehler je Aktor, Nebenlaeufigkeit mit dem Race-Detector (`go test -race`).
+
+**Fertig, wenn:** Die Akzeptanzkriterien von BE-01 und BE-02 und die
+API-Konformitaetstests fuer Einzelstart, Einzelstopp und `POST /api/operations/stop-all`
+gegen simulierte Geraete erfuellt sind.
+
+### 5.5 Zonen, Sequenzen und Fachlogik
+
+- Zonen mit Steuerungsart und passendem Ziel atomar anlegen; tatsaechliche ID
+  zurueckgeben; unvollstaendige Zonen nicht als betriebsbereit ausweisen (BE-03, E-05).
+- Feuchtigkeit: gemessene 0 % von fehlenden, ungueltigen und veralteten Daten
+  unterscheiden; keine Truthiness-Fallbacks fuer Mess-, Schwell- und
+  Optimalwert; Bestandswerte ohne Herkunft loesen keine Bewaesserung aus (BE-05, E-06).
+- Saisonfaktoren: Faktor 0 % startet im Daily-Check-Einzelzonenmodus keine
+  Zone; die Sequenzregel (Ueberspringen unter 10 % bzw. unter 2 Minuten)
+  bleibt erhalten (BE-06, E-07).
+- Wintersperre, Sequenzen, Zeitplaene und Historie wie im Node-Backend,
+  einschliesslich Reihenfolge der Sequenzschritte.
+
+**Unit-Tests:** Tabellengetriebene Tests fuer Bewaesserungsentscheidung
+(0, 100, Schwelle gleich Messwert, fehlender Sensor, Sperren), Saisonanpassung
+mit Rundung und Mindestdauer, Zonenerstellung je Steuerungsart.
+
+**Fertig, wenn:** Die Akzeptanzkriterien von BE-03, BE-05 und BE-06 und die
+zugehoerigen API-Konformitaetstests erfuellt sind.
+
+### 5.6 Scheduler, Wetter, MQTT und WebSocket
+
+- Wochenzeitplaene, Daily-Check, Wetter-Update und Auto-Watering mit
+  expliziter IANA-Zeitzone je Job; Verhalten bei Sommer-/Winterzeit getestet
+  (BE-10, E-08). Ausfuehrung ausschliesslich ueber den Ablaufsteuerer.
+- Wetterprovider Open-Meteo und OpenWeatherMap mit unveraenderter
+  Entscheidungslogik (Regen `>=` Schwelle, Temperatur `<` Minimum,
+  Zweistundenfrist), Cache und Zeitstempel wie bisher.
+- MQTT: Statusmeldungen (retained), Tasmota-Feedback, Feuchtigkeitssensoren,
+  Systemstatus und Reconnect wie bisher.
+- WebSocket auf dem bisherigen Port mit `zone_update` und `moisture_update`
+  im bisherigen Format.
+
+**Unit-Tests:** Cron-Berechnung ueber Zeitzonen und DST, Wetterentscheidung an
+den Grenzwerten, Parsen der Providerantworten aus aufgezeichneten Beispielen,
+MQTT-Nachrichtenzuordnung.
+
+**Fertig, wenn:** Die API-Konformitaetstests fuer Wetter, Zeitplaene, MQTT und
+WebSocket gruen sind und Zeitplaene in der Testumgebung mit kontrollierter
+Zeit wie im Node-Backend ausloesen.
+
+### 5.7 Restliche Routen und Vollstaendigkeit der API
+
+- Setup und Loxone-Verbindungstest, Backup/Export, Datenbank, Logs, Tasmota,
+  `GET /api/config/ws-port` und die statische Auslieferung von Wall-Panel und
+  OpenAPI, soweit sie bis zur Abloesung durch den Viewer noch noetig sind.
+- Endpunkte ausserhalb des GUI-Core nach E-10 portieren; nicht benoetigte
+  Endpunkte nur nach ausdruecklicher Entscheidung weglassen.
+- Logformat von `GET /api/logs` fuer die GUI-Logansicht beibehalten.
+
+**Fertig, wenn:** Die gesamte API-Konformitaetssuite gegen das Go-Backend gruen ist
+und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
+
+### 5.8 Additive Erweiterungen
+
+- Prognosezeitraum und Verfuegbarkeit kennzeichnen, ohne das bestehende
+  Zahlenarray zu ersetzen (BE-09).
+- Effektive Zeitzonen fuer Wochenzeitplaene und Daily-Check lesbar machen (BE-10).
+- Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
+  bereitstellen, auch nach WebSocket-Reconnect abrufbar (BE-11, E-09).
+- Strukturierten Grund fuer wetterbedingte Sperren ergaenzen (BE-12).
+- Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
+  Viewer nutzen.
+
+**Fertig, wenn:** Die gewaehlten Erweiterungen dokumentiert und getestet sind
+und bestehende Felder unveraendert bleiben.
+
+### 5.9 Paritaet, Umstellung und Rueckfall
+
+- Zwei Backends steuern nie gleichzeitig dieselben Ventile. Paritaet wird mit
+  der API-Konformitaetssuite, simulierten Geraeten und Datenbankkopien geprueft, nicht
+  im Parallelbetrieb an echter Hardware.
+- Probelauf auf einer Testinstallation mit Kopie der produktiven Datenbank und
+  Konfiguration; Zeitplaene und Daily-Check ueber mehrere Tage beobachten.
+- Umstellung durch Austausch des Backend-Images; Ports, Pfade und WebSocket
+  bleiben gleich, Viewer und Automationen benoetigen keine Aenderung.
+- Backup vor der Umstellung; Rueckfall auf das Node-Image erprobt.
+
+**Fertig, wenn:** Umstellung und Rueckfall in der Testinstallation erprobt und
+dokumentiert sind und das Go-Backend produktiv laeuft.
+
+### 5.10 Node-Backend stilllegen
+
+- Node-Code, Abhaengigkeiten, Jest-Tests und Node-Image-Pipeline entfernen;
+  README, API-Dokumentation und Docker-Compose aktualisieren.
+- Abschnitt 1 der GUI-Spezifikation ("Das bestehende Backend bleibt
+  unveraendert") auf das Go-Backend anpassen.
+
+**Fertig, wenn:** Nur noch Go-Viewer und Go-Backend gebaut und ausgeliefert werden.
+
+## 6. Teststrategie
+
+| Ebene | Zweck | Werkzeug |
+|---|---|---|
+| Unit-Tests | Fachlogik, Ablaufsteuerung, Persistenz, Parser je Paket | `go test -race -count=1 ./...`, tabellengetrieben, `httptest`-Gegenstellen, Fakes fuer Aktoren und Uhr |
+| Integrationstests | Gesamter Weg REST -> Ablaufsteuerer -> MQTT/HTTP gegen simulierte Geraete | Compose-Umgebung mit echtem Mosquitto, eigener Workflow vor dem Image-Build (wie PMSS `integration.yml`) |
+| API-Konformitaetstests | Kompatibilitaet der REST-/WebSocket-Schnittstelle mit Node-Referenz | Black-Box-Suite per URL gegen beide Backends; aufgezeichnete Antworten werden gegen `openapi.yaml` geprueft |
+| Systemtest | Zeitplaene und Ablaeufe ueber mehrere Tage | Testinstallation mit simulierten Geraeten |
+
+Die API-Konformitaetssuite ist die Abnahmegrundlage fuer "REST-API erhalten". Gewollte
+Abweichungen sind einzeln markiert und einem BE-Item zugeordnet.
+
+## 7. GitHub-Issues
+
+Die BE-Kennungen sind als Issues #1 bis #12 angelegt (Kennung `BE-NN` =
+Issue #NN), mit Problem, Ziel und Akzeptanzkriterien aus der Issue-Liste und
+dem Hinweis auf die Umsetzung im Go-Backend. Labels: `backend`, `go-port`,
+Prioritaet `P0`/`P1`/`P2`, Art `bug` bzw. `enhancement`.
+
+| Issue | Titel | Labels | Planschritt |
+|---|---|---|---|
+| [#1](https://github.com/Noschvie/loxberry-smart-irrigation/issues/1) BE-01 | Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen | backend, go-port, P0, bug | 5.4 |
+| [#2](https://github.com/Noschvie/loxberry-smart-irrigation/issues/2) BE-02 | Fehler bei Ventilsteuerung und Interlock zuverlaessig melden | backend, go-port, P0, bug | 5.4 |
+| [#3](https://github.com/Noschvie/loxberry-smart-irrigation/issues/3) BE-03 | Zonen mit passender Steuerungsart und Zielzuordnung anlegen | backend, go-port, P1, bug | 5.5 |
+| [#4](https://github.com/Noschvie/loxberry-smart-irrigation/issues/4) BE-04 | MQTT-Konfiguration ueber Neustarts hinweg persistieren | backend, go-port, P1, bug | 5.3 |
+| [#5](https://github.com/Noschvie/loxberry-smart-irrigation/issues/5) BE-05 | Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden | backend, go-port, P1, bug | 5.5 |
+| [#6](https://github.com/Noschvie/loxberry-smart-irrigation/issues/6) BE-06 | Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen | backend, go-port, P1, bug | 5.5 |
+| [#7](https://github.com/Noschvie/loxberry-smart-irrigation/issues/7) BE-07 | Fehler beim Speichern der Anwendungskonfiguration melden | backend, go-port, P1, bug | 5.3 |
+| [#8](https://github.com/Noschvie/loxberry-smart-irrigation/issues/8) BE-08 | Saisonale Faktoren atomar als Ganzes speichern | backend, go-port, P2, bug | 5.3 |
+| [#9](https://github.com/Noschvie/loxberry-smart-irrigation/issues/9) BE-09 | Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen | backend, go-port, P2, enhancement | 5.8 |
+| [#10](https://github.com/Noschvie/loxberry-smart-irrigation/issues/10) BE-10 | Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen | backend, go-port, P2, enhancement | 5.6, 5.8 |
+| [#11](https://github.com/Noschvie/loxberry-smart-irrigation/issues/11) BE-11 | Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen | backend, go-port, P2, enhancement | 5.8 |
+| [#12](https://github.com/Noschvie/loxberry-smart-irrigation/issues/12) BE-12 | Gruende fuer wetterbedingte Automatik-Sperren bereitstellen | backend, go-port, P2, enhancement | 5.8 |
+
+Fuer die Planschritte gibt es eigene Issues mit Verweis auf die zugeordneten
+BE-Issues (Labels `backend`, `go-port`); Schritt 8 ist durch #9 bis #12
+abgedeckt:
+
+- [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) Backend-Schritt 1
+- [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) Backend-Schritt 2
+- [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) Backend-Schritt 3
+- [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) Backend-Schritt 4
+- [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) Backend-Schritt 5
+- [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) Backend-Schritt 6
+- [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) Backend-Schritt 7
+- [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) Backend-Schritt 9
+- [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) Backend-Schritt 10
+
+## 8. Uebergangsrisiken
+
+- Bis zur Umstellung bleiben die Fehler aus BE-01 und BE-02 im produktiven
+  Node-Backend bestehen: Der globale Stopp ist kein garantierter Not-Aus, ein
+  angezeigter Start keine Ventilbestaetigung. Da die Node-Version eingefroren
+  ist, gilt dies bis zur Umstellung; Viewer und Betrieb duerfen keine
+  weitergehende Sicherheit zusichern.
+- Ohne vollstaendige API-Konformitaetssuite koennen undokumentierte Eigenheiten des
+  Node-Backends verloren gehen, auf die Automationen sich verlassen.
+- Korrigierte Fehlersemantik (BE-02, BE-07) kann Automationen betreffen, die
+  bisher immer `success:true` erhielten.
+- Schema-Migrationen muessen bis zur Stilllegung von beiden Implementierungen
+  gelesen werden koennen.
+- Ohne CI auf `development` werden Regressionen erst im Betrieb sichtbar.
