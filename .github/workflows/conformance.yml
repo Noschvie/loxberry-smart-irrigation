@@ -144,7 +144,7 @@ jobs:
         id: scope
         run: |
           names=$(grep -v '^#' test/conformance/go-tests.txt | grep -v '^[[:space:]]*$')
-          main=$(echo "$names" | grep -v '^TestBestand' | paste -sd'|')
+          main=$(echo "$names" | grep -v '^TestBestand' | grep -v '^TestTiming' | paste -sd'|')
           bestand=$(echo "$names" | grep '^TestBestand' | paste -sd'|')
           echo "main=^($main)\$" >> "$GITHUB_OUTPUT"
           echo "bestand=^($bestand)\$" >> "$GITHUB_OUTPUT"
@@ -249,6 +249,65 @@ jobs:
         if: failure()
         with:
           name: conformance-timing-logs
+          path: logs
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v
+
+  # Timing tests of test/conformance/go-tests.txt against the Go backend.
+  timing-go:
+    name: Conformance timing (Go backend)
+    runs-on: ubuntu-latest
+    needs: go
+    timeout-minutes: 20
+    env:
+      COMPOSE: docker compose -f test/conformance/env/compose.yaml -f test/conformance/env/compose.go.yaml
+      IRRIGATION_TEST_URL: http://127.0.0.1:13000
+      IRRIGATION_TEST_WS_URL: ws://127.0.0.1:13001
+      IRRIGATION_TEST_DEVICESIM_URL: http://127.0.0.1:18080
+      IRRIGATION_TEST_BACKEND: go
+      IRRIGATION_TEST_TIMING: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Timing tests in scope (test/conformance/go-tests.txt)
+        id: scope
+        run: |
+          timing=$(grep '^TestTiming' test/conformance/go-tests.txt | paste -sd'|')
+          echo "timing=^($timing)\$" >> "$GITHUB_OUTPUT"
+      - name: Start Mosquitto, device simulator and Go backend
+        run: $COMPOSE up -d --build --wait --wait-timeout 180
+      - name: Tests on the backend clock
+        env:
+          RUN: ${{ steps.scope.outputs.timing }}
+        run: |
+          go test -count=1 -timeout 15m -v -run "$RUN" ./test/conformance/ 2>&1 | tee timing.log
+          exit "${PIPESTATUS[0]}"
+      - name: Expected deviations
+        if: always()
+        run: |
+          {
+            echo '## API conformance, timing (Go backend)'
+            echo
+            echo '```'
+            sed -n '/^Expected deviations/,$p' timing.log | grep -v '^\(ok\|FAIL\|PASS\)' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save logs
+        if: failure()
+        run: |
+          mkdir -p logs
+          for s in mosquitto devicesim backend; do $COMPOSE logs "$s" > "logs/$s.log" 2>&1; done
+          cp timing.log logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: conformance-timing-go-logs
           path: logs
       - name: Stop
         if: always()

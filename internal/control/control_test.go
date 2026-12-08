@@ -307,7 +307,7 @@ func TestSequenceStepsAndPause(t *testing.T) {
 	e := newEnv(t, 2)
 	a, b := e.zones[0], e.zones[1]
 	id, err := e.c.StartRun(seqSpec(KindSequence, time.Minute,
-		Step{a, 5 * time.Minute}, Step{b, 3 * time.Minute}))
+		Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 3 * time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +334,7 @@ func TestSequenceStepsAndPause(t *testing.T) {
 func stopInPause(t *testing.T, kind Kind, pause time.Duration) {
 	e := newEnv(t, 2)
 	a, b := e.zones[0], e.zones[1]
-	id, err := e.c.StartRun(seqSpec(kind, pause, Step{a, 5 * time.Minute}, Step{b, 5 * time.Minute}))
+	id, err := e.c.StartRun(seqSpec(kind, pause, Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 5 * time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestStopAllInMoistureRunPause(t *testing.T) { stopInPause(t, KindMoisture, 
 func TestStopAllDuringSequenceStep(t *testing.T) {
 	e := newEnv(t, 2)
 	a, b := e.zones[0], e.zones[1]
-	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{a, 5 * time.Minute}, Step{b, 5 * time.Minute}))
+	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 5 * time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestStopAllDuringSequenceStep(t *testing.T) {
 func TestRepeatedStartOfSequence(t *testing.T) {
 	e := newEnv(t, 2)
 	a, b := e.zones[0], e.zones[1]
-	spec := seqSpec(KindSequence, 0, Step{a, 5 * time.Minute}, Step{b, 5 * time.Minute})
+	spec := seqSpec(KindSequence, 0, Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 5 * time.Minute})
 	id1, err := e.c.StartRun(spec)
 	if err != nil {
 		t.Fatal(err)
@@ -416,7 +416,7 @@ func TestRepeatedStartOfSequence(t *testing.T) {
 func TestManualStartEndsSequenceRun(t *testing.T) {
 	e := newEnv(t, 3)
 	a, b, x := e.zones[0], e.zones[1], e.zones[2]
-	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{a, 5 * time.Minute}, Step{b, 5 * time.Minute}))
+	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 5 * time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func TestOldTimerDoesNotStopLaterRun(t *testing.T) {
 func TestStopZoneAbortsOwningRun(t *testing.T) {
 	e := newEnv(t, 2)
 	a, b := e.zones[0], e.zones[1]
-	id, err := e.c.StartRun(seqSpec(KindDailyCheck, time.Minute, Step{a, 5 * time.Minute}, Step{b, 5 * time.Minute}))
+	id, err := e.c.StartRun(seqSpec(KindDailyCheck, time.Minute, Step{ZoneID: a, Duration: 5 * time.Minute}, Step{ZoneID: b, Duration: 5 * time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestWinterLock(t *testing.T) {
 	if _, err := e.c.StartZone(e.zones[0], time.Minute, manual); !errors.Is(err, ErrWinterLock) {
 		t.Fatalf("start: %v, want %v", err, ErrWinterLock)
 	}
-	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{e.zones[0], time.Minute}, Step{e.zones[1], time.Minute}))
+	id, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: e.zones[0], Duration: time.Minute}, Step{ZoneID: e.zones[1], Duration: time.Minute}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +607,7 @@ func TestConcurrency(t *testing.T) {
 				case 0, 1:
 					_, _ = e.c.StartZone(z, time.Duration(1+rng.IntN(5))*time.Minute, manual)
 				case 2:
-					_, _ = e.c.StartRun(seqSpec(KindSequence, time.Second, Step{z, time.Minute}, Step{e.zones[0], time.Minute}))
+					_, _ = e.c.StartRun(seqSpec(KindSequence, time.Second, Step{ZoneID: z, Duration: time.Minute}, Step{ZoneID: e.zones[0], Duration: time.Minute}))
 				case 3:
 					_, _ = e.c.StopZone(ctx, z, manual)
 				case 4:
@@ -646,5 +646,58 @@ func TestForgetDeletedZone(t *testing.T) {
 	e.c.Forget(a)
 	if _, err := e.c.StartZone(b, time.Minute, manual); err != nil {
 		t.Fatalf("start after forgetting A: %v", err)
+	}
+}
+
+// TestSkippedSteps: steps planned as skipped (seasonal adjustment) are not
+// switched, get no pause and are reported with their reason.
+func TestSkippedSteps(t *testing.T) {
+	e := newEnv(t, 3)
+	a, b, z := e.zones[0], e.zones[1], e.zones[2]
+	id, err := e.c.StartRun(seqSpec(KindSequence, time.Minute,
+		Step{ZoneID: z, Skip: "Dauer zu kurz"},
+		Step{ZoneID: a, Duration: 2 * time.Minute},
+		Step{ZoneID: z, Skip: "Dauer zu kurz"},
+		Step{ZoneID: b, Duration: 2 * time.Minute}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No pause before the first step that runs.
+	e.timers(1)
+	e.calls(c(a, true))
+	e.clk.Advance(2 * time.Minute)
+	e.calls(c(a, true), c(a, false))
+	e.timers(1) // one pause between a and b, none for the skipped step
+	e.clk.Advance(time.Minute)
+	e.calls(c(a, true), c(a, false), c(b, true))
+	e.timers(1)
+	e.clk.Advance(2 * time.Minute)
+	e.calls(c(a, true), c(a, false), c(b, true), c(b, false))
+	st := e.waitRun(id)
+	if st.State != RunCompleted {
+		t.Fatalf("run %+v", st)
+	}
+	for _, i := range []int{0, 2} {
+		if st.Steps[i].State != StepSkipped || st.Steps[i].Error != "Dauer zu kurz" {
+			t.Errorf("step %d: %+v, want skipped with reason", i, st.Steps[i])
+		}
+	}
+}
+
+// TestAllStepsSkipped: a run whose steps are all planned as skipped
+// switches nothing and is completed.
+func TestAllStepsSkipped(t *testing.T) {
+	e := newEnv(t, 1)
+	id, err := e.c.StartRun(seqSpec(KindSequence, time.Minute, Step{ZoneID: e.zones[0], Skip: "Saisonaler Faktor zu niedrig (0%)"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := e.waitRun(id)
+	if st.State != RunCompleted || st.Steps[0].State != StepSkipped {
+		t.Fatalf("run %+v", st)
+	}
+	e.noMoreCalls(0)
+	if _, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: e.zones[0]})); !errors.Is(err, ErrInvalidRun) {
+		t.Errorf("step without duration and reason: %v, want ErrInvalidRun", err)
 	}
 }

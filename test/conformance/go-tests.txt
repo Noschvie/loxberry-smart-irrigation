@@ -49,3 +49,22 @@ TestZoneStartInvalid
 TestZoneStartWinterMode
 TestZonesStopAll
 TestOperationsStopAll
+
+# Step 5 (#17): zones, sequences, schedules and domain logic (BE-03,
+# BE-05, BE-06)
+TestZoneUpdate
+TestZoneThresholdZero
+TestZoneMoistureStatus
+TestSequencesCRUD
+TestSequenceCreateInvalid
+TestSequenceCreateInvalidSteps
+TestSequenceStart
+TestSequenceStartUnknown
+TestSequenceSeasonZero
+TestSequenceSeasonAdjust
+TestSchedulesCRUD
+TestScheduleInvalid
+TestScheduleValidation
+TestScheduleRun
+# Timing job (IRRIGATION_TEST_TIMING=1), BE-01
+TestTimingSequenceRestart

@@ -98,3 +98,35 @@ func TestScheduleRun(t *testing.T) {
 
 	e.Call(t, "POST /schedules/{id}/run", nil, 999999).Expect(t, 404).Object(t).Failure(t)
 }
+
+// TestScheduleValidation: enabled as boolean is stored as 1/0; invalid
+// days, times and unknown sequences are rejected.
+func TestScheduleValidation(t *testing.T) {
+	e := setup(t)
+	z, _ := e.loxoneZone(t)
+	seqID := e.newSequence(t, step(z, 2))
+	r := e.Call(t, "POST /schedules", map[string]any{"name": unique("bool"), "sequence_id": seqID, "days": "[2]", "time": "06:00", "enabled": true})
+	if e.Deviates(t, "NODE-03-VALIDATION", r) {
+		r.Expect(t, 500)
+	} else {
+		id := r.Expect(t, 200).Object(t).Int(t, "id")
+		t.Cleanup(func() { e.Call(t, "DELETE /schedules/{id}", nil, id) })
+		e.Call(t, "GET /schedules/{id}", nil, id).Expect(t, 200).Object(t).Equal(t, "enabled", 1)
+	}
+	for _, body := range []map[string]any{
+		{"sequence_id": seqID, "days": "[7]", "time": "06:00", "enabled": 0},
+		{"sequence_id": seqID, "days": "Montag", "time": "06:00", "enabled": 0},
+		{"sequence_id": seqID, "days": "[1]", "time": "25:00", "enabled": 0},
+		{"sequence_id": 999999, "days": "[1]", "time": "06:00", "enabled": 0},
+	} {
+		r := e.Call(t, "POST /schedules", body)
+		if e.Deviates(t, "NODE-03-VALIDATION", r) {
+			if r.Status == 200 {
+				id := r.Object(t).Int(t, "id")
+				e.Call(t, "DELETE /schedules/{id}", nil, id)
+			}
+			continue
+		}
+		r.Expect(t, 400).Object(t).ErrorOnly(t)
+	}
+}

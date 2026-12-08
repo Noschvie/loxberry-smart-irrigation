@@ -22,6 +22,7 @@ import (
 
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 )
@@ -54,9 +55,17 @@ type Options struct {
 	MQTT   MQTT
 	// Control is the run control; without it the routes that switch
 	// valves or create zones are not served.
-	Control  *control.Controller
-	WSPort   int
-	Location *time.Location // time zone of the current month (E-08)
+	Control *control.Controller
+	// Irrigation starts sequences; it is created from Store, Control and
+	// Location if nil.
+	Irrigation *irrigation.Service
+	// MoistureMaxAge: older moisture measurements are stale (BE-05).
+	MoistureMaxAge time.Duration
+	// OnSchedulesChanged is called after a schedule or sequence changed
+	// (scheduler reload, plan 5.6).
+	OnSchedulesChanged func()
+	WSPort             int
+	Location           *time.Location // time zone of the current month (E-08)
 	// MaxRequestBytes limits request bodies.
 	MaxRequestBytes int64
 	// Now returns the current time; tests set it.
@@ -78,6 +87,12 @@ func NewHandler(o Options) http.Handler {
 	if o.Location == nil {
 		o.Location = time.UTC
 	}
+	if o.MoistureMaxAge <= 0 {
+		o.MoistureMaxAge = irrigation.DefaultMoistureMaxAge
+	}
+	if o.Irrigation == nil && o.Control != nil {
+		o.Irrigation = &irrigation.Service{Store: o.Store, Runner: o.Control, Location: o.Location, Now: o.Now, Logger: o.Logger}
+	}
 	if o.MaxRequestBytes <= 0 {
 		o.MaxRequestBytes = 10 << 20
 	}
@@ -94,9 +109,16 @@ func (s *server) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/zones", s.zones)
 	mux.HandleFunc("GET /api/zones/{id}", s.zone)
+	mux.HandleFunc("PUT /api/zones/{id}", s.updateZone)
 	mux.HandleFunc("GET /api/sequences", s.sequences)
+	mux.HandleFunc("POST /api/sequences", s.createSequence)
+	mux.HandleFunc("PUT /api/sequences/{id}", s.updateSequence)
+	mux.HandleFunc("DELETE /api/sequences/{id}", s.deleteSequence)
 	mux.HandleFunc("GET /api/schedules", s.schedules)
 	mux.HandleFunc("GET /api/schedules/{id}", s.schedule)
+	mux.HandleFunc("POST /api/schedules", s.createSchedule)
+	mux.HandleFunc("PUT /api/schedules/{id}", s.updateSchedule)
+	mux.HandleFunc("DELETE /api/schedules/{id}", s.deleteSchedule)
 	mux.HandleFunc("GET /api/history", s.history)
 	mux.HandleFunc("GET /api/database/schema", s.databaseSchema)
 
@@ -119,6 +141,8 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/zones/{id}/stop", s.stopZone)
 		mux.HandleFunc("POST /api/zones/stopall", s.stopAllZones)
 		mux.HandleFunc("POST /api/operations/stop-all", s.stopAll)
+		mux.HandleFunc("POST /api/sequences/{id}/start", s.startSequence)
+		mux.HandleFunc("POST /api/schedules/{id}/run", s.runSchedule)
 	}
 
 	mux.HandleFunc("GET /api/seasonal-factors", s.seasonalFactors)
