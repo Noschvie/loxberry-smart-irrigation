@@ -33,3 +33,9 @@ nicht `vX.Y.Z` lautet, der Tag schon existiert oder `main` kein Vorgaenger von
 - `.github/workflows/maintenance.yml` (Montag): prueft, dass `go.mod` und das
   golang-Build-Image dieselbe, aktuelle Go-Minor-Version nutzen, und fuehrt
   `govulncheck` aus. Ein fehlgeschlagener Lauf ist die Benachrichtigung.
+
+## Abgeloeste Workflows
+
+`docker-publish.yml` (Images ohne Tests) und `ci.yml` (Jest-Tests des
+eingefrorenen Node-Backends, dauerhaft rot) sind entfernt. Pruefungen fuer
+Pull Requests laufen ueber `conformance.yml`.
