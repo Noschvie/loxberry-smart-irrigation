@@ -1,0 +1,852 @@
+// SPDX-License-Identifier: MIT
+
+// Package control is the run control of the backend (plan 5.4): the only
+// place that switches valves. It owns the valve state, serialises start,
+// stop and interlock, and runs every watering run (manual start, sequence,
+// daily check, moisture automation) with its own id and context.
+//
+// Rules (BE-01, BE-02, E-03, E-04):
+//
+//   - At most one valve is open. Before a zone starts, every other valve
+//     that is not known to be off is switched off (interlock). If that fails
+//     or the device does not confirm it, the zone does not start.
+//   - A failed command is an error for the caller. If switching on fails,
+//     the controller tries to switch the valve off again.
+//   - Requested and reported state are kept apart: a valve is "on" after a
+//     delivered command or a device report, "uncertain" after a failed or
+//     unconfirmed command. Only a delivered OFF or an OFF report makes it
+//     known to be off.
+//   - A start that takes the valve of a run over (interlock, or the same
+//     zone) ends that run; the later start wins. A run in its pause owns no
+//     valve and goes on; its next step ends the run that holds a valve then.
+//   - Stopping a zone aborts the run that owns it (E-04); stop-all aborts
+//     every run and switches every valve off that is not known to be off.
+//     All waits are cancellable; a run that lost its valve never switches it
+//     off later, so old timers cannot stop later runs.
+package control
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/clock"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+)
+
+// Trigger is recorded in the history: trigger_type and trigger_source.
+type Trigger struct {
+	Type   string
+	Source string
+}
+
+// Kind of a run.
+type Kind string
+
+// Kinds of runs.
+const (
+	KindManual     Kind = "manual"
+	KindSequence   Kind = "sequence"
+	KindDailyCheck Kind = "daily_check"
+	KindMoisture   Kind = "moisture"
+	KindSchedule   Kind = "schedule"
+)
+
+// Step of a run: one zone for a duration.
+type Step struct {
+	ZoneID   int64
+	Duration time.Duration
+}
+
+// RunSpec describes a run.
+type RunSpec struct {
+	Kind       Kind
+	SequenceID int64 // 0 if the run is not a sequence
+	Steps      []Step
+	// Pause between two steps.
+	Pause time.Duration
+	// Start and Stop are the history triggers of switching on and off.
+	Start, Stop Trigger
+}
+
+// StepState is the state of one step.
+type StepState string
+
+// States of a step.
+const (
+	StepPending     StepState = "pending"
+	StepRunning     StepState = "running"
+	StepDone        StepState = "done"
+	StepFailed      StepState = "failed"
+	StepSkipped     StepState = "skipped"     // winter lock
+	StepInterrupted StepState = "interrupted" // valve taken over by another start; the run ends
+	StepAborted     StepState = "aborted"
+)
+
+// StepStatus is the state of one step of a run.
+type StepStatus struct {
+	ZoneID   int64
+	Duration time.Duration
+	State    StepState
+	Feedback string // none, confirmed or unconfirmed after switching on
+	Error    string
+}
+
+// RunState is the state of a run.
+type RunState string
+
+// States of a run.
+const (
+	RunRunning   RunState = "running"
+	RunCompleted RunState = "completed"
+	RunAborted   RunState = "aborted"
+	RunFailed    RunState = "failed" // no step ran
+)
+
+// RunStatus is a snapshot of a run.
+type RunStatus struct {
+	ID         string
+	Kind       Kind
+	SequenceID int64
+	State      RunState
+	StartedAt  time.Time
+	FinishedAt time.Time // zero while running
+	Steps      []StepStatus
+}
+
+// Errors of the controller.
+var (
+	ErrWinterLock   = errors.New("Wintersperre aktiv")
+	ErrZoneNotFound = errors.New("Zone nicht gefunden")
+	ErrAborted      = errors.New("Ablauf abgebrochen")
+	ErrClosed       = errors.New("Ablaufsteuerung beendet")
+	ErrInvalidRun   = errors.New("ungültiger Ablauf")
+	// ErrUnconfirmedOff: the device did not confirm switching off.
+	ErrUnconfirmedOff = errors.New("Abschalten vom Gerät nicht bestätigt")
+)
+
+// SwitchError is a failed valve command.
+type SwitchError struct {
+	ZoneID    int64
+	ZoneName  string
+	On        bool
+	Interlock bool // switching off another zone before a start failed
+	Err       error
+}
+
+func (e *SwitchError) Error() string {
+	switch {
+	case e.Interlock:
+		return fmt.Sprintf("Interlock: Zone %q konnte nicht ausgeschaltet werden: %v", e.ZoneName, e.Err)
+	case e.On:
+		return fmt.Sprintf("Zone %q konnte nicht eingeschaltet werden: %v", e.ZoneName, e.Err)
+	default:
+		return fmt.Sprintf("Zone %q konnte nicht ausgeschaltet werden: %v", e.ZoneName, e.Err)
+	}
+}
+
+func (e *SwitchError) Unwrap() error { return e.Err }
+
+// StatusPublisher publishes the zone status (MQTT status topics).
+type StatusPublisher interface {
+	ZoneStatus(ctx context.Context, z actuator.Zone, on bool, t Trigger, minutes int64)
+}
+
+// Options of the controller.
+type Options struct {
+	Store     *store.Store
+	Actuators actuator.Actuator
+	Clock     clock.Clock     // nil: clock.Real
+	Logger    *slog.Logger    // nil: discard
+	Status    StatusPublisher // nil: none
+	// SwitchTimeout limits one valve command (default 15s).
+	SwitchTimeout time.Duration
+	// KeepFinished is the number of finished runs kept for Runs (default 50).
+	KeepFinished int
+}
+
+type valveState int
+
+const (
+	valveOn valveState = iota
+	valveUncertain
+)
+
+// valve is a valve that is not known to be off.
+type valve struct {
+	zone    actuator.Zone // target it was switched with
+	state   valveState
+	owner   *run
+	release chan struct{} // closed when owner loses the valve
+}
+
+func (v *valve) releaseOwner() {
+	if v.owner != nil {
+		close(v.release)
+		v.owner = nil
+	}
+}
+
+type run struct {
+	spec   RunSpec
+	ctx    context.Context
+	cancel context.CancelFunc
+	status RunStatus // guarded by Controller.mu
+	done   chan struct{}
+}
+
+// Controller is the run control.
+type Controller struct {
+	o   Options
+	log *slog.Logger
+	clk clock.Clock
+
+	switchMu sync.Mutex // serialises every valve command
+
+	mu       sync.Mutex
+	valves   map[int64]*valve
+	runs     map[string]*run
+	finished []RunStatus
+	closed   bool
+	wg       sync.WaitGroup
+}
+
+// New returns a controller.
+func New(o Options) *Controller {
+	if o.Clock == nil {
+		o.Clock = clock.Real{}
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
+	if o.SwitchTimeout <= 0 {
+		o.SwitchTimeout = 15 * time.Second
+	}
+	if o.KeepFinished <= 0 {
+		o.KeepFinished = 50
+	}
+	return &Controller{
+		o: o, log: o.Logger, clk: o.Clock,
+		valves: map[int64]*valve{},
+		runs:   map[string]*run{},
+	}
+}
+
+// Recover takes the zones stored as active as valves of unknown state, so
+// that interlock and stop-all switch them off after a restart.
+func (c *Controller) Recover(ctx context.Context) error {
+	zs, err := c.o.Store.ActiveZoneTargets(ctx)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, zt := range zs {
+		if _, ok := c.valves[zt.ID]; !ok {
+			c.valves[zt.ID] = &valve{zone: ToZone(zt), state: valveUncertain}
+		}
+	}
+	if len(zs) > 0 {
+		c.log.Warn("zones stored as active after start; state unknown until switched off", "zones", len(zs))
+	}
+	return nil
+}
+
+// ToZone converts a stored target.
+func ToZone(zt store.ZoneTarget) actuator.Zone {
+	return actuator.Zone{
+		ID: zt.ID, Name: zt.Name, Method: zt.Method,
+		LoxoneOutput: zt.LoxoneOutput, TasmotaTopic: zt.TasmotaTopic, TasmotaRelay: zt.TasmotaRelay,
+		MQTTTopic: zt.MQTTTopic, MQTTFormat: zt.MQTTFormat, MQTTRetain: zt.MQTTRetain,
+	}
+}
+
+func newRunID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (c *Controller) newRun(spec RunSpec) (*run, error) {
+	if len(spec.Steps) == 0 {
+		return nil, fmt.Errorf("%w: keine Schritte", ErrInvalidRun)
+	}
+	for _, s := range spec.Steps {
+		if s.Duration <= 0 {
+			return nil, fmt.Errorf("%w: Dauer von Zone %d", ErrInvalidRun, s.ZoneID)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &run{spec: spec, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	r.status = RunStatus{
+		ID: newRunID(), Kind: spec.Kind, SequenceID: spec.SequenceID,
+		State: RunRunning, StartedAt: c.clk.Now(),
+	}
+	for _, s := range spec.Steps {
+		r.status.Steps = append(r.status.Steps, StepStatus{ZoneID: s.ZoneID, Duration: s.Duration, State: StepPending})
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		cancel()
+		return nil, ErrClosed
+	}
+	c.runs[r.status.ID] = r
+	c.wg.Add(1)
+	return r, nil
+}
+
+func (c *Controller) setStep(r *run, i int, state StepState, fb string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s := &r.status.Steps[i]
+	s.State = state
+	if fb != "" {
+		s.Feedback = fb
+	}
+	if err != nil {
+		s.Error = err.Error()
+	}
+}
+
+// finish ends r; called once by its goroutine.
+func (c *Controller) finish(r *run) {
+	c.mu.Lock()
+	aborted := r.ctx.Err() != nil
+	if aborted {
+		r.status.State = RunAborted
+		for i := range r.status.Steps {
+			if s := &r.status.Steps[i]; s.State == StepPending || s.State == StepRunning {
+				s.State = StepAborted
+			}
+		}
+	} else {
+		r.status.State = RunFailed
+		for _, s := range r.status.Steps {
+			if s.State == StepDone || s.State == StepInterrupted {
+				r.status.State = RunCompleted
+				break
+			}
+		}
+	}
+	r.status.FinishedAt = c.clk.Now()
+	delete(c.runs, r.status.ID)
+	c.finished = append(c.finished, cloneStatus(r.status))
+	if n := len(c.finished) - c.o.KeepFinished; n > 0 {
+		c.finished = slices.Delete(c.finished, 0, n)
+	}
+	st := r.status
+	c.mu.Unlock()
+	r.cancel()
+	close(r.done)
+	c.wg.Done()
+	c.log.Info("run finished", "run", st.ID, "kind", st.Kind, "state", st.State)
+}
+
+func cloneStatus(s RunStatus) RunStatus {
+	s.Steps = slices.Clone(s.Steps)
+	return s
+}
+
+// StartResult is the result of a manual start.
+type StartResult struct {
+	RunID    string
+	Feedback actuator.Feedback
+}
+
+// StartZone starts a zone for a duration (manual start). It returns when
+// the valve is switched on, or with the error that prevented it; the stop
+// after the duration runs in the background. A zone that already runs is
+// restarted with the new duration.
+func (c *Controller) StartZone(zoneID int64, d time.Duration, t Trigger) (StartResult, error) {
+	r, err := c.newRun(RunSpec{Kind: KindManual, Steps: []Step{{ZoneID: zoneID, Duration: d}}, Start: t, Stop: t})
+	if err != nil {
+		return StartResult{}, err
+	}
+	res, release, err := c.switchOn(r, 0)
+	if err != nil {
+		go c.finish(r)
+		return StartResult{RunID: r.status.ID}, err
+	}
+	go c.execute(r, 0, release)
+	return StartResult{RunID: r.status.ID, Feedback: res.Feedback}, nil
+}
+
+// StartRun starts a run in the background and returns its id.
+func (c *Controller) StartRun(spec RunSpec) (string, error) {
+	r, err := c.newRun(spec)
+	if err != nil {
+		return "", err
+	}
+	c.log.Info("run started", "run", r.status.ID, "kind", spec.Kind, "sequence", spec.SequenceID, "steps", len(spec.Steps))
+	go c.execute(r, -1, nil)
+	return r.status.ID, nil
+}
+
+// execute runs the steps of r. If first >= 0, step first is already
+// switched on and release is its release channel.
+func (c *Controller) execute(r *run, first int, release <-chan struct{}) {
+	defer c.finish(r)
+	for i := range r.spec.Steps {
+		if i < first {
+			continue
+		}
+		st := r.spec.Steps[i]
+		if i != first {
+			if r.ctx.Err() != nil {
+				return
+			}
+			if i > 0 && r.spec.Pause > 0 {
+				if clock.Sleep(r.ctx, c.clk, r.spec.Pause) != nil {
+					return
+				}
+			}
+			var err error
+			_, release, err = c.switchOn(r, i)
+			if err != nil {
+				if r.ctx.Err() != nil {
+					return
+				}
+				continue
+			}
+		}
+		timer := c.clk.NewTimer(st.Duration)
+		select {
+		case <-timer.C():
+			c.switchOffOwned(r, i)
+		case <-release:
+			// Another start took the valve over: this run ends.
+			timer.Stop()
+			c.setStep(r, i, StepInterrupted, "", nil)
+			r.cancel()
+			return
+		case <-r.ctx.Done():
+			// The stopper (StopZone, StopAll, Close) switches the valve off.
+			timer.Stop()
+			return
+		}
+	}
+}
+
+func (c *Controller) switchCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), c.o.SwitchTimeout)
+}
+
+// switchOn switches step i of r on, after the interlock.
+func (c *Controller) switchOn(r *run, i int) (actuator.Result, <-chan struct{}, error) {
+	st := r.spec.Steps[i]
+	c.setStep(r, i, StepRunning, "", nil)
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+	if r.ctx.Err() != nil {
+		c.setStep(r, i, StepAborted, "", ErrAborted)
+		return actuator.Result{}, nil, ErrAborted
+	}
+	ctx, cancel := c.switchCtx()
+	defer cancel()
+
+	wm, err := c.o.Store.WinterMode(ctx)
+	if err != nil {
+		c.setStep(r, i, StepFailed, "", err)
+		return actuator.Result{}, nil, err
+	}
+	if wm.Enabled {
+		c.setStep(r, i, StepSkipped, "", ErrWinterLock)
+		return actuator.Result{}, nil, ErrWinterLock
+	}
+	zt, ok, err := c.o.Store.ZoneTarget(ctx, st.ZoneID)
+	if err == nil && !ok {
+		err = ErrZoneNotFound
+	}
+	if err != nil {
+		c.setStep(r, i, StepFailed, "", err)
+		return actuator.Result{}, nil, err
+	}
+	z := ToZone(zt)
+
+	// Interlock: every other valve must be known to be off first (BE-02).
+	for _, other := range c.openValves(z.ID) {
+		res, err := c.switchOffLocked(other, Trigger{Type: r.spec.Start.Type, Source: "interlock"})
+		if err == nil && res.Feedback == actuator.Unconfirmed {
+			err = ErrUnconfirmedOff
+		}
+		if err != nil {
+			serr := &SwitchError{ZoneID: other.ID, ZoneName: other.Name, Interlock: true, Err: err}
+			c.log.Error("interlock failed, zone not started", "zone", z.ID, "open_zone", other.ID, "error", err)
+			c.setStep(r, i, StepFailed, "", serr)
+			return actuator.Result{}, nil, serr
+		}
+	}
+
+	res, err := c.o.Actuators.Switch(ctx, z, true)
+	if err != nil {
+		serr := &SwitchError{ZoneID: z.ID, ZoneName: z.Name, On: true, Err: err}
+		c.log.Error("switching on failed", "zone", z.ID, "method", z.Method, "error", err)
+		// The command may have reached the device: switch off again.
+		if _, offErr := c.switchOffLocked(z, Trigger{Type: r.spec.Start.Type, Source: "start_failed"}); offErr != nil {
+			c.log.Error("switching off after failed start failed; valve state unknown", "zone", z.ID, "error", offErr)
+		}
+		c.setStep(r, i, StepFailed, "", serr)
+		return actuator.Result{}, nil, serr
+	}
+
+	v := &valve{zone: z, state: valveOn, owner: r, release: make(chan struct{})}
+	if res.Feedback == actuator.Unconfirmed {
+		v.state = valveUncertain
+	}
+	c.mu.Lock()
+	if prev := c.valves[z.ID]; prev != nil {
+		prev.releaseOwner()
+	}
+	c.valves[z.ID] = v
+	c.mu.Unlock()
+
+	if res.Feedback != actuator.Unconfirmed {
+		c.dbErr("set zone active", z.ID, c.o.Store.SetZoneActive(ctx, z.ID, true))
+	}
+	minutes := int64(st.Duration / time.Minute)
+	c.dbErr("write history", z.ID, c.o.Store.WriteHistory(ctx, store.HistoryEntry{
+		ZoneID: z.ID, ZoneName: z.Name, Start: true, TriggerType: r.spec.Start.Type,
+		TriggerSource: r.spec.Start.Source, ControlMethod: z.Method, Duration: minutes,
+	}))
+	if c.o.Status != nil {
+		c.o.Status.ZoneStatus(ctx, z, true, r.spec.Start, minutes)
+	}
+	c.log.Info("zone on", "zone", z.ID, "name", z.Name, "method", z.Method, "run", r.status.ID,
+		"kind", r.spec.Kind, "minutes", minutes, "feedback", res.Feedback.String())
+	c.setStep(r, i, StepRunning, res.Feedback.String(), nil)
+
+	// Stopped while switching on: do not leave the valve open.
+	if r.ctx.Err() != nil {
+		if _, err := c.switchOffLocked(z, r.spec.Stop); err != nil {
+			c.log.Error("switching off after stop during start failed", "zone", z.ID, "error", err)
+		}
+		c.setStep(r, i, StepAborted, "", ErrAborted)
+		return actuator.Result{}, nil, ErrAborted
+	}
+	return res, v.release, nil
+}
+
+// openValves returns the targets of the valves not known to be off, except
+// zone id.
+func (c *Controller) openValves(except int64) []actuator.Zone {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []actuator.Zone
+	for id, v := range c.valves {
+		if id != except {
+			out = append(out, v.zone)
+		}
+	}
+	slices.SortFunc(out, func(a, b actuator.Zone) int { return int(a.ID - b.ID) })
+	return out
+}
+
+func (c *Controller) dbErr(op string, zone int64, err error) {
+	if err != nil {
+		c.log.Error("database", "op", op, "zone", zone, "error", err)
+	}
+}
+
+// switchOffLocked switches z off; switchMu must be held. The owner of the
+// valve loses it. Only a delivered OFF without pending confirmation makes
+// the valve known to be off.
+func (c *Controller) switchOffLocked(z actuator.Zone, t Trigger) (actuator.Result, error) {
+	ctx, cancel := c.switchCtx()
+	defer cancel()
+	res, err := c.o.Actuators.Switch(ctx, z, false)
+	c.mu.Lock()
+	v := c.valves[z.ID]
+	if v != nil && !(err != nil && actuator.NotSent(err)) {
+		v.releaseOwner()
+	}
+	switch {
+	case err != nil && actuator.NotSent(err):
+		// Nothing was sent: the valve keeps its state.
+	case err != nil, res.Feedback == actuator.Unconfirmed:
+		if v == nil {
+			c.valves[z.ID] = &valve{zone: z, state: valveUncertain}
+		} else {
+			v.state = valveUncertain
+		}
+	default:
+		delete(c.valves, z.ID)
+	}
+	c.mu.Unlock()
+	if err != nil {
+		c.log.Error("switching off failed", "zone", z.ID, "method", z.Method, "error", err)
+		return res, &SwitchError{ZoneID: z.ID, ZoneName: z.Name, Err: err}
+	}
+	if res.Feedback != actuator.Unconfirmed {
+		c.dbErr("set zone inactive", z.ID, c.o.Store.SetZoneActive(ctx, z.ID, false))
+	}
+	c.dbErr("write history", z.ID, c.o.Store.WriteHistory(ctx, store.HistoryEntry{
+		ZoneID: z.ID, ZoneName: z.Name, TriggerType: t.Type, TriggerSource: t.Source, ControlMethod: z.Method,
+	}))
+	if c.o.Status != nil {
+		c.o.Status.ZoneStatus(ctx, z, false, t, 0)
+	}
+	c.log.Info("zone off", "zone", z.ID, "name", z.Name, "method", z.Method, "trigger", t.Source,
+		"feedback", res.Feedback.String())
+	return res, nil
+}
+
+// switchOffOwned ends step i of r after its duration, if r still owns the
+// valve.
+func (c *Controller) switchOffOwned(r *run, i int) {
+	st := r.spec.Steps[i]
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+	c.mu.Lock()
+	v := c.valves[st.ZoneID]
+	owned := v != nil && v.owner == r
+	var z actuator.Zone
+	if owned {
+		z = v.zone
+	}
+	c.mu.Unlock()
+	if !owned {
+		c.setStep(r, i, StepInterrupted, "", nil)
+		r.cancel()
+		return
+	}
+	res, err := c.switchOffLocked(z, r.spec.Stop)
+	if err == nil && res.Feedback == actuator.Unconfirmed {
+		err = ErrUnconfirmedOff
+	}
+	if err != nil {
+		c.setStep(r, i, StepFailed, "", err)
+		return
+	}
+	c.setStep(r, i, StepDone, "", nil)
+}
+
+// StopZone stops a zone: it aborts the run that owns the zone (E-04) and
+// switches the valve off, also if the controller does not know it as open.
+func (c *Controller) StopZone(ctx context.Context, zoneID int64, t Trigger) (actuator.Result, error) {
+	zt, found, err := c.o.Store.ZoneTarget(ctx, zoneID)
+	if err != nil {
+		return actuator.Result{}, err
+	}
+	c.cancelOwner(zoneID)
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+	// A start that was in progress has registered its run by now.
+	c.cancelOwner(zoneID)
+	c.mu.Lock()
+	v := c.valves[zoneID]
+	c.mu.Unlock()
+	var z actuator.Zone
+	switch {
+	case v != nil:
+		z = v.zone // the target the valve was switched with
+	case found:
+		z = ToZone(zt)
+	default:
+		return actuator.Result{}, ErrZoneNotFound
+	}
+	return c.switchOffLocked(z, t)
+}
+
+func (c *Controller) cancelOwner(zoneID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if v := c.valves[zoneID]; v != nil && v.owner != nil {
+		v.owner.cancel()
+	}
+}
+
+// ZoneError is a zone that could not be switched off.
+type ZoneError struct {
+	ZoneID int64
+	Err    error
+}
+
+// StopAllResult is the result of StopAll.
+type StopAllResult struct {
+	// ZonesStopped is the number of zones an OFF command was delivered to.
+	ZonesStopped int
+	// RunsStopped is the number of aborted runs other than manual starts
+	// (sequences, daily check, automation).
+	RunsStopped int
+	// Unconfirmed lists zones whose device did not confirm OFF.
+	Unconfirmed []int64
+	// Failed lists zones whose OFF command failed.
+	Failed []ZoneError
+}
+
+// StopAll aborts every run and switches off every valve that is not known
+// to be off, including zones stored as active (BE-01).
+func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, error) {
+	var res StopAllResult
+	c.mu.Lock()
+	for _, r := range c.runs {
+		if r.ctx.Err() == nil {
+			r.cancel()
+			if r.spec.Kind != KindManual {
+				res.RunsStopped++
+			}
+		}
+	}
+	c.mu.Unlock()
+
+	c.switchMu.Lock()
+	defer c.switchMu.Unlock()
+	stored, err := c.o.Store.ActiveZoneTargets(ctx)
+	if err != nil {
+		return res, err
+	}
+	targets := map[int64]actuator.Zone{}
+	for _, zt := range stored {
+		targets[zt.ID] = ToZone(zt)
+	}
+	c.mu.Lock()
+	for id, v := range c.valves {
+		targets[id] = v.zone
+	}
+	c.mu.Unlock()
+	ids := make([]int64, 0, len(targets))
+	for id := range targets {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		r, err := c.switchOffLocked(targets[id], t)
+		if err != nil {
+			res.Failed = append(res.Failed, ZoneError{ZoneID: id, Err: err})
+			continue
+		}
+		res.ZonesStopped++
+		if r.Feedback == actuator.Unconfirmed {
+			res.Unconfirmed = append(res.Unconfirmed, id)
+		}
+	}
+	c.log.Info("stop all", "zones_stopped", res.ZonesStopped, "runs_stopped", res.RunsStopped,
+		"unconfirmed", len(res.Unconfirmed), "failed", len(res.Failed))
+	return res, nil
+}
+
+// DeviceFeedback takes a state reported by a Tasmota device: the zones on
+// that relay are stored as active or inactive and the valve state follows
+// the report. It never waits for a valve command.
+func (c *Controller) DeviceFeedback(ctx context.Context, rep actuator.Report) {
+	zs, err := c.o.Store.ZonesByTasmota(ctx, rep.Device, rep.Relay)
+	if err != nil {
+		c.log.Error("database", "op", "zones by tasmota", "error", err)
+		return
+	}
+	for _, zt := range zs {
+		c.dbErr("set zone active from feedback", zt.ID, c.o.Store.SetZoneActive(ctx, zt.ID, rep.On))
+		c.mu.Lock()
+		v := c.valves[zt.ID]
+		switch {
+		case rep.On && v == nil:
+			c.valves[zt.ID] = &valve{zone: ToZone(zt), state: valveOn}
+		case rep.On:
+			v.state = valveOn
+		case v != nil && v.owner == nil:
+			delete(c.valves, zt.ID)
+		}
+		c.mu.Unlock()
+		c.log.Debug("tasmota feedback", "zone", zt.ID, "device", rep.Device, "relay", rep.Relay, "on", rep.On)
+	}
+}
+
+// Forget drops the valve state of a deleted zone and aborts its run. The
+// caller has tried to switch it off; an unconfirmed valve of a zone that no
+// longer exists must not block the interlock of the other zones.
+func (c *Controller) Forget(zoneID int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if v := c.valves[zoneID]; v != nil {
+		if v.owner != nil {
+			v.owner.cancel()
+		}
+		v.releaseOwner()
+		delete(c.valves, zoneID)
+		c.log.Warn("valve state of deleted zone dropped", "zone", zoneID)
+	}
+}
+
+// Runs returns the active runs and the last finished ones, oldest first.
+func (c *Controller) Runs() []RunStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]RunStatus, 0, len(c.finished)+len(c.runs))
+	for _, s := range c.finished {
+		out = append(out, cloneStatus(s))
+	}
+	var active []RunStatus
+	for _, r := range c.runs {
+		active = append(active, cloneStatus(r.status))
+	}
+	slices.SortFunc(active, func(a, b RunStatus) int { return a.StartedAt.Compare(b.StartedAt) })
+	return append(out, active...)
+}
+
+// Wait waits until run id has finished and returns its status.
+func (c *Controller) Wait(ctx context.Context, id string) (RunStatus, error) {
+	c.mu.Lock()
+	r, ok := c.runs[id]
+	if !ok {
+		defer c.mu.Unlock()
+		for _, s := range c.finished {
+			if s.ID == id {
+				return cloneStatus(s), nil
+			}
+		}
+		return RunStatus{}, fmt.Errorf("Ablauf %s unbekannt", id)
+	}
+	c.mu.Unlock()
+	select {
+	case <-r.done:
+	case <-ctx.Done():
+		return RunStatus{}, ctx.Err()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return cloneStatus(r.status), nil
+}
+
+// OpenZones returns the zones that are not known to be off.
+func (c *Controller) OpenZones() []int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ids := make([]int64, 0, len(c.valves))
+	for id := range c.valves {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+// Close rejects new runs, aborts every run and switches every valve off
+// (the Node backend left valves open on shutdown), then waits for the run
+// goroutines until ctx is done.
+func (c *Controller) Close(ctx context.Context) error {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+	res, err := c.StopAll(ctx, Trigger{Type: "system", Source: "shutdown"})
+	done := make(chan struct{})
+	go func() { c.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err != nil {
+		return err
+	}
+	if len(res.Failed) > 0 {
+		return fmt.Errorf("%d Zonen konnten nicht ausgeschaltet werden", len(res.Failed))
+	}
+	return nil
+}

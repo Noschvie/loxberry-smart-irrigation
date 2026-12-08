@@ -28,10 +28,13 @@ import (
 	"time"
 	_ "time/tzdata" // time zones also without tzdata in the image
 
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/api"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/config"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/mqtt"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 )
 
@@ -119,11 +122,57 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		logger.Info("configuration loaded", "path", cfg.ConfigFile)
 	}
 
+	// Valves are switched only by the run control (plan 5.4). Tasmota
+	// feedback reaches the waiting command first, then the valve state.
+	feedback := actuator.NewFeedbackHub()
+	var ctl *control.Controller
+	var mq *mqtt.Client
+	mq = mqtt.New(mqtt.Options{
+		Logger: logger.With("component", "mqtt"),
+		OnMessage: func(ctx context.Context, m mqtt.Message) {
+			for _, rep := range actuator.ParseStat(m.Topic, m.Payload) {
+				feedback.Report(rep)
+				ctl.DeviceFeedback(ctx, rep)
+			}
+		},
+		OnConnect: func(ctx context.Context) {
+			zs, err := db.TasmotaZoneTargets(ctx)
+			if err != nil {
+				logger.Error("database", "op", "tasmota zones", "error", err)
+				return
+			}
+			targets := make([]actuator.Zone, len(zs))
+			for i, z := range zs {
+				targets[i] = control.ToZone(z)
+			}
+			mq.QueryTasmota(ctx, targets)
+		},
+	})
+	ctl = control.New(control.Options{
+		Store: db,
+		Actuators: actuator.Set{
+			store.MethodLoxone:  &actuator.Loxone{Config: func() appconfig.Loxone { return appCfg.Get().Loxone }},
+			store.MethodTasmota: &actuator.Tasmota{Pub: mq, Feedback: feedback},
+			store.MethodMQTT:    &actuator.GenericMQTT{Pub: mq},
+		},
+		Logger: logger.With("component", "control"),
+		Status: mq,
+	})
+	if err := ctl.Recover(ctx); err != nil {
+		logger.Error("database", "op", "active zones", "error", err)
+		return 1
+	}
+	if err := mq.Apply(ctx, appCfg.Get().MQTT); err != nil {
+		logger.Error("MQTT not started", "error", err)
+	}
+
 	handler := api.NewHandler(api.Options{
 		Logger:          logger.With("component", "api"),
 		Store:           db,
 		Config:          appCfg,
 		Logs:            ring,
+		MQTT:            mq,
+		Control:         ctl,
 		WSPort:          cfg.WSPort,
 		Location:        cfg.Timezone,
 		MaxRequestBytes: cfg.MaxRequestBytes,
@@ -135,11 +184,21 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		IdleTimeout:       cfg.IdleTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+	code := 0
 	if err := runServer(ctx, srv, cfg.ShutdownTimeout, logger, ready); err != nil {
 		logger.Error("server stopped with error", "error", err)
-		return 1
+		code = 1
 	}
-	return 0
+	// Abort every run and switch every valve off before the connections
+	// close; the Node backend left open valves running.
+	closeCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	if err := ctl.Close(closeCtx); err != nil {
+		logger.Error("valves not switched off on shutdown", "error", err)
+		code = 1
+	}
+	mq.Close(closeCtx)
+	return code
 }
 
 // runServer serves until ctx is cancelled, then waits up to timeout for

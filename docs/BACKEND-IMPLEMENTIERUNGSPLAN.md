@@ -123,9 +123,9 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | Schritt | Ergebnis | Voraussetzung | Issue | Status | Pull Request |
 |---|---|---|---|---|---|
 | 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | erledigt | – |
-| 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | in Arbeit (Grundgeruest) | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
-| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | in Arbeit | siehe [GO-BACKEND.md](GO-BACKEND.md) |
-| 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02) | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | offen | – |
+| 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | erledigt | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
+| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | erledigt | [#31](https://github.com/Noschvie/loxberry-smart-irrigation/pull/31) |
+| 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | in Arbeit | [#32](https://github.com/Noschvie/loxberry-smart-irrigation/pull/32) |
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | offen | – |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | offen | – |
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | offen | – |
@@ -261,6 +261,10 @@ nachtraeglich zu korrigieren.
   spaetere Laeufe nicht beeinflussen. Teilfehler beim Stoppen werden gemeldet.
 - Uhr als Schnittstelle, damit Laufzeiten in Tests nicht real abgewartet werden.
 
+- Vorgezogen, weil die API-Konformitaetstests fuer Start und Stopp sie
+  brauchen: Zonenanlage mit Steuerungsart und Ziel (BE-03, E-05, aus 5.5) und
+  die MQTT-Verbindung mit Tasmota-Rueckmeldungen und Zonenstatus (aus 5.6).
+
 **Unit-Tests:** Interlock mit fehlschlagendem Abschalten, Stopp waehrend Start,
 Laufzeit, Zwischenpause und Daily-Check-Wartezeit, Mehrfachstart, Timeout und
 Fehler je Aktor, Nebenlaeufigkeit mit dem Race-Detector (`go test -race`).
@@ -273,6 +277,8 @@ gegen simulierte Geraete erfuellt sind.
 
 - Zonen mit Steuerungsart und passendem Ziel atomar anlegen; tatsaechliche ID
   zurueckgeben; Anlage ohne Steuerungsart mit HTTP 400 ablehnen (BE-03, E-05).
+  Mit Schritt 4 vorgezogen (`POST /api/zones`, `PUT /api/zones/{id}/control`,
+  `DELETE /api/zones/{id}`).
 - Feuchtigkeit: gemessene 0 % von fehlenden, ungueltigen und veralteten Daten
   unterscheiden; keine Truthiness-Fallbacks fuer Mess-, Schwell- und
   Optimalwert; ohne gueltige oder aktuelle Daten wird mit der Standarddauer

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 )
@@ -46,11 +47,14 @@ func (NoMQTT) Apply(context.Context, appconfig.MQTT) error { return nil }
 
 // Options of the API handler.
 type Options struct {
-	Logger   *slog.Logger
-	Store    *store.Store
-	Config   *appconfig.Store
-	Logs     *logbuf.Ring
-	MQTT     MQTT
+	Logger *slog.Logger
+	Store  *store.Store
+	Config *appconfig.Store
+	Logs   *logbuf.Ring
+	MQTT   MQTT
+	// Control is the run control; without it the routes that switch
+	// valves or create zones are not served.
+	Control  *control.Controller
 	WSPort   int
 	Location *time.Location // time zone of the current month (E-08)
 	// MaxRequestBytes limits request bodies.
@@ -106,6 +110,16 @@ func (s *server) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/mqtt/status", s.mqttStatus)
 	mux.HandleFunc("POST /api/mqtt/config", s.mqttConfig)
+
+	if s.Control != nil {
+		mux.HandleFunc("POST /api/zones", s.createZone)
+		mux.HandleFunc("DELETE /api/zones/{id}", s.deleteZone)
+		mux.HandleFunc("PUT /api/zones/{id}/control", s.updateZoneControl)
+		mux.HandleFunc("POST /api/zones/{id}/start", s.startZone)
+		mux.HandleFunc("POST /api/zones/{id}/stop", s.stopZone)
+		mux.HandleFunc("POST /api/zones/stopall", s.stopAllZones)
+		mux.HandleFunc("POST /api/operations/stop-all", s.stopAll)
+	}
 
 	mux.HandleFunc("GET /api/seasonal-factors", s.seasonalFactors)
 	mux.HandleFunc("GET /api/seasonal-factors/current", s.seasonalFactorCurrent)
