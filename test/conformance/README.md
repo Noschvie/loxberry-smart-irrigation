@@ -48,6 +48,7 @@ docker compose -f test/conformance/env/compose.yaml down -v
 | `IRRIGATION_TEST_WS_URL` | WebSocket-URL |
 | `IRRIGATION_TEST_DEVICESIM_URL` | Steuer-API des Simulators; Tests mit Geraetewirkung werden ohne sie uebersprungen |
 | `IRRIGATION_TEST_BACKEND` | `node` (Standard) oder `go`; waehlt die erwarteten Abweichungen |
+| `IRRIGATION_TEST_TIMING` | `1` schaltet die `TestTiming*`-Tests ein (Zeitplaene, Daily-Check, BE-01; etwa acht Minuten) |
 | `IRRIGATION_TEST_DATASET` | `bestand`, wenn das Backend mit der anonymisierten Datenbank gestartet wurde; schaltet die `TestBestand*`-Tests ein |
 | `IRRIGATION_TEST_RECORD_DIR` | schreibt jede Antwort nach `<dir>/<backend>.jsonl` fuer die OpenAPI-Pruefung |
 | `IRRIGATION_CONFORMANCE_BACKEND_IMAGE` | (Compose) fertiges Backend-Image statt Build aus dem `Dockerfile` |
@@ -119,9 +120,36 @@ Zielverhalten.
 | NEW-01-TASMOTA-SUBSCRIBE | neuer Befund | Rueckmeldungen neuer Tasmota-Geraete erst nach MQTT-Neuverbindung | sofort |
 | NODE-01-CONTROL-METHODS | Node-Defekt | `GET /settings/control-methods` liefert 500 | 200 wie dokumentiert |
 | NODE-02-CONTROL-STATS | Node-Defekt | `GET /zones/control-stats` von `/zones/{id}` verdeckt (400) | 200 wie dokumentiert |
+| BE-01-SEQUENCE-RESTART | BE-01 | zweiter Start einer laufenden Sequenz ueberschreibt die Laufregistrierung; `stop-all` bricht nur den zweiten Lauf ab, der erste startet nach seinem Schritt die naechste Zone | `stop-all` bricht alle Laeufe ab, keine Zone startet danach |
+| BE-01-DAILY-CHECK | BE-01 | `stop-all` bricht den Daily-Check im Einzelzonenmodus nicht ab; nach der Wartezeit startet die naechste Zone | `stop-all` beendet den Daily-Check |
 
-BE-01 (Stopp laufender Ablaeufe) und die Zeitplanausloesung brauchen eine
-steuerbare Uhr oder lange Wartezeiten; sie folgen mit eigenen Tests.
+## Zeitabhaengige Tests (Backend-Uhr)
+
+Zeitplaene und Daily-Check loesen zu vollen Minuten auf der Uhr des Backends
+aus (Zeitzone `Europe/Vienna`). `clock.go` liest diese Uhr ueber den
+`Date`-Header von `GET /api/health` und plant die Testzeiten danach, nicht
+nach der Uhr des Testrechners. Die Tests warten echte Minuten; ein
+schnellerer Lauf braeuchte eine im Backend einstellbare Uhr, die das
+eingefrorene Node-Backend nicht hat. Das Go-Backend bekommt sie als
+Schnittstelle fuer seine Unit-Tests (Plan 5.4); die Black-Box-Tests bleiben
+fuer beide Backends gleich.
+
+| Test | Prueft |
+|---|---|
+| `TestTimingSchedule` | Zeitplan startet seine Sequenz zur geplanten Minute; unter Wintersperre nicht; nach `stop-all` laeuft der naechste geplante Start trotzdem (BE-01) |
+| `TestTimingSequenceRestart` | BE-01: Sequenz zweimal gestartet, dann `stop-all`: keine weitere Zone |
+| `TestTimingDailyCheckStop` | BE-01: `stop-all` waehrend des Daily-Checks (Einzelzonen): keine weitere Zone |
+
+Die Tests nutzen `stop-all` und setzen die Feuchte der uebrigen Zonen auf
+100 %, damit der Daily-Check nur die Testzonen giesst. Sie laufen deshalb
+getrennt, in CI als eigener Job parallel zum Hauptlauf:
+
+```sh
+IRRIGATION_TEST_URL=http://127.0.0.1:13000 \
+IRRIGATION_TEST_DEVICESIM_URL=http://127.0.0.1:18080 \
+IRRIGATION_TEST_TIMING=1 \
+  go test -count=1 -timeout 15m -v -run 'TestTiming' ./test/conformance/
+```
 
 ## OpenAPI-Pruefung
 
