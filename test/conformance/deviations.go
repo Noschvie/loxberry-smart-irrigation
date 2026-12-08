@@ -89,6 +89,18 @@ var deviations = []Deviation{
 		Target:   "HTTP 400 and no month changed",
 		Backends: []string{BackendNode},
 	},
+	{
+		ID: "BE-01-SEQUENCE-RESTART", Issue: "BE-01 (#1)",
+		Summary:  "a second start of a running sequence overwrites its run registration; stop-all aborts only the second run, the first one starts the next zone after its step",
+		Target:   "stop-all aborts every run of the sequence; no zone starts afterwards",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-01-DAILY-CHECK", Issue: "BE-01 (#1)",
+		Summary:  "stop-all does not abort the daily check in single-zone mode: it starts the next zone after the waiting time",
+		Target:   "stop-all aborts the daily check; no zone starts afterwards",
+		Backends: []string{BackendNode},
+	},
 }
 
 var (
