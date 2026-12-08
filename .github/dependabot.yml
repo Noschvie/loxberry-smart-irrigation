@@ -1,0 +1,71 @@
+# Dependency updates as pull requests against development (plan 5.2, pmss
+# pattern). Every pull request runs conformance.yml before it can be merged.
+#
+# Not covered here: the go directive in go.mod and the switch to the next
+# Go minor version. maintenance.yml checks those (go-version job).
+#
+# npm is left out on purpose: the Node backend is frozen until the Go
+# backend replaces it (plan 5.1).
+
+version: 2
+updates:
+  # Go module of the test tools (device simulator, conformance suite) and,
+  # later, of the Go backend.
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  # actions/*, docker/* in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Base images: Dockerfile (production image) and the device simulator
+  # (golang:1.27-trixie, debian:trixie-slim). A pull request for
+  # golang:1.28-trixie is the reminder for the switch; go.mod has to be
+  # changed in the same pull request.
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /test/devicesim
+    target-branch: development
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Mosquitto of the conformance test environment.
+  - package-ecosystem: docker-compose
+    directory: /test/conformance/env
+    target-branch: development
+    schedule:
+      interval: monthly
+
+  # Python packages of the OpenAPI check.
+  - package-ecosystem: pip
+    directory: /test/openapi
+    target-branch: development
+    schedule:
+      interval: monthly
+    groups:
+      openapi-check:
+        patterns: ["*"]
+    # openapi-core 0.23.1 (newest) requires openapi-spec-validator <0.9
+    # and openapi-schema-validator <0.9. Remove this once a release of
+    # openapi-core allows the newer versions.
+    ignore:
+      - dependency-name: openapi-spec-validator
+        versions: [">=0.9.0"]
+      - dependency-name: openapi-schema-validator
+        versions: [">=0.9.0"]
