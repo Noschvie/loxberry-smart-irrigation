@@ -9,8 +9,8 @@
 
 version: 2
 updates:
-  # Go module of the test tools (device simulator, conformance suite) and,
-  # later, of the Go backend.
+  # Go module of the Go backend (cmd/irrigationd) and the test tools
+  # (device simulator, conformance suite).
   - package-ecosystem: gomod
     directory: /
     target-branch: development
@@ -32,8 +32,9 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Base images: Dockerfile (production image) and the device simulator
-  # (golang:1.27-trixie, debian:trixie-slim). A pull request for
+  # Base images: Dockerfile (production image), Dockerfile.irrigationd (Go
+  # backend) and the device simulator (golang:1.27-trixie,
+  # debian:trixie-slim). A pull request for
   # golang:1.28-trixie is the reminder for the switch; go.mod has to be
   # changed in the same pull request.
   - package-ecosystem: docker

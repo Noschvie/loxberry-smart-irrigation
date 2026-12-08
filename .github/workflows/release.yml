@@ -13,6 +13,11 @@ name: Release
 #                              newest release tag (same tag, new digest),
 #                              so base image security updates arrive
 #
+# The Go backend cmd/irrigationd is built as $IMAGE_GO from
+# Dockerfile.irrigationd for pushes to development and pull requests, not
+# for releases and rebuilds of release tags: it does not replace the Node
+# image before the switch-over (plan 5.9).
+#
 # main only ever receives releases: the release job pushes the released
 # commit to main as a fast-forward. The job stops before building if main
 # is not an ancestor of the development head.
@@ -36,6 +41,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - Dockerfile
+      - Dockerfile.irrigationd
 
 permissions:
   contents: read
@@ -46,6 +52,9 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/noschvie/loxberry-smart-irrigation
+  # Go backend (plan 5.3): an image of its own until the switch-over
+  # (plan 5.9), only from development (edge, sha-<commit>, development).
+  IMAGE_GO: ghcr.io/noschvie/irrigationd
 
 jobs:
   targets:
@@ -205,6 +214,121 @@ jobs:
             echo "| Commit | \`${{ steps.meta.outputs.revision }}\` |"
             echo
             echo "Production: pin the digest, e.g. \`image: $IMAGE@$DIGEST\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image-go:
+    name: image irrigationd ${{ matrix.version }}
+    needs: [targets, conformance]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    steps:
+      - id: scope
+        name: Development builds only
+        env:
+          VERSION: ${{ matrix.version }}
+          TAGS: ${{ matrix.tags }}
+        run: |
+          case "$VERSION" in
+            edge-*|pr-*)
+              echo "build=true" >> "$GITHUB_OUTPUT"
+              echo "tags=${TAGS//$IMAGE:/$IMAGE_GO:}" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "build=false" >> "$GITHUB_OUTPUT"
+              echo "No irrigationd image for $VERSION (release or rebuild of a release tag)" ;;
+          esac
+      - uses: actions/checkout@v7
+        if: steps.scope.outputs.build == 'true'
+        with:
+          ref: ${{ matrix.ref }}
+      - id: meta
+        if: steps.scope.outputs.build == 'true'
+        name: Labels
+        run: |
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+        if: steps.scope.outputs.build == 'true'
+      - uses: docker/setup-buildx-action@v4
+        if: steps.scope.outputs.build == 'true'
+      - uses: docker/login-action@v4
+        if: steps.scope.outputs.build == 'true' && github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        if: steps.scope.outputs.build == 'true'
+        name: Build and push (linux/amd64, linux/arm64; no push for pull requests)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.irrigationd
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          pull: true
+          no-cache: true
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            VERSION=${{ matrix.version }}
+          tags: ${{ steps.scope.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=irrigationd
+            org.opencontainers.image.description=Smart irrigation backend in Go (Loxone, Tasmota, MQTT)
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.version=${{ matrix.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.description=Smart irrigation backend in Go (Loxone, Tasmota, MQTT)
+            index:org.opencontainers.image.licenses=MIT
+      - name: Check the pushed image
+        if: steps.scope.outputs.build == 'true' && github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          for p in linux/amd64 linux/arm64; do
+            arch="${p#linux/}"
+            docker buildx imagetools inspect "$IMAGE_GO@$DIGEST" \
+              --format '{{json .Manifest}}' |
+              jq -e --arg arch "$arch" \
+                'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
+                > /dev/null
+          done
+          # Version, user and a start with read-only root and an empty volume.
+          test "$(docker run --rm --platform linux/amd64 "$IMAGE_GO@$DIGEST" version)" = "$VERSION"
+          test "$(docker run --rm --platform linux/amd64 --entrypoint id "$IMAGE_GO@$DIGEST" -u)" = 10001
+          docker run -d --name check-go --platform linux/amd64 --read-only -v irrigationd-check:/data -p 3000:3000 "$IMAGE_GO@$DIGEST"
+          ok=0
+          for i in $(seq 1 30); do
+            if docker exec check-go /usr/local/bin/irrigationd healthcheck; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs check-go
+          docker rm -f check-go
+          docker volume rm irrigationd-check
+          test "$ok" = 1
+      - name: Summary
+        if: steps.scope.outputs.build == 'true' && github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### irrigationd ${{ matrix.version }}"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Tags | \`${{ steps.scope.outputs.tags }}\` |"
+            echo "| Digest | \`$DIGEST\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Only for a manual run with version: tag, main and GitHub release, after

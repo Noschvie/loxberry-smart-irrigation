@@ -59,9 +59,37 @@ Wintersperre, Saisonfaktoren und Daily-Check werden am Testende
 zurueckgesetzt. Ein Lauf dauert etwa 15 Sekunden.
 
 CI: [`.github/workflows/conformance.yml`](../../.github/workflows/conformance.yml)
-fuer Pull Requests nach `development` und `main` sowie Pushes auf
+(Node-Referenz, Go-Backend, zeitabhaengige Tests) fuer Pull Requests nach `development` und `main` sowie Pushes auf
 `development`. Die Zusammenfassung des Laufs zeigt die erwarteten
 Abweichungen.
+
+## Go-Backend
+
+Das Go-Backend (`cmd/irrigationd`, [GO-BACKEND.md](../../docs/GO-BACKEND.md))
+laeuft in derselben Umgebung; das Overlay
+[`env/compose.go.yaml`](env/compose.go.yaml) ersetzt den Node-Container durch
+das Image aus `Dockerfile.irrigationd`. Waehrend der Portierung muss es die
+Tests in [`go-tests.txt`](go-tests.txt) bestehen; die Liste waechst mit jedem
+Planschritt, bis sie die ganze Suite umfasst.
+
+```sh
+docker compose -f test/conformance/env/compose.yaml \
+  -f test/conformance/env/compose.go.yaml up -d --build --wait
+IRRIGATION_TEST_URL=http://127.0.0.1:13000 IRRIGATION_TEST_BACKEND=go \
+  go test -count=1 -v -run '^(TestHealth|TestLogs)$' ./test/conformance/
+
+# mit der anonymisierten Datenbank
+docker compose -f test/conformance/env/compose.yaml \
+  -f test/conformance/env/compose.go.yaml \
+  -f test/conformance/env/compose.go-bestand.yaml up -d --wait --force-recreate backend
+IRRIGATION_TEST_URL=http://127.0.0.1:13000 IRRIGATION_TEST_BACKEND=go \
+IRRIGATION_TEST_DATASET=bestand \
+  go test -count=1 -v -run 'TestBestand' ./test/conformance/
+```
+
+In CI baut der Job `conformance-go` den regulaeren Ausdruck fuer `-run` aus
+`go-tests.txt` und prueft die aufgezeichneten Antworten mit
+`check.py --backend go` gegen `openapi.yaml`.
 
 ## Anonymisierte Bestandsdatenbank
 

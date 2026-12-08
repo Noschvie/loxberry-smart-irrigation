@@ -121,7 +121,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 |---|---|---|---|---|---|
 | 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | erledigt | – |
 | 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | in Arbeit (Grundgeruest) | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
-| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | offen | – |
+| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | in Arbeit | siehe [GO-BACKEND.md](GO-BACKEND.md) |
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02) | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | offen | – |
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | offen | – |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | offen | – |
