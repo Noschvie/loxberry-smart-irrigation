@@ -372,7 +372,7 @@ Zeit wie im Node-Backend ausloesen.
   Go-Backend, `go-tests.txt` entfaellt; die OpenAPI-Pruefung verlangt fuer
   Go jede Operation (`--require-all`). Details in
   [GO-BACKEND.md](GO-BACKEND.md), Abschnitt "Restliche Routen".
-- Festlegungen (2026-12-08, zur Bestaetigung im Review):
+- Festlegungen (2026-12-08, mit dem Merge von #35 angenommen):
   1. Statische Seiten (alte GUI, Wall-Panel, Icons, Swagger UI) werden wie
      im Node-Backend ausgeliefert, in das Programm eingebettet; keine
      Verzeichnisauflistung.
@@ -432,7 +432,7 @@ und bestehende Felder unveraendert bleiben.
   `tools/compare-history.py`. Befund des Umstellungstests: Das Node-Backend
   gibt `zones.moisture_updated_at` mit aus, aktualisiert die Spalte aber
   nicht (Folgen in UMSTELLUNG.md, "Rueckfall").
-- Festlegungen (2026-12-08, zur Bestaetigung im Review):
+- Entschieden (2026-12-08, vom Nutzer angenommen):
   1. Keine Kopie, keine Migration: Das Go-Backend bindet die bisherigen
      Verzeichnisse ein (`volumes/data` als `/data`, `volumes/config` als
      `/config`). Rueckfall und erneute Umstellung tauschen nur das Image;
