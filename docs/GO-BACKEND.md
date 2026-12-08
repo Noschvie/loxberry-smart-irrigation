@@ -262,7 +262,7 @@ die Vorgaben 30 bzw. 60.
 |---|---|---|
 | gueltige Messung ueber Schwellwert | uebersprungen | nicht gegossen |
 | gueltige Messung bis Schwellwert | Standarddauer der Zone | 10 Minuten plus 2 je 5 Punkte unter dem Optimalwert, hoechstens 30 |
-| keine, veraltete oder ungueltige Messung | Standarddauer mit Hinweis (E-06) | nicht gegossen, Grund im Log (zur Entscheidung) |
+| keine, veraltete oder ungueltige Messung | Standarddauer mit Hinweis (E-06) | nicht gegossen, Grund im Log (der Sensor ist optional; solche Zonen giessen ueber Zeitplan oder Daily-Check) |
 
 Beide Dauern werden danach saisonal angepasst. Daily-Check und
 Feuchte-Automatik werden in Schritt 6 vom Scheduler ausgeloest; die

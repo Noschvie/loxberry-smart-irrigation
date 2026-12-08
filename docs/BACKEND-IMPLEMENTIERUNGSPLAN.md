@@ -294,6 +294,11 @@ gegen simulierte Geraete erfuellt sind.
   veraltete Messungen 24 Stunden. Daily-Check und Feuchte-Automatik sind
   als Planung fertig und werden in 5.6 vom Scheduler ausgeloest; die
   Akzeptanztests fuer den Daily-Check (BE-06) folgen dort.
+- Entschieden (2026-12-08): Der Feuchtesensor ist optional. Die
+  Feuchte-Automatik giesst ohne gueltige Messung nicht (E-06 gilt fuer den
+  Daily-Check); Grenze fuer veraltete Messungen 24 Stunden fest im Code;
+  Feuchte-Automatik nur fuer aktivierte Zonen; ein Sequenzstart stoppt nicht
+  vorab alle Zonen, der Interlock greift beim ersten laufenden Schritt.
 
 **Unit-Tests:** Tabellengetriebene Tests fuer Bewaesserungsentscheidung
 (0, 100, Schwelle gleich Messwert, fehlender Sensor, Sperren), Saisonanpassung
