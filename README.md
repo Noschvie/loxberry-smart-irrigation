@@ -357,17 +357,21 @@ Developed by Noschvie
 git clone https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation.git
 cd loxberry-smart-irrigation
 
-# Start containers
-docker-compose up -d
+# Start the Go backend (image ghcr.io/noschvie/loxberry-smart-irrigation)
+docker compose up -d
 ```
 
 Web Interface: `http://localhost:8030`
 
 ### Volumes
 
-- `/app/data` - SQLite database
-- `/app/config` - Configuration files
-- `/app/backups` - Backup files
-- `/app/logs` - Log files
+`docker-compose.yml` runs the Go backend ([docs/GO-BACKEND.md](docs/GO-BACKEND.md)):
+
+- `./volumes/data` -> `/data` - SQLite database, exports in `exports/`
+- `./volumes/config` -> `/config` - configuration file `config.json`
+
+Logs go to stdout (`docker compose logs`). Switching an existing Node
+installation to the Go backend and back: [docs/UMSTELLUNG.md](docs/UMSTELLUNG.md)
+(German); the frozen Node backend runs with `docker-compose.node.yml`.
 
 -----

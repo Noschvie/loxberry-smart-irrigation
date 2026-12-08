@@ -1,0 +1,48 @@
+# docker-compose.node.yml: fallback to the frozen Node backend (plan step 9,
+# docs/UMSTELLUNG.md). Same container name, ports and directories as
+# docker-compose.yml, so only one of the two runs at a time:
+#
+#   docker compose down
+#   docker compose -f docker-compose.node.yml up -d
+#
+# The Node image is not published from GitHub: set IRRIGATION_NODE_IMAGE to
+# the image from the own registry, or build it from Dockerfile.node
+# (docker compose -f docker-compose.node.yml up -d --build).
+# Back to Go: docker compose -f docker-compose.node.yml down, chown as in
+# docker-compose.yml, docker compose up -d.
+
+services:
+  smartirrigation:
+    container_name: smart-irrigation
+    image: ${IRRIGATION_NODE_IMAGE:-smart-irrigation-node}
+    build:
+      context: .
+      dockerfile: Dockerfile.node
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - TZ=Europe/Vienna
+      - LANG=de_DE.UTF-8
+      - PORT=3000
+      - WS_PORT=3001
+    ports:
+      # HTTP, Web GUI
+      - "8030:3000"
+      # WebSockets
+      - "3001:3001"
+    networks:
+      - irrigation-network
+    volumes:
+      - ./volumes/config:/app/config
+      - ./volumes/data:/app/data
+      - ./volumes/logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  irrigation-network:
+    driver: bridge

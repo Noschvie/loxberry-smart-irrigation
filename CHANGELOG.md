@@ -9,6 +9,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `docker-compose.yml` runs the Go backend (`ghcr.io/noschvie/loxberry-smart-irrigation`) on the directories of the Node installation; `docker-compose.node.yml` is the fallback to the frozen Node backend. Switch, probe run and fallback: `docs/UMSTELLUNG.md`.
+
+### Added
+- Handover test Node -> Go -> Node -> Go on a copy of the anonymised database (CI job `handover`).
+- `tools/prepare-probe.py`, `tools/compare-history.py` and `deploy/probe/compose.yaml` for the probe run of the Go backend.
+
 ### Documentation
 - Added README documentation for the Tasmota Berry controller files, their peripheral roles, startup loading, and the ADS1115 MQTT device-topic configuration.
 

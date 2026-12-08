@@ -45,6 +45,33 @@ haben keine Aussagekraft); `--include-topics` nimmt sie wieder auf.
 Die Ausgabe und die CSV-Datei enthalten die gefundenen Werte im Klartext:
 lokal verwenden, nicht weitergeben und nicht einchecken.
 
+## prepare-probe.py
+
+Bereitet den Probelauf des Go-Backends vor (Schritt 9,
+[UMSTELLUNG.md](../docs/UMSTELLUNG.md)): Kopie der produktiven Datenbank
+ueber die SQLite-Backup-Schnittstelle (auch bei laufendem Backend
+konsistent) und der Konfiguration, in der Loxone auf den Geraetesimulator
+und MQTT auf den Broker des Probelaufs umgeschrieben werden, sowie dessen
+`mosquitto.conf`. Mit `--bridge` empfaengt der Probe-Broker Feuchte-,
+Befehls- und Sensor-Topics vom produktiven Broker; er sendet nie dorthin.
+
+```sh
+python3 tools/prepare-probe.py --db volumes/data/irrigation.db \
+  --config volumes/config/config.json --out /srv/irrigation-probe --bridge
+```
+
+## compare-history.py
+
+Vergleicht die automatischen Bewaesserungslaeufe zweier Backends ueber
+dieselben Tage (produktives Node-Backend und Go-Probelauf) aus
+`GET /api/history`: Paare aus Zone, Ausloeser und Startzeit (Toleranz drei
+Minuten), andere Dauern, Starts nur eines Backends. Liest nur.
+
+```sh
+python3 tools/compare-history.py --node http://<host>:8030 \
+  --go http://<host>:8031 --since "2026-12-10 00:00"
+```
+
 ## anonymize-db.py
 
 Ersetzt Begriffe in den Namen einer **Datenbankkopie**: `zones.name`,

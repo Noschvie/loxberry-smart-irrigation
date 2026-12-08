@@ -92,6 +92,33 @@ Antworten prueft `check.py --backend go --require-all` gegen
 `openapi.yaml`, jede dokumentierte Operation muss also vorkommen. Die
 `TestTiming*`-Tests laufen im eigenen Job `timing-go`.
 
+## Umstellungstest
+
+Der Umstellungstest (Backend-Plan 5.9, [UMSTELLUNG.md](../../docs/UMSTELLUNG.md))
+laesst Node, Go, wieder Node und wieder Go nacheinander auf denselben
+Daten laufen: benannte Volumes `handover-data` und `handover-config`, angelegt
+wie die Verzeichnisse einer produktiven Installation und gefuellt mit einer
+Kopie der anonymisierten Bestandsdatenbank
+([`env/compose.handover.yaml`](env/compose.handover.yaml),
+[`env/compose.go-handover.yaml`](env/compose.go-handover.yaml)). Vor jedem
+Start des Go-Backends gehen die Dateien wie in der Anleitung an den Benutzer
+10001. `TestHandover` prueft je Phase, dass das Backend Zonen, Sequenzen,
+Zeitplaene, Saisonfaktoren, Einstellungen, Konfiguration und Historie so
+liest, wie das vorige sie hinterlassen hat (das Go-Backend muss jedes Feld des
+Node-Backends liefern), und aendert dann selbst Daten fuer die naechste Phase.
+
+```sh
+test/conformance/env/handover.sh                     # baut die Images
+HANDOVER_NO_BUILD=1 DOCKER="sudo docker" test/conformance/env/handover.sh
+```
+
+| Variable | Bedeutung |
+|---|---|
+| `IRRIGATION_TEST_HANDOVER` | Phase `node-before`, `go`, `node-after` oder `go-again`; schaltet `TestHandover` ein |
+| `IRRIGATION_TEST_HANDOVER_DIR` | Verzeichnis, in dem jede Phase ihren Endstand fuer die naechste ablegt |
+
+In CI laeuft das Skript im Job `handover`.
+
 ## Anonymisierte Bestandsdatenbank
 
 [`env/testdata/bestand.db`](env/testdata/bestand.db) ist die Datenbank einer
