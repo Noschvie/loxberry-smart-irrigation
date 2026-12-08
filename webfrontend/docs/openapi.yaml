@@ -202,13 +202,24 @@ paths:
                   example: 10
       responses:
         '200':
-          description: Zone erfolgreich gestartet
+          description: |
+            Zone gestartet. `confirmed` gibt es nur bei Geraeten mit
+            Rueckmeldung (Tasmota): `false` heisst, der Befehl wurde gesendet,
+            das Geraet hat aber nicht rechtzeitig geantwortet (E-03).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/SwitchResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Start durch einen gleichzeitigen Stopp abgebrochen (Go-Backend)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          $ref: '#/components/responses/SwitchFailed'
         '423':
           description: Wintersperre aktiv
           content:
@@ -239,13 +250,15 @@ paths:
         - $ref: '#/components/parameters/ZoneId'
       responses:
         '200':
-          description: Zone erfolgreich gestoppt
+          description: Zone gestoppt; `confirmed` wie beim Start.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/SwitchResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '502':
+          $ref: '#/components/responses/SwitchFailed'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -352,7 +365,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/StopAllResponse'
+        '502':
+          description: Mindestens eine Zone konnte nicht ausgeschaltet werden (Go-Backend)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopAllResponse'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -369,6 +388,12 @@ paths:
       responses:
         '200':
           description: Alle Zonen und Sequenzen erfolgreich gestoppt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StopAllResponse'
+        '502':
+          description: Mindestens eine Zone konnte nicht ausgeschaltet werden (Go-Backend)
           content:
             application/json:
               schema:
@@ -1731,9 +1756,14 @@ components:
           description: SQLite-Zeitstempel "YYYY-MM-DD HH:MM:SS" (UTC)
     ZoneCreate:
       type: object
+      description: |
+        Go-Backend (BE-03, E-05): Steuerungsart und passendes Ziel werden
+        gemeinsam angelegt; ohne `control_method` oder ohne Ziel der
+        Steuerungsart antwortet es mit 400. Das Node-Backend ignoriert die
+        Steuerungsfelder und legt jede Zone als `tasmota` an.
       required:
         - name
-        - loxone_output
+        - control_method
       properties:
         name:
           type: string
@@ -1741,9 +1771,28 @@ components:
         position:
           type: string
           example: "Gartenfläche"
+        control_method:
+          type: string
+          enum: [loxone, tasmota, mqtt]
         loxone_output:
           type: string
           example: "IrrigationValve1"
+        loxone_input:
+          type: string
+        tasmota_topic:
+          type: string
+        tasmota_relay:
+          type: integer
+          minimum: 1
+          maximum: 32
+        mqtt_control_topic:
+          type: string
+        mqtt_payload_format:
+          type: string
+          enum: [text, json, binary]
+        mqtt_retain:
+          type: integer
+          enum: [0, 1]
         default_duration:
           type: integer
           minimum: 1
@@ -2239,6 +2288,20 @@ components:
           type: string
           example: "Operation erfolgreich"
 
+    SwitchResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Zone 3 gestartet für 10 Minuten"
+        confirmed:
+          type: boolean
+          description: Nur bei Geraeten mit Rueckmeldung (Tasmota); false = nicht bestaetigt (E-03)
+
     StopAllResponse:
       type: object
       properties:
@@ -2248,14 +2311,37 @@ components:
         message:
           type: string
           example: "3 Zonen und 1 Sequenzen gestoppt"
+        error:
+          type: string
+          description: Nur bei Teilfehlern (HTTP 502)
         zones_stopped:
           type: integer
-          description: Anzahl gestoppter Zonen
+          description: |
+            Anzahl der Zonen, an die ein Abschaltbefehl zugestellt wurde
+            (Go-Backend: auch unbestaetigte, siehe unconfirmed_zones).
+            `POST /zones/stopall` liefert das Feld nur bei Teilfehlern.
           example: 3
         sequences_stopped:
           type: integer
-          description: Anzahl gestoppter Sequenzen
+          description: |
+            Anzahl abgebrochener Ablaeufe ausser manuellen Einzelstarts
+            (Sequenzen, Daily-Check, Feuchte-Automatik).
           example: 1
+        unconfirmed_zones:
+          type: array
+          description: Zonen, deren Geraet das Abschalten nicht bestaetigt hat (Go-Backend)
+          items:
+            type: integer
+        failed_zones:
+          type: array
+          description: Zonen, deren Abschaltbefehl fehlschlug (Go-Backend, HTTP 502)
+          items:
+            type: object
+            properties:
+              zone_id:
+                type: integer
+              error:
+                type: string
 
     ErrorResponse:
       type: object
@@ -2279,6 +2365,15 @@ components:
   responses:
     BadRequest:
       description: Fehlerhafte Anfrage
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    SwitchFailed:
+      description: |
+        Schaltbefehl fehlgeschlagen (Go-Backend, BE-02, E-03): Geraet nicht
+        erreichbar, Fehlerantwort, kein Steuerungsziel oder Interlock, weil
+        eine andere Zone nicht nachweislich ausgeschaltet werden konnte.
       content:
         application/json:
           schema:

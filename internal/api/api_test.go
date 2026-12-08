@@ -18,7 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 )
@@ -57,6 +59,12 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, nil)
+}
+
+// newEnvWith serves the routes of the run control too if act is set.
+func newEnvWith(t *testing.T, act actuator.Actuator) *env {
+	t.Helper()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "irrigation.db")
 	db, err := store.Open(context.Background(), dbPath)
@@ -78,8 +86,13 @@ func newEnv(t *testing.T) *env {
 	vienna, _ := time.LoadLocation("Europe/Vienna")
 	logger := slog.New(logbuf.NewHandler(slog.NewJSONHandler(io.Discard, nil), ring, vienna))
 	m := &fakeMQTT{}
+	var ctl *control.Controller
+	if act != nil {
+		ctl = control.New(control.Options{Store: db, Actuators: act, Logger: logger})
+		t.Cleanup(func() { _ = ctl.Close(context.Background()) })
+	}
 	h := NewHandler(Options{
-		Logger: logger, Store: db, Config: cfg, Logs: ring, MQTT: m, WSPort: 3001, Location: vienna,
+		Logger: logger, Store: db, Config: cfg, Logs: ring, MQTT: m, WSPort: 3001, Location: vienna, Control: ctl,
 		// 31 July 22:30 UTC is already August in Vienna.
 		Now: func() time.Time { return time.Date(2026, 7, 31, 22, 30, 0, 0, time.UTC) },
 	})

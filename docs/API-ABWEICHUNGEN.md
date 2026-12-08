@@ -78,6 +78,13 @@ Konformitaetstests markieren das Node-Verhalten als erwartete Abweichung.
 
 ## 5. Gewollte Abweichungen des Go-Backends
 
+Fuer Schritt 4 (#16) ergaenzt `openapi.yaml` die Antworten des Go-Backends:
+HTTP 502 (`SwitchFailed`) bei Start, Stopp und Globalstopp, das Feld
+`confirmed` (`SwitchResponse`, E-03), `unconfirmed_zones`, `failed_zones` und
+`error` in `StopAllResponse` sowie die Steuerungsfelder in `ZoneCreate`
+(Pflicht: `name`, `control_method`). Die Antworten des Node-Backends passen
+weiterhin zum Dokument.
+
 Die aus BE-Items und Entscheidungen folgenden Verhaltensaenderungen (BE-02,
 BE-03, E-05, BE-08 usw.) stehen mit Ist- und Zielverhalten in
 [`test/conformance/README.md`](../test/conformance/README.md) und

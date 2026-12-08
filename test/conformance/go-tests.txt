@@ -28,3 +28,24 @@ TestBestandSequences
 TestBestandSchedules
 TestBestandHistory
 TestBestandSettings
+
+# Step 4 (#16): run control and actuators; creating zones with their
+# control target (BE-03, E-05) is needed by these tests
+TestZonesList
+TestZoneGet
+TestZoneCreate
+TestZoneCreateWithoutControlMethod
+TestZoneCreateInvalid
+TestZoneDelete
+TestZoneControlUpdate
+TestZoneStartStopLoxone
+TestZoneStartDefaultDuration
+TestZoneStartLoxoneFailure
+TestZoneStartTasmota
+TestZoneStartTasmotaUnconfirmed
+TestZoneStartWithoutTarget
+TestZoneStartGenericMQTT
+TestZoneStartInvalid
+TestZoneStartWinterMode
+TestZonesStopAll
+TestOperationsStopAll

@@ -6,10 +6,14 @@ REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
 bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
 Node-Image zurueckwechseln kann.
 
-Stand: Schritt 3 ([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15)),
-Grundgeruest, Konfiguration und Persistenz. Ventile, Ablaeufe, Scheduler,
-Wetter, MQTT und WebSocket folgen in den Schritten 4 bis 7; bis dahin ist das
-Go-Backend nicht fuer den Betrieb gedacht.
+Stand: Schritt 4 ([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16)),
+Ablaufsteuerung und Aktoren, auf Schritt 3
+([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
+Grundgeruest, Konfiguration und Persistenz). Zonen lassen sich anlegen,
+einzeln starten und stoppen und global stoppen. Sequenzen, Daily-Check,
+Scheduler, Wetter, der restliche MQTT-Umfang und WebSocket folgen in den
+Schritten 5 bis 7; bis dahin ist das Go-Backend nicht fuer den Betrieb
+gedacht.
 
 ## Aufbau
 
@@ -21,6 +25,10 @@ Go-Backend nicht fuer den Betrieb gedacht.
 | `internal/store` | SQLite-Datenbank mit dem Schema des Node-Backends, versionierte Migrationen, Repository-Funktionen, Transaktionen (BE-08) |
 | `internal/logbuf` | `slog`-Handler: JSON auf stdout und Ringpuffer der letzten 2000 Zeilen fuer `GET /api/logs` (E-12) |
 | `internal/api` | REST-API unter `/api` mit `net/http` und `http.ServeMux` |
+| `internal/control` | Ablaufsteuerung: einziger Ort, der Ventile schaltet; Interlock, Laeufe mit Lauf-ID und eigenem `context.Context`, Einzel- und Globalstopp (BE-01, BE-02) |
+| `internal/actuator` | Aktoren Loxone (HTTP), Tasmota (MQTT mit Rueckmeldung) und generisches MQTT hinter einer Schnittstelle |
+| `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Zonenstatus |
+| `internal/clock` | Uhr als Schnittstelle; Tests stellen eine kuenstliche Uhr vor, statt Laufzeiten abzuwarten |
 
 ## Betriebsparameter
 
@@ -115,6 +123,78 @@ den phylax-syslog-service (Plan 3.1).
   Speichern der Neustart der MQTT-Verbindung, meldet die API HTTP 500 mit dem
   Hinweis, dass die Konfiguration gespeichert ist.
 
+## Ablaufsteuerung und Aktoren (Schritt 4)
+
+Ventile schaltet nur der Ablaufsteuerer (`internal/control`). Er
+serialisiert alle Schaltbefehle und fuehrt den Ventilzustand im Speicher.
+
+**Laeufe.** Jeder Lauf (manueller Start, spaeter Sequenz, Daily-Check,
+Feuchte-Automatik, Zeitplan) hat eine eindeutige Lauf-ID, einen eigenen
+`context.Context` und eine Liste von Schritten (Zone, Dauer) mit Pause
+dazwischen. Alle Wartezeiten laufen ueber die Uhr-Schnittstelle und sind
+abbrechbar. Ein Lauf schaltet am Ende eines Schritts nur das Ventil ab, das
+er noch besitzt; alte Timer koennen spaetere Laeufe deshalb nicht stoppen.
+Abgeschlossene Laeufe bleiben (50 Stueck) im Speicher; die Ablage in SQLite
+(E-09) und die Abfrage per API folgen mit BE-11.
+
+**Interlock.** Es ist hoechstens ein Ventil offen. Vor jedem Start wird jedes
+andere Ventil abgeschaltet, das nicht nachweislich aus ist. Scheitert das
+oder bestaetigt ein Geraet mit Rueckmeldung das Abschalten nicht, startet
+die neue Zone nicht (HTTP 502, BE-02). Ein Start, der einem laufenden Ablauf
+das Ventil abnimmt, beendet diesen Ablauf; der spaetere Start gewinnt. Ein
+Ablauf in seiner Pause besitzt kein Ventil und laeuft weiter.
+
+**Stoppen.** `POST /api/zones/{id}/stop` bricht den Lauf ab, dem die Zone
+gehoert, auch eine Sequenz oder den Daily-Check (E-04), und sendet den
+Abschaltbefehl auch dann, wenn die Zone nicht als offen bekannt ist.
+`POST /api/operations/stop-all` und `POST /api/zones/stopall` brechen alle
+Laeufe ab und schalten jedes Ventil ab, das nicht nachweislich aus ist,
+einschliesslich der in der Datenbank als aktiv gespeicherten Zonen. Ein
+Stopp waehrend eines laufenden Startbefehls wartet diesen ab und schaltet
+die Zone danach ab. Kuenftige, unabhaengig geplante Laeufe bleiben
+moeglich. Beim Beenden des Programms (SIGTERM) werden ebenfalls alle Laeufe
+abgebrochen und alle Ventile abgeschaltet.
+
+**Ergebnisse der Aktoren (E-03).**
+
+| Steuerungsart | Befehl | Erfolg | Fehler |
+|---|---|---|---|
+| Loxone | `GET http://<host>/dev/sps/io/<ausgang>/<1\|0>` mit Basic-Auth, 5 s | HTTP 2xx und `Code="200"` (soweit vorhanden); keine Rueckmeldung des Ventils | Netzfehler, Zeitueberschreitung, anderer Status oder Code |
+| Tasmota | `cmnd/<topic>/POWER<n>` `ON`/`OFF`, QoS 1 | Geraet meldet den Zustand ueber `stat/<topic>/POWER<n>` oder `RESULT` binnen 3 s: `confirmed:true`; keine Meldung: Erfolg mit `confirmed:false` | nicht verbunden, Senden fehlgeschlagen, Geraet meldet weiterhin den alten Zustand |
+| MQTT | Topic der Zone, `text`/`json`/`binary`, QoS 1, Retain laut Zone | Broker bestaetigt; keine Rueckmeldung des Ventils | nicht verbunden, keine Bestaetigung |
+
+Fehlt das Steuerungsziel, ist Loxone nicht eingerichtet oder MQTT nicht
+verbunden, wird nichts gesendet; der Ventilzustand bleibt dann, wie er war.
+Ein Timeout ist nie eine Geraetebestaetigung. Schlaegt ein Start fehl,
+sendet der Ablaufsteuerer vorsorglich einen Abschaltbefehl.
+
+**Angeforderter und gemeldeter Zustand.** `is_active` in der Datenbank ist
+bei Loxone und MQTT der zugestellte Befehl, bei Tasmota die Meldung des
+Geraets; ein unbestaetigter Tasmota-Befehl aendert `is_active` nicht. Der
+Ablaufsteuerer fuehrt zusaetzlich offene und unklare Ventile; nach einem
+Neustart gelten die als aktiv gespeicherten Zonen als unklar und werden vom
+naechsten Interlock oder Stopp abgeschaltet.
+
+**MQTT.** Die Verbindung entsteht beim Start, wenn `mqtt.enabled` gesetzt
+ist, und nach `POST /api/mqtt/config` neu. Das Backend abonniert
+`stat/+/+` und verarbeitet damit Rueckmeldungen aller Tasmota-Geraete, auch
+spaeter angelegter (Befund NEW-01 des Node-Backends). Nach jedem Verbinden
+fragt es den Zustand aller Tasmota-Relais ab (leere Nachricht an
+`cmnd/<topic>/POWER<n>`). Es veroeffentlicht `<baseTopic>/status/zone/<id>`
+(`ON`/`OFF`) und beim Start `<baseTopic>/detail/zone/<id>` (JSON), beides
+retained, wie das Node-Backend. Feuchtesensoren, Befehle per MQTT,
+Systemstatus und Wintersperre folgen in Schritt 6.
+
+**Zonen anlegen (BE-03, E-05).** `POST /api/zones` legt Steuerungsart und
+Ziel gemeinsam an: `control_method` (`loxone`, `tasmota`, `mqtt`) ist
+Pflicht, ebenso das Ziel der Steuerungsart (`loxone_output`,
+`tasmota_topic` mit `tasmota_relay` 1 bis 32, `mqtt_control_topic` mit
+`mqtt_payload_format`). Sonst antwortet die API mit 400. Antwort und ID
+entsprechen dem Node-Backend. `PUT /api/zones/{id}/control` prueft das
+Ergebnis als Ganzes: Eine Steuerungsart ohne Ziel wird abgelehnt.
+`DELETE /api/zones/{id}` schaltet eine offene Zone vorher ab und loescht sie
+nicht, wenn das scheitert.
+
 ## Routen in Schritt 3
 
 `GET /api/health`, `GET /api/config/ws-port`, `GET /api/logs`,
@@ -127,8 +207,21 @@ den phylax-syslog-service (Plan 3.1).
 `GET /api/seasonal-factors/current`, `PUT /api/seasonal-factors/{month}`,
 `POST /api/seasonal-factors/bulk`.
 
-Bis zum MQTT-Client (Schritt 6) meldet das Backend `mqtt_connected:false`, und
-die Wintersperre wird noch nicht per MQTT veroeffentlicht.
+Die Wintersperre wird noch nicht per MQTT veroeffentlicht (Schritt 6).
+
+## Routen in Schritt 4
+
+`POST /api/zones`, `DELETE /api/zones/{id}`, `PUT /api/zones/{id}/control`,
+`POST /api/zones/{id}/start`, `POST /api/zones/{id}/stop`,
+`POST /api/zones/stopall`, `POST /api/operations/stop-all`.
+
+Erfolgsantworten wie beim Node-Backend; zusaetzlich `confirmed` bei
+Tasmota-Zonen und bei Teilergebnissen `unconfirmed_zones`. Fehler:
+`400` (ungueltige ID, unbekannte Zone, ungueltige Zone), `423`
+(Wintersperre), `502` mit `success:false` und `error` (Schaltbefehl
+fehlgeschlagen, Interlock nicht moeglich; beim Globalstopp zusaetzlich
+`failed_zones` mit `zone_id` und `error`). `sequences_stopped` zaehlt alle
+abgebrochenen Ablaeufe ausser manuellen Einzelstarts.
 
 ## Abweichungen zum Node-Backend
 
@@ -141,6 +234,14 @@ die Wintersperre wird noch nicht per MQTT veroeffentlicht.
 | `GET /api/settings/control-methods` | HTTP 500 (NODE-01) | 200 wie dokumentiert |
 | Ungueltige Konfigurationsdatei | Start mit leerer Konfiguration | kein Start |
 | Aktueller Monat der Saisonfaktoren | Zeitzone des Containers (`TZ`) | `IRRIGATION_TIMEZONE` (E-08) |
+| Schaltfehler beim Start/Stopp | Erfolg, Zone als aktiv gespeichert (BE-02) | HTTP 502, `success:false`, Zone bleibt inaktiv |
+| Tasmota ohne Rueckmeldung | Erfolg ohne Hinweis | Erfolg mit `confirmed:false` (E-03) |
+| Interlock | alte Zone wird in der Datenbank auch bei Fehlschlag als aus gefuehrt | neue Zone startet nur, wenn die alte nachweislich aus ist |
+| Globalstopp | Daily-Check und laufende Sequenzschritte laufen weiter (BE-01) | alle Laeufe abgebrochen; Teilfehler als HTTP 502 mit `failed_zones` |
+| Einzelstopp einer Zone aus einem Ablauf | nur die Zone | der ganze Ablauf (E-04) |
+| Programmende | Ventile bleiben offen | alle Ventile werden abgeschaltet |
+| `POST /api/zones` | ignoriert Steuerungsart, legt `tasmota` ohne Topic an (BE-03) | Steuerungsart und Ziel Pflicht, sonst 400 (E-05) |
+| Tasmota-Rueckmeldungen | nur fuer beim Verbinden bekannte Geraete (NEW-01) | fuer alle Geraete |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.

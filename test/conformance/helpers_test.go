@@ -35,14 +35,16 @@ func unique(prefix string) string {
 }
 
 // newZone creates a zone with the given control target and removes it at
-// the end of the test. The target is set with PUT /zones/{id}/control,
-// because the Node backend ignores control fields on creation (BE-03).
+// the end of the test. The target is sent on creation, which the Go backend
+// requires (BE-03, E-05), and set again with PUT /zones/{id}/control,
+// because the Node backend ignores control fields on creation.
 func (e *Env) newZone(t *testing.T, spec zoneSpec) int64 {
 	t.Helper()
 	name := unique("zone")
-	body := map[string]any{"name": name, "position": 900, "control_method": spec.Method}
-	if spec.LoxoneOutput != "" {
-		body["loxone_output"] = spec.LoxoneOutput
+	ctl := spec.control()
+	body := map[string]any{"name": name, "position": 900}
+	for k, v := range ctl {
+		body[k] = v
 	}
 	r := e.Call(t, "POST /zones", body).Expect(t, 200)
 	id := r.Object(t).Int(t, "id")
@@ -50,7 +52,12 @@ func (e *Env) newZone(t *testing.T, spec zoneSpec) int64 {
 		e.Call(t, "POST /zones/{id}/stop", nil, id)
 		e.Call(t, "DELETE /zones/{id}", nil, id)
 	})
+	e.Call(t, "PUT /zones/{id}/control", ctl, id).Expect(t, 200)
+	return id
+}
 
+// control returns the control fields of the zone.
+func (spec zoneSpec) control() map[string]any {
 	ctl := map[string]any{"control_method": spec.Method}
 	switch spec.Method {
 	case MethodLoxone:
@@ -70,8 +77,7 @@ func (e *Env) newZone(t *testing.T, spec zoneSpec) int64 {
 		}
 		ctl["mqtt_payload_format"] = format
 	}
-	e.Call(t, "PUT /zones/{id}/control", ctl, id).Expect(t, 200)
-	return id
+	return ctl
 }
 
 // loxoneZone creates a Loxone zone with a unique output.
