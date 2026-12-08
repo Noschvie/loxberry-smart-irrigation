@@ -130,7 +130,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | erledigt | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
 | 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
-| 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | PR_PLACEHOLDER |
+| 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/loxberry-smart-irrigation/pull/36) |
 | 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
 
 Die Backend-Portierung kann parallel zum Viewer laufen, da beide nur ueber
