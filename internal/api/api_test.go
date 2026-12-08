@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,12 +36,16 @@ const testConfig = `{
 }`
 
 type fakeMQTT struct {
+	winter    []bool
 	connected bool
 	applied   []appconfig.MQTT
 	err       error
 }
 
 func (f *fakeMQTT) Connected() bool { return f.connected }
+func (f *fakeMQTT) WinterMode(_ context.Context, on bool) {
+	f.winter = append(f.winter, on)
+}
 func (f *fakeMQTT) Apply(_ context.Context, c appconfig.MQTT) error {
 	f.applied = append(f.applied, c)
 	return f.err
@@ -55,6 +60,8 @@ type env struct {
 	cfgPath string
 	ring    *logbuf.Ring
 	mqtt    *fakeMQTT
+	reloads *atomic.Int32
+	weather *weatherFake
 }
 
 func newEnv(t *testing.T) *env {
@@ -91,12 +98,16 @@ func newEnvWith(t *testing.T, act actuator.Actuator) *env {
 		ctl = control.New(control.Options{Store: db, Actuators: act, Logger: logger})
 		t.Cleanup(func() { _ = ctl.Close(context.Background()) })
 	}
+	reloads := &atomic.Int32{}
+	wf := newWeatherFake(t, cfg, vienna)
 	h := NewHandler(Options{
 		Logger: logger, Store: db, Config: cfg, Logs: ring, MQTT: m, WSPort: 3001, Location: vienna, Control: ctl,
 		// 31 July 22:30 UTC is already August in Vienna.
-		Now: func() time.Time { return time.Date(2026, 7, 31, 22, 30, 0, 0, time.UTC) },
+		Now:                func() time.Time { return time.Date(2026, 7, 31, 22, 30, 0, 0, time.UTC) },
+		OnSchedulesChanged: func() { reloads.Add(1) },
+		Weather:            wf.svc,
 	})
-	return &env{t: t, h: h, db: db, dbPath: dbPath, cfg: cfg, cfgPath: cfgPath, ring: ring, mqtt: m}
+	return &env{t: t, h: h, db: db, dbPath: dbPath, cfg: cfg, cfgPath: cfgPath, ring: ring, mqtt: m, reloads: reloads, weather: wf}
 }
 
 type resp struct {
@@ -416,6 +427,9 @@ func TestWinterModeAndDailyCheck(t *testing.T) {
 	if o["success"] != true || wm["enabled"] != true || wm["activatedAt"] != "2026-07-31T22:30:00.000Z" {
 		t.Errorf("winter mode on %v", o)
 	}
+	if len(e.mqtt.winter) != 1 || !e.mqtt.winter[0] {
+		t.Errorf("winter mode published %v", e.mqtt.winter)
+	}
 	expect(t, e.do("POST", "/api/settings/winter-mode", map[string]any{"enabled": "yes"}), 400)
 	expect(t, e.do("POST", "/api/settings/winter-mode", map[string]any{}), 400)
 
@@ -426,6 +440,9 @@ func TestWinterModeAndDailyCheck(t *testing.T) {
 	o = expect(t, e.do("POST", "/api/settings/daily-check", map[string]any{"enabled": true, "time": "05:15", "mode": "sequence", "sequence_id": 3}), 200).object(t)
 	if o["success"] != true || o["config"].(map[string]any)["time"] != "05:15" {
 		t.Errorf("save %v", o)
+	}
+	if e.reloads.Load() != 1 {
+		t.Errorf("scheduler reloads %d after saving the daily check", e.reloads.Load())
 	}
 	o = expect(t, e.do("GET", "/api/settings/daily-check", nil), 200).object(t)
 	if o["enabled"] != true || o["time"] != "05:15" || o["mode"] != "sequence" || o["sequence_id"] != 3.0 {

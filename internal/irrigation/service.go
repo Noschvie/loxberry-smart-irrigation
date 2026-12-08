@@ -18,9 +18,12 @@ var ErrSequenceNotFound = errors.New("Sequenz nicht gefunden")
 // Runner starts runs; *control.Controller implements it.
 type Runner interface {
 	StartRun(spec control.RunSpec) (string, error)
+	// Wait waits until a run has finished and returns its status.
+	Wait(ctx context.Context, id string) (control.RunStatus, error)
 }
 
-// Service starts sequences through the run control with the seasonal
+// Service starts sequences and the automations (daily check, schedules,
+// moisture automation) through the run control with the seasonal
 // adjustment of the current month.
 type Service struct {
 	Store    *store.Store
@@ -28,6 +31,13 @@ type Service struct {
 	Location *time.Location // time zone of the current month (E-08)
 	Now      func() time.Time
 	Logger   *slog.Logger
+	// Weather decides whether the automations may water; nil: always.
+	Weather Weather
+	// Results receives the result of the daily check (MQTT); nil: none.
+	Results ResultPublisher
+	// MoistureMaxAge: older moisture measurements are stale (BE-05);
+	// DefaultMoistureMaxAge if 0.
+	MoistureMaxAge time.Duration
 }
 
 func (s *Service) now() time.Time {
@@ -74,6 +84,10 @@ type SequenceRun struct {
 // Skipped steps are part of the run with their reason. The winter lock is
 // checked by the run control at every step.
 func (s *Service) StartSequence(ctx context.Context, id int64, t control.Trigger) (SequenceRun, error) {
+	return s.startSequence(ctx, id, control.KindSequence, t)
+}
+
+func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind, t control.Trigger) (SequenceRun, error) {
 	seq, found, err := s.Store.Sequence(ctx, id)
 	if err != nil {
 		return SequenceRun{}, err
@@ -93,7 +107,7 @@ func (s *Service) StartSequence(ctx context.Context, id int64, t control.Trigger
 		}
 	}
 	runID, err := s.Runner.StartRun(control.RunSpec{
-		Kind:       control.KindSequence,
+		Kind:       kind,
 		SequenceID: seq.ID,
 		Steps:      steps,
 		Pause:      SequencePause,

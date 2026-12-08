@@ -25,6 +25,7 @@ import (
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
 )
 
 // MQTT is the MQTT connection as far as the API needs it. Until the MQTT
@@ -35,6 +36,8 @@ type MQTT interface {
 	// Apply restarts the connection with the saved settings, or stops it
 	// if MQTT is disabled.
 	Apply(ctx context.Context, cfg appconfig.MQTT) error
+	// WinterMode publishes the retained winter lock status.
+	WinterMode(ctx context.Context, enabled bool)
 }
 
 // NoMQTT is never connected.
@@ -45,6 +48,9 @@ func (NoMQTT) Connected() bool { return false }
 
 // Apply does nothing.
 func (NoMQTT) Apply(context.Context, appconfig.MQTT) error { return nil }
+
+// WinterMode does nothing.
+func (NoMQTT) WinterMode(context.Context, bool) {}
 
 // Options of the API handler.
 type Options struct {
@@ -61,11 +67,14 @@ type Options struct {
 	Irrigation *irrigation.Service
 	// MoistureMaxAge: older moisture measurements are stale (BE-05).
 	MoistureMaxAge time.Duration
-	// OnSchedulesChanged is called after a schedule or sequence changed
-	// (scheduler reload, plan 5.6).
+	// OnSchedulesChanged is called after a schedule or the daily check
+	// settings changed (scheduler reload, plan 5.6).
 	OnSchedulesChanged func()
-	WSPort             int
-	Location           *time.Location // time zone of the current month (E-08)
+	// Weather serves /api/weather; without it those routes are not
+	// served.
+	Weather  *weather.Service
+	WSPort   int
+	Location *time.Location // time zone of the current month (E-08)
 	// MaxRequestBytes limits request bodies.
 	MaxRequestBytes int64
 	// Now returns the current time; tests set it.
@@ -143,6 +152,17 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/operations/stop-all", s.stopAll)
 		mux.HandleFunc("POST /api/sequences/{id}/start", s.startSequence)
 		mux.HandleFunc("POST /api/schedules/{id}/run", s.runSchedule)
+	}
+
+	if s.Weather != nil {
+		mux.HandleFunc("GET /api/weather/status", s.weatherStatus)
+		mux.HandleFunc("POST /api/weather/test", s.weatherTest)
+		mux.HandleFunc("GET /api/weather/current", s.weatherCurrent)
+		mux.HandleFunc("GET /api/weather/forecast", s.weatherForecast)
+		mux.HandleFunc("GET /api/weather/forecast-hourly", s.weatherForecastHourly)
+		mux.HandleFunc("GET /api/weather/complete", s.weatherComplete)
+		mux.HandleFunc("POST /api/weather/refresh", s.weatherRefresh)
+		mux.HandleFunc("POST /api/weather/clear-cache", s.weatherClearCache)
 	}
 
 	mux.HandleFunc("GET /api/seasonal-factors", s.seasonalFactors)

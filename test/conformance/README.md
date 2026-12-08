@@ -48,7 +48,7 @@ docker compose -f test/conformance/env/compose.yaml down -v
 | `IRRIGATION_TEST_WS_URL` | WebSocket-URL |
 | `IRRIGATION_TEST_DEVICESIM_URL` | Steuer-API des Simulators; Tests mit Geraetewirkung werden ohne sie uebersprungen |
 | `IRRIGATION_TEST_BACKEND` | `node` (Standard) oder `go`; waehlt die erwarteten Abweichungen |
-| `IRRIGATION_TEST_TIMING` | `1` schaltet die `TestTiming*`-Tests ein (Zeitplaene, Daily-Check, BE-01; etwa acht Minuten) |
+| `IRRIGATION_TEST_TIMING` | `1` schaltet die `TestTiming*`-Tests ein (Zeitplaene, Daily-Check, BE-01, BE-06; etwa zehn Minuten) |
 | `IRRIGATION_TEST_DATASET` | `bestand`, wenn das Backend mit der anonymisierten Datenbank gestartet wurde; schaltet die `TestBestand*`-Tests ein |
 | `IRRIGATION_TEST_RECORD_DIR` | schreibt jede Antwort nach `<dir>/<backend>.jsonl` fuer die OpenAPI-Pruefung |
 | `IRRIGATION_CONFORMANCE_BACKEND_IMAGE` | (Compose) fertiges Backend-Image statt Build aus `Dockerfile.node` |
@@ -170,6 +170,7 @@ fuer beide Backends gleich.
 | `TestTimingSchedule` | Zeitplan startet seine Sequenz zur geplanten Minute; unter Wintersperre nicht; nach `stop-all` laeuft der naechste geplante Start trotzdem (BE-01) |
 | `TestTimingSequenceRestart` | BE-01: Sequenz zweimal gestartet, dann `stop-all`: keine weitere Zone |
 | `TestTimingDailyCheckStop` | BE-01: `stop-all` waehrend des Daily-Checks (Einzelzonen): keine weitere Zone |
+| `TestTimingDailyCheckSeasonZero` | BE-06: Saisonfaktor 0 %: der Daily-Check (Einzelzonen) startet keine Zone und protokolliert den Grund |
 
 Die Tests nutzen `stop-all` und setzen die Feuchte der uebrigen Zonen auf
 100 %, damit der Daily-Check nur die Testzonen giesst. Sie laufen deshalb

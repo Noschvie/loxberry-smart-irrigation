@@ -144,10 +144,16 @@ func (e *Env) restartMQTT(t *testing.T) {
 // previous factor at the end of the test.
 func (e *Env) fullSeason(t *testing.T) {
 	t.Helper()
+	e.season(t, 1)
+}
+
+// season sets the factor of the current month for the test.
+func (e *Env) season(t *testing.T, factor float64) {
+	t.Helper()
 	cur := e.Call(t, "GET /seasonal-factors/current", nil).Expect(t, 200).Object(t)
 	month := cur.Int(t, "month")
 	prev := cur.Float(t, "factor")
-	e.Call(t, "PUT /seasonal-factors/{month}", map[string]any{"factor": 1.0}, month).Expect(t, 200)
+	e.Call(t, "PUT /seasonal-factors/{month}", map[string]any{"factor": factor}, month).Expect(t, 200)
 	t.Cleanup(func() {
 		e.Call(t, "PUT /seasonal-factors/{month}", map[string]any{"factor": prev}, month)
 	})

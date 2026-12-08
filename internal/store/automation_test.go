@@ -75,11 +75,14 @@ func TestZoneMoisture(t *testing.T) {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 6, 1, 6, 0, 0, 0, time.FixedZone("CEST", 2*3600))
-	if err := s.SetZoneMoisture(ctx, a, 0, at); err != nil {
-		t.Fatal(err)
+	if name, found, err := s.SetZoneMoisture(ctx, a, 0, at); err != nil || !found || name != "A" {
+		t.Fatalf("SetZoneMoisture = %q %v %v", name, found, err)
 	}
-	if err := s.SetZoneMoisture(ctx, a, 101, at); !isValidationErr(err) {
+	if _, _, err := s.SetZoneMoisture(ctx, a, 101, at); !isValidationErr(err) {
 		t.Errorf("101: %v", err)
+	}
+	if _, found, err := s.SetZoneMoisture(ctx, 99999, 50, at); err != nil || found {
+		t.Errorf("unknown zone: %v %v", found, err)
 	}
 	zs, err := s.EnabledZones(ctx)
 	if err != nil {

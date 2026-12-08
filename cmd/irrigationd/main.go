@@ -33,9 +33,13 @@ import (
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/config"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/mqtt"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/scheduler"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/ws"
 )
 
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
@@ -125,15 +129,18 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 	// Valves are switched only by the run control (plan 5.4). Tasmota
 	// feedback reaches the waiting command first, then the valve state.
 	feedback := actuator.NewFeedbackHub()
+	hub := ws.NewHub(logger.With("component", "websocket"))
 	var ctl *control.Controller
 	var mq *mqtt.Client
+	var in *inbound
 	mq = mqtt.New(mqtt.Options{
-		Logger: logger.With("component", "mqtt"),
-		OnMessage: func(ctx context.Context, m mqtt.Message) {
-			for _, rep := range actuator.ParseStat(m.Topic, m.Payload) {
-				feedback.Report(rep)
-				ctl.DeviceFeedback(ctx, rep)
-			}
+		Logger:    logger.With("component", "mqtt"),
+		Version:   version,
+		OnMessage: func(ctx context.Context, m mqtt.Message) { in.handle(ctx, m) },
+		OnStatus:  func(connected bool) { hub.Broadcast(ws.MQTTStatus(connected)) },
+		WinterMode: func(ctx context.Context) (bool, error) {
+			wm, err := db.WinterMode(ctx)
+			return wm.Enabled, err
 		},
 		OnConnect: func(ctx context.Context) {
 			zs, err := db.TasmotaZoneTargets(ctx)
@@ -156,8 +163,10 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 			store.MethodMQTT:    &actuator.GenericMQTT{Pub: mq},
 		},
 		Logger: logger.With("component", "control"),
-		Status: mq,
+		Status: statusFanout{mq: mq, hub: hub},
 	})
+	in = &inbound{db: db, ctl: ctl, feedback: feedback, hub: hub, base: mq.BaseTopic, now: time.Now,
+		log: logger.With("component", "mqtt")}
 	if err := ctl.Recover(ctx); err != nil {
 		logger.Error("database", "op", "active zones", "error", err)
 		return 1
@@ -166,17 +175,52 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		logger.Error("MQTT not started", "error", err)
 	}
 
+	// Weather, automations and scheduler (plan 5.6).
+	wx := weather.NewService(appCfg.Get)
+	wx.Log = db
+	wx.Location = cfg.Timezone
+	wx.Logger = logger.With("component", "weather")
+	irr := &irrigation.Service{Store: db, Runner: ctl, Location: cfg.Timezone, Logger: logger.With("component", "automation"),
+		Weather: wx, Results: mq}
+	sched := scheduler.New(nil, logger.With("component", "scheduler"))
+	auto := &automations{sched: sched, db: db, irr: irr, wx: wx, loc: cfg.Timezone, log: logger.With("component", "scheduler")}
+	auto.start(ctx)
+	go wx.Fetch(ctx) // initial weather data, as the Node backend
+
 	handler := api.NewHandler(api.Options{
-		Logger:          logger.With("component", "api"),
-		Store:           db,
-		Config:          appCfg,
-		Logs:            ring,
-		MQTT:            mq,
-		Control:         ctl,
-		WSPort:          cfg.WSPort,
-		Location:        cfg.Timezone,
-		MaxRequestBytes: cfg.MaxRequestBytes,
+		Logger:             logger.With("component", "api"),
+		Store:              db,
+		Config:             appCfg,
+		Logs:               ring,
+		MQTT:               mq,
+		Control:            ctl,
+		Irrigation:         irr,
+		Weather:            wx,
+		OnSchedulesChanged: func() { auto.reload(context.Background()) },
+		WSPort:             cfg.WSPort,
+		Location:           cfg.Timezone,
+		MaxRequestBytes:    cfg.MaxRequestBytes,
 	})
+	wsSrv := &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.WSPort),
+		Handler:           hub,
+		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+	wsLn, err := net.Listen("tcp", wsSrv.Addr)
+	if err != nil {
+		logger.Error("WebSocket server", "addr", wsSrv.Addr, "error", err)
+		_ = sched.Close(ctx)
+		_ = ctl.Close(ctx)
+		mq.Close(ctx)
+		return 1
+	}
+	logger.Info("WebSocket server started", "addr", wsLn.Addr().String())
+	go func() {
+		if err := wsSrv.Serve(wsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("WebSocket server stopped", "error", err)
+		}
+	}()
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           handler,
@@ -189,14 +233,20 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		logger.Error("server stopped with error", "error", err)
 		code = 1
 	}
-	// Abort every run and switch every valve off before the connections
-	// close; the Node backend left open valves running.
+	// Stop the scheduler, abort every run and switch every valve off
+	// before the connections close; the Node backend left open valves
+	// running.
 	closeCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
+	if err := sched.Close(closeCtx); err != nil {
+		logger.Warn("scheduler jobs still running on shutdown", "error", err)
+	}
 	if err := ctl.Close(closeCtx); err != nil {
 		logger.Error("valves not switched off on shutdown", "error", err)
 		code = 1
 	}
+	hub.Close()
+	_ = wsSrv.Shutdown(closeCtx)
 	mq.Close(closeCtx)
 	return code
 }

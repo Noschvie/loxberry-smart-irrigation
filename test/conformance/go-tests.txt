@@ -68,3 +68,23 @@ TestScheduleValidation
 TestScheduleRun
 # Timing job (IRRIGATION_TEST_TIMING=1), BE-01
 TestTimingSequenceRestart
+
+# Step 6 (#18): scheduler, weather, MQTT and WebSocket (BE-06 acceptance
+# test of the daily check, BE-10 time zone)
+TestWeatherStatus
+TestWeatherCurrent
+TestWeatherForecast
+TestWeatherForecastHourly
+TestWeatherComplete
+TestWeatherRefreshAndCache
+TestWeatherUnavailable
+TestWeatherTest
+TestMQTTStatus
+TestMQTTConfig
+TestMQTTMoistureSensor
+TestWebSocketZoneUpdate
+TestWebSocketMoistureUpdate
+# Timing job: schedules and daily check on the backend clock
+TestTimingSchedule
+TestTimingDailyCheckStop
+TestTimingDailyCheckSeasonZero

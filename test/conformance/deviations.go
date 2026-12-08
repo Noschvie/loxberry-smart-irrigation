@@ -108,6 +108,12 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-06-DAILY-CHECK-SEASON", Issue: "BE-06 (#6), E-07",
+		Summary:  "a seasonal factor of 0 % still waters every zone of the daily check in single-zone mode for at least one minute",
+		Target:   "factor 0 % (and below 10 %) waters no zone; the reason is logged",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "BE-01-DAILY-CHECK", Issue: "BE-01 (#1)",
 		Summary:  "stop-all does not abort the daily check in single-zone mode: it starts the next zone after the waiting time",
 		Target:   "stop-all aborts the daily check; no zone starts afterwards",

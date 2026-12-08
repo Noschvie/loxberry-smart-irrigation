@@ -350,8 +350,7 @@ func (s *server) postWinterMode(w http.ResponseWriter, r *http.Request) {
 		failure(w, http.StatusInternalServerError, "Wintersperre konnte nicht gespeichert werden")
 		return
 	}
-	// The retained MQTT status of the winter mode follows with the MQTT
-	// client (plan 5.6).
+	s.MQTT.WinterMode(r.Context(), enabled)
 	msg := "🌱 Wintersperre deaktiviert"
 	if enabled {
 		msg = "❄️ Wintersperre aktiviert"
@@ -379,8 +378,8 @@ func (s *server) getDailyCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// postDailyCheck stores the daily check settings in one transaction. The
-// scheduler that uses them follows in plan 5.6.
+// postDailyCheck stores the daily check settings in one transaction and
+// reschedules the daily check.
 func (s *server) postDailyCheck(w http.ResponseWriter, r *http.Request) {
 	body, status, err := readBody(r)
 	if err != nil {
@@ -419,6 +418,7 @@ func (s *server) postDailyCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.Logger.Info("daily check settings saved")
+	s.schedulesChanged()
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "Einstellungen gespeichert", "config": cfg})
 }
 

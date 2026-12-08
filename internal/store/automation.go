@@ -93,15 +93,19 @@ func boolInt(b bool) int {
 }
 
 // SetZoneMoisture stores a moisture measurement of a zone and when it was
-// received (BE-05). The MQTT handler (plan 5.6) calls it for every valid
-// sensor value.
-func (s *Store) SetZoneMoisture(ctx context.Context, id int64, moisture int64, at time.Time) error {
+// received (BE-05). It returns the name of the zone; found is false if the
+// zone does not exist.
+func (s *Store) SetZoneMoisture(ctx context.Context, id int64, moisture int64, at time.Time) (name string, found bool, err error) {
 	if moisture < 0 || moisture > 100 {
-		return invalid("Feuchtigkeit muss zwischen 0 und 100 liegen")
+		return "", false, invalid("Feuchtigkeit muss zwischen 0 und 100 liegen")
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE zones SET moisture = ?, moisture_updated_at = ? WHERE id = ?`,
-		moisture, at.UTC().Format(time.RFC3339), id)
-	return err
+	var n sql.NullString
+	err = s.db.QueryRowContext(ctx, `UPDATE zones SET moisture = ?, moisture_updated_at = ? WHERE id = ? RETURNING name`,
+		moisture, at.UTC().Format(time.RFC3339), id).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return n.String, err == nil, err
 }
 
 // AutomationZone is what the automations need of a zone.

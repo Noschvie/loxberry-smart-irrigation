@@ -200,6 +200,10 @@ func (f *fakeRunner) StartRun(spec control.RunSpec) (string, error) {
 	return "run-1", nil
 }
 
+func (f *fakeRunner) Wait(context.Context, string) (control.RunStatus, error) {
+	return control.RunStatus{}, nil
+}
+
 func TestStartSequence(t *testing.T) {
 	ctx := context.Background()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "irrigation.db"))

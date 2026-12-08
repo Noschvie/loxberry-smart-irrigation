@@ -3,9 +3,9 @@
 // Package irrigation is the domain logic of the backend (plan 5.5): the
 // watering decision from soil moisture (BE-05, E-06), the seasonal
 // adjustment of durations (BE-06, E-07) and the plans of sequences, the
-// daily check and the moisture automation. Runs are executed by the run
-// control (package control); the triggers (scheduler, weather) follow in
-// plan step 5.6.
+// daily check and the moisture automation, and running them (automation.go).
+// Runs are executed by the run control (package control); the scheduler
+// (package scheduler) triggers them at their times (plan 5.6).
 package irrigation
 
 import (
