@@ -19,7 +19,8 @@ func TestMain(m *testing.M) {
 		}
 	}
 	code := m.Run()
-	if e != nil {
+	// The handover test (TestHandover) exercises no deviation.
+	if e != nil && os.Getenv("IRRIGATION_TEST_HANDOVER") == "" {
 		fmt.Println()
 		fmt.Print(deviationSummary(e.Backend))
 	}

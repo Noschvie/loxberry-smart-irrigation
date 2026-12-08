@@ -128,9 +128,9 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | erledigt | [#32](https://github.com/Noschvie/loxberry-smart-irrigation/pull/32) |
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
-| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | in Arbeit | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
+| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | erledigt | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
 | 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
-| 9 | Paritaet, Umstellung und Rueckfall | 7; Viewer-Abnahme fuer den gemeinsamen Betrieb | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | offen | – |
+| 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/loxberry-smart-irrigation/pull/36) |
 | 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
 
 Die Backend-Portierung kann parallel zum Viewer laufen, da beide nur ueber
@@ -372,7 +372,7 @@ Zeit wie im Node-Backend ausloesen.
   Go-Backend, `go-tests.txt` entfaellt; die OpenAPI-Pruefung verlangt fuer
   Go jede Operation (`--require-all`). Details in
   [GO-BACKEND.md](GO-BACKEND.md), Abschnitt "Restliche Routen".
-- Festlegungen (2026-12-08, zur Bestaetigung im Review):
+- Festlegungen (2026-12-08, mit dem Merge von #35 angenommen):
   1. Statische Seiten (alte GUI, Wall-Panel, Icons, Swagger UI) werden wie
      im Node-Backend ausgeliefert, in das Programm eingebettet; keine
      Verzeichnisauflistung.
@@ -422,6 +422,44 @@ und bestehende Felder unveraendert bleiben.
   bleiben gleich, Viewer und Automationen benoetigen keine Aenderung.
 - Backup vor der Umstellung; Rueckfall auf das Node-Image (ausserhalb dieses
   Repositorys gebaut) erprobt.
+
+- Umsetzung (2026-12-08): Anleitung [UMSTELLUNG.md](UMSTELLUNG.md);
+  `docker-compose.yml` startet das Go-Backend auf den Verzeichnissen der
+  Node-Installation, `docker-compose.node.yml` den Rueckfall; Umstellungstest
+  `TestHandover` mit `test/conformance/env/handover.sh` (CI-Job `handover`:
+  Node -> Go -> Node -> Go auf einer Kopie der Bestandsdatenbank);
+  Probelauf mit `deploy/probe/compose.yaml`, `tools/prepare-probe.py` und
+  `tools/compare-history.py`. Befund des Umstellungstests: Das Node-Backend
+  gibt `zones.moisture_updated_at` mit aus, aktualisiert die Spalte aber
+  nicht (Folgen in UMSTELLUNG.md, "Rueckfall").
+- Entschieden (2026-12-08, vom Nutzer angenommen):
+  1. Keine Kopie, keine Migration: Das Go-Backend bindet die bisherigen
+     Verzeichnisse ein (`volumes/data` als `/data`, `volumes/config` als
+     `/config`). Rueckfall und erneute Umstellung tauschen nur das Image;
+     Daten der Go-Zeit bleiben beim Rueckfall erhalten.
+  2. Vor jedem Start des Go-Backends nach einem Node-Lauf gehen beide
+     Verzeichnisse an den Benutzer 10001 (`chown -R`); das Image bleibt
+     ohne Root-Rechte, das Node-Backend (root) arbeitet weiter darauf.
+  3. `docker-compose.yml` im Repository startet ab jetzt das Go-Image
+     (`latest`, mit `IRRIGATION_IMAGE_TAG` festzuhalten);
+     `docker-compose.node.yml` startet fuer den Rueckfall das Node-Image
+     aus der eigenen Registry (`IRRIGATION_NODE_IMAGE`) oder baut es aus
+     `Dockerfile.node`.
+  4. Produktiv laeuft ein Release-Image. Erstes Go-Release: `v4.0.0`
+     (das Node-Backend fuehrte zuletzt 3.0.0; die entschiedenen
+     Korrekturen der Fehlersemantik sind inkompatible Aenderungen).
+  5. Probelauf mindestens drei Tage mit je einem Zeitplanlauf und einem
+     Daily-Check, gegen simulierte Geraete, mit echtem Wetter und den
+     Sensorwerten des produktiven Brokers ueber eine nur empfangende
+     Bridge; jede Abweichung im Laufvergleich muss in GO-BACKEND.md
+     stehen, sonst wird sie vor der Umstellung behoben.
+  6. Die Umstellung wartet nicht auf den neuen Viewer: Alte Web-GUI und
+     Wall-Panel liefert das Go-Backend selbst aus (Schritt 7).
+  7. Node-Image und `docker-compose.node.yml` bleiben fuer den Rueckfall
+     bis zum Ende der Bewaehrung (Vorschlag: vier Wochen ohne Rueckfall);
+     danach Schritt 10.
+  8. Der Umstellungstest laeuft in CI bei jedem Pull Request, solange
+     Schritt 10 das Node-Backend nicht entfernt hat.
 
 **Fertig, wenn:** Umstellung und Rueckfall in der Testinstallation erprobt und
 dokumentiert sind und das Go-Backend produktiv laeuft.

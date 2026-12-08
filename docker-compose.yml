@@ -1,24 +1,31 @@
-# docker-compose.yml
-
-# docker compose stop smartirrigation ; docker compose rm -f smartirrigation ; docker compose up -d smartirrigation
-# docker compose stop ; docker compose rm -f ; docker compose up -d
+# docker-compose.yml: Go backend (irrigationd), plan step 9.
+#
+# Uses the directories of the former Node installation unchanged:
+#   ./volumes/data    database          (Node: /app/data,   Go: /data)
+#   ./volumes/config  config.json       (Node: /app/config, Go: /config)
+# Before every start of the Go backend after the Node backend ran on these
+# directories, hand them to the user of the image (docs/UMSTELLUNG.md):
+#   sudo chown -R 10001:10001 volumes/data volumes/config
+# Fallback to the Node backend: docker-compose.node.yml on the same
+# directories.
+#
+# docker compose up -d
+# docker compose pull && docker compose up -d     (new image)
 
 # http://bullendorf.sieben.neunzehn.at:8030/wall-panel/
 
 services:
   smartirrigation:
     container_name: smart-irrigation
-    # Node backend (frozen); the Go backend is built from Dockerfile.
-    build:
-      context: .
-      dockerfile: Dockerfile.node
+    image: ghcr.io/noschvie/loxberry-smart-irrigation:${IRRIGATION_IMAGE_TAG:-latest}
     restart: unless-stopped
+    read_only: true
     environment:
-      - NODE_ENV=production
       - TZ=Europe/Vienna
-      - LANG=de_DE.UTF-8
-      - PORT=3000
-      - WS_PORT=3001
+      - IRRIGATION_TIMEZONE=Europe/Vienna
+      - IRRIGATION_DB_PATH=/data/irrigation.db
+      - IRRIGATION_CONFIG_FILE=/config/config.json
+      - IRRIGATION_EXPORT_DIR=/data/exports
     ports:
       # HTTP, Web GUI
       - "8030:3000"
@@ -27,15 +34,11 @@ services:
     networks:
       - irrigation-network
     volumes:
-      - ./volumes/config:/app/config
-      - ./volumes/data:/app/data
-      - ./volumes/logs:/app/logs
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+      - ./volumes/data:/data
+      - ./volumes/config:/config
+    # Health check built into the image (irrigationd healthcheck).
+    # Logs: JSON on stdout; to the phylax-syslog-service with the syslog
+    # logging driver (docs/BACKEND-IMPLEMENTIERUNGSPLAN.md, 3.1).
 
 networks:
   irrigation-network:

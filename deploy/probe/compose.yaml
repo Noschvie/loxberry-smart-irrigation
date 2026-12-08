@@ -1,0 +1,93 @@
+# Probe run of the Go backend (plan 5.9, docs/UMSTELLUNG.md): the Go backend
+# on a copy of the productive database and configuration, prepared with
+# tools/prepare-probe.py. It reaches only simulated devices: Loxone at
+# devicesim:8081, Tasmota and generic MQTT through the probe broker. The
+# weather service is the real one. The productive Node backend keeps
+# running; both never switch the same valves.
+#
+#   PROBE_DIR=/srv/irrigation-probe docker compose -f deploy/probe/compose.yaml up -d --build
+#
+# Ports differ from the productive installation: REST and GUI on 8031,
+# WebSocket on 3002 (the old GUI asks the backend for the WebSocket port,
+# so it must not point at the productive 3001). The simulator shows what
+# the backend switched: http://127.0.0.1:18081/control/loxone/calls and
+# /control/tasmota/power.
+
+name: irrigation-probe
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - ${PROBE_DIR:?PROBE_DIR}/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 5s
+      retries: 30
+
+  devicesim:
+    build:
+      context: ../..
+      dockerfile: test/devicesim/Dockerfile
+    restart: unless-stopped
+    environment:
+      DEVICESIM_MQTT_BROKER: mqtt://mosquitto:1883
+      DEVICESIM_TIMEZONE: Europe/Vienna
+      DEVICESIM_CA_FILE: /certs/ca.crt
+      DEVICESIM_LOXONE_USERNAME: probe
+      DEVICESIM_LOXONE_PASSWORD: probe
+    volumes:
+      - certs:/certs
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+  irrigationd:
+    image: ghcr.io/noschvie/loxberry-smart-irrigation:${IRRIGATION_IMAGE_TAG:-edge}
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Vienna
+      IRRIGATION_TIMEZONE: Europe/Vienna
+      IRRIGATION_WS_PORT: "3002"
+      IRRIGATION_DB_PATH: /data/irrigation.db
+      IRRIGATION_CONFIG_FILE: /config/config.json
+    volumes:
+      - ${PROBE_DIR:?PROBE_DIR}/data:/data
+      - ${PROBE_DIR:?PROBE_DIR}/config:/config
+    ports:
+      - "8031:3000"
+      - "3002:3002"
+    depends_on:
+      devicesim:
+        condition: service_healthy
+
+  # Fallback rehearsal (docs/UMSTELLUNG.md): the Node image on the same
+  # probe directories. Never together with irrigationd:
+  #   docker compose -f deploy/probe/compose.yaml stop irrigationd
+  #   docker compose -f deploy/probe/compose.yaml --profile node up -d node
+  node:
+    profiles: [node]
+    image: ${IRRIGATION_NODE_IMAGE:-smart-irrigation-node}
+    build:
+      context: ../..
+      dockerfile: Dockerfile.node
+    environment:
+      NODE_ENV: production
+      TZ: Europe/Vienna
+      PORT: "3000"
+      WS_PORT: "3002"
+    volumes:
+      - ${PROBE_DIR:?PROBE_DIR}/data:/app/data
+      - ${PROBE_DIR:?PROBE_DIR}/config:/app/config
+    ports:
+      - "8031:3000"
+      - "3002:3002"
+    depends_on:
+      devicesim:
+        condition: service_healthy
+
+volumes:
+  certs:

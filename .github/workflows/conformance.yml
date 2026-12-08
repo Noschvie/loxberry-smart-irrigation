@@ -11,6 +11,9 @@ name: API conformance
 # The Go backend (cmd/irrigationd) runs the whole suite against the same
 # environment (overlay compose.go.yaml); since plan step 7 every test
 # applies to it, and every operation of the document must be recorded.
+#
+# The handover job (plan step 9) switches Node -> Go -> Node -> Go on the
+# same data volumes, starting from the anonymised database.
 
 on:
   pull_request:
@@ -188,6 +191,33 @@ jobs:
       - name: Stop
         if: always()
         run: $COMPOSE down -v
+
+  # Switch and fallback between the backends on the same files (plan 5.9).
+  handover:
+    name: Handover Node <-> Go (anonymised database)
+    runs-on: ubuntu-latest
+    needs: go
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Node -> Go -> Node -> Go
+        env:
+          HANDOVER_DIR: ${{ runner.temp }}/handover
+        run: test/conformance/env/handover.sh 2>&1 | tee handover.log; exit "${PIPESTATUS[0]}"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: handover-logs
+          path: |
+            handover.log
+            ${{ runner.temp }}/handover
 
   # Tests on the backend clock (schedules, daily check) and BE-01, which
   # wait for real minutes: a job of their own, parallel to the main run.

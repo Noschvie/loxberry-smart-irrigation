@@ -17,9 +17,13 @@ Ablaufsteuerung und Aktoren) und Schritt 3
 ([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
 Grundgeruest, Konfiguration und Persistenz). Das Go-Backend bedient alle
 45 Pfade (56 Operationen) aus `openapi.yaml` sowie die statischen Seiten
-des Node-Backends und besteht die gesamte API-Konformitaetssuite. Fuer den
-Betrieb fehlt noch die Umstellung mit Paritaetspruefung und Rueckfallweg
-(Schritt 9).
+des Node-Backends und besteht die gesamte API-Konformitaetssuite.
+Schritt 9 ([#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20))
+liefert Umstellung und Rueckfall: `docker-compose.yml` startet das
+Go-Backend auf den Verzeichnissen der Node-Installation,
+`docker-compose.node.yml` den Rueckfall, ein Umstellungstest in CI prueft
+den Wechsel in beide Richtungen. Ablauf, Probelauf und Rueckfall:
+[UMSTELLUNG.md](UMSTELLUNG.md).
 
 ## Aufbau
 
@@ -85,10 +89,14 @@ services:
       - "3001:3001"
 ```
 
-Datenbank und Konfiguration liegen im Volume `/data`. Fuer eine bestehende
-Installation `irrigation.db` und `config.json` des Node-Backends dorthin
-kopieren. Das Verzeichnis einbinden, nicht einzelne Dateien: die
-Konfiguration wird ueber eine temporaere Datei und Umbenennen geschrieben.
+Datenbank und Konfiguration liegen im Volume `/data`. Eine bestehende
+Installation bindet statt einer Kopie ihre Verzeichnisse ein
+(`volumes/data` als `/data`, `volumes/config` als `/config` mit
+`IRRIGATION_CONFIG_FILE=/config/config.json`, Besitzer 10001), wie die
+`docker-compose.yml` des Repositorys; Einzelheiten in
+[UMSTELLUNG.md](UMSTELLUNG.md). Verzeichnisse einbinden, nicht einzelne
+Dateien: die Konfiguration wird ueber eine temporaere Datei und Umbenennen
+geschrieben.
 `TZ` bestimmt die Ortszeit der SQLite-Funktion `datetime('now','localtime')`
 (etwa `updated_at` der Saisonfaktoren) wie beim Node-Backend.
 
@@ -111,7 +119,9 @@ den phylax-syslog-service (Plan 3.1).
 - Migration 2 (BE-05) ergaenzt `zones.moisture_updated_at` (Zeitpunkt der
   letzten Feuchtemessung, RFC 3339 in UTC). Bestehende Werte bleiben, die
   Spalte ist dort `NULL`: Eine 0 ohne Herkunft gilt nicht als Messung. Das
-  Node-Backend liest die Datenbank danach unveraendert.
+  Node-Backend liest die Datenbank danach unveraendert; es gibt die Spalte in
+  Zonenantworten mit aus (`SELECT *`), aktualisiert sie aber nicht
+  (Umstellungstest, [UMSTELLUNG.md](UMSTELLUNG.md) "Rueckfall").
 - Datumsspalten werden wie gespeichert als Zeichenkette ausgeliefert.
 - Mehrfachschreibvorgaenge laufen in Transaktionen: die zwoelf Saisonfaktoren
   werden vorab vollstaendig geprueft und gemeinsam geschrieben (BE-08), die
@@ -532,4 +542,5 @@ kuenstlicher Uhr und die Routen ab, auch Export und Import (Rundlauf,
 Historienbezug, Ablehnungen), Loxone-Verbindungstest gegen einen
 Test-Server, Tasmota-Abfrage mit simuliertem Geraet und die statischen
 Seiten. Die API-Konformitaetstests laufen in CI vollstaendig gegen das
-Go-Backend, siehe [README der Suite](../test/conformance/README.md).
+Go-Backend, siehe [README der Suite](../test/conformance/README.md); der
+Umstellungstest wechselt dort zwischen Node und Go auf denselben Dateien.
