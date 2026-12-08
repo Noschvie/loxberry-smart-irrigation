@@ -1,0 +1,46 @@
+# Werkzeuge
+
+## find-sensitive-data.py
+
+Listet moeglicherweise sensible Daten in einer **Kopie** der Datenbank auf,
+bevor sie anonymisiert als Testdatenbank fuer die API-Konformitaetstests
+(Issue #14) dient. Das Skript liest nur (`mode=ro`) und aendert nichts.
+Es braucht nur Python 3, keine weiteren Pakete.
+
+### Ablauf
+
+1. Backend stoppen und die Datenbank kopieren; nur mit der Kopie arbeiten:
+
+   ```sh
+   docker stop smart-irrigation
+   docker cp smart-irrigation:/app/data/irrigation.db ./irrigation-kopie.db
+   docker cp smart-irrigation:/app/config/config.json ./config-kopie.json   # optional
+   docker start smart-irrigation
+   ```
+
+   Mit der mitgelieferten `docker-compose.yml` liegen die Dateien auch direkt
+   auf dem Host unter `volumes/data/irrigation.db` und
+   `volumes/config/config.json`; bei gestopptem Container reicht `cp`.
+
+2. Befunde auflisten:
+
+   ```sh
+   python3 tools/find-sensitive-data.py irrigation-kopie.db --config config-kopie.json --csv befunde.csv
+   ```
+
+3. Anhand der Liste festlegen, welche Werte ersetzt werden. Das
+   Ersetzungsskript folgt im naechsten Schritt.
+
+### Was gemeldet wird
+
+| Art | Inhalt |
+|---|---|
+| bekannt | Spalten mit Anlagen- oder Personendaten: Zonen-, Ventil-, Sequenz- und Zeitplannamen, Loxone-Ein-/Ausgaenge, Benutzer und Passwort-Hashes, Zonennamen in der Historie, Einstellungen mit Schluesseln wie host, user, pass, key, lat/lon |
+| Muster | jeder Textwert, der wie IP-Adresse, Hostname, URL (auch mit Zugangsdaten), E-Mail, Passwort/Token, Koordinate oder MAC-Adresse aussieht |
+| Konfiguration | mit `--config`: Loxone-Host und -Zugangsdaten, MQTT-Broker und -Zugangsdaten, API-Key, Koordinaten |
+
+MQTT- und Tasmota-Topics werden nicht gemeldet (Entscheidung 2026-12-08: sie
+haben keine Aussagekraft); `--include-topics` nimmt sie wieder auf.
+
+Die Ausgabe und die CSV-Datei enthalten die gefundenen Werte im Klartext:
+lokal verwenden, nicht weitergeben und nicht einchecken.
