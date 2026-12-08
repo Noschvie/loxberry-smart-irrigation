@@ -140,7 +140,9 @@ Abgeschlossene Laeufe bleiben (50 Stueck) im Speicher; die Ablage in SQLite
 **Interlock.** Es ist hoechstens ein Ventil offen. Vor jedem Start wird jedes
 andere Ventil abgeschaltet, das nicht nachweislich aus ist. Scheitert das
 oder bestaetigt ein Geraet mit Rueckmeldung das Abschalten nicht, startet
-die neue Zone nicht (HTTP 502, BE-02). Ein Start, der einem laufenden Ablauf
+die neue Zone nicht (HTTP 502, BE-02). Das gilt bewusst auch fuer ein
+Tasmota-Geraet, das dauerhaft nicht antwortet: Es blockiert weitere Starts,
+bis sein Ventil nachweislich aus ist (vom Nutzer bestaetigt 2026-12-08). Ein Start, der einem laufenden Ablauf
 das Ventil abnimmt, beendet diesen Ablauf; der spaetere Start gewinnt. Ein
 Ablauf in seiner Pause besitzt kein Ventil und laeuft weiter.
 
