@@ -6,14 +6,18 @@ REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
 bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
 Node-Image zurueckwechseln kann.
 
-Stand: Schritt 4 ([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16)),
-Ablaufsteuerung und Aktoren, auf Schritt 3
+Stand: Schritt 5 ([#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17)),
+Zonen, Sequenzen und Fachlogik, auf Schritt 4
+([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16),
+Ablaufsteuerung und Aktoren) und Schritt 3
 ([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
-Grundgeruest, Konfiguration und Persistenz). Zonen lassen sich anlegen,
-einzeln starten und stoppen und global stoppen. Sequenzen, Daily-Check,
-Scheduler, Wetter, der restliche MQTT-Umfang und WebSocket folgen in den
-Schritten 5 bis 7; bis dahin ist das Go-Backend nicht fuer den Betrieb
-gedacht.
+Grundgeruest, Konfiguration und Persistenz). Zonen, Sequenzen und Zeitplaene
+lassen sich anlegen, aendern und loeschen; Zonen, Sequenzen und Zeitplaene
+lassen sich von Hand starten, alles laesst sich global stoppen. Die
+Bewaesserungsentscheidung nach Feuchte und die Saisonanpassung stehen bereit.
+Scheduler (Zeitplaene und Daily-Check zur Uhrzeit), Feuchte-Automatik,
+Wetter, der restliche MQTT-Umfang und WebSocket folgen in den Schritten 6 und
+7; bis dahin ist das Go-Backend nicht fuer den Betrieb gedacht.
 
 ## Aufbau
 
@@ -26,6 +30,7 @@ gedacht.
 | `internal/logbuf` | `slog`-Handler: JSON auf stdout und Ringpuffer der letzten 2000 Zeilen fuer `GET /api/logs` (E-12) |
 | `internal/api` | REST-API unter `/api` mit `net/http` und `http.ServeMux` |
 | `internal/control` | Ablaufsteuerung: einziger Ort, der Ventile schaltet; Interlock, Laeufe mit Lauf-ID und eigenem `context.Context`, Einzel- und Globalstopp (BE-01, BE-02) |
+| `internal/irrigation` | Fachlogik: Bewaesserungsentscheidung nach Feuchte (BE-05, E-06), Saisonanpassung (BE-06, E-07), Planung von Sequenzen, Daily-Check und Feuchte-Automatik; startet Sequenzen ueber den Ablaufsteuerer |
 | `internal/actuator` | Aktoren Loxone (HTTP), Tasmota (MQTT mit Rueckmeldung) und generisches MQTT hinter einer Schnittstelle |
 | `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Zonenstatus |
 | `internal/clock` | Uhr als Schnittstelle; Tests stellen eine kuenstliche Uhr vor, statt Laufzeiten abzuwarten |
@@ -94,6 +99,10 @@ den phylax-syslog-service (Plan 3.1).
   Datenbanken. Das Node-Backend ignoriert `user_version` und kann die
   Datenbank weiter oeffnen, solange Migrationen nur ergaenzen. Eine Datenbank
   mit hoeherer Version als das Programm kennt, wird nicht geoeffnet.
+- Migration 2 (BE-05) ergaenzt `zones.moisture_updated_at` (Zeitpunkt der
+  letzten Feuchtemessung, RFC 3339 in UTC). Bestehende Werte bleiben, die
+  Spalte ist dort `NULL`: Eine 0 ohne Herkunft gilt nicht als Messung. Das
+  Node-Backend liest die Datenbank danach unveraendert.
 - Datumsspalten werden wie gespeichert als Zeichenkette ausgeliefert.
 - Mehrfachschreibvorgaenge laufen in Transaktionen: die zwoelf Saisonfaktoren
   werden vorab vollstaendig geprueft und gemeinsam geschrieben (BE-08), die
@@ -225,6 +234,54 @@ fehlgeschlagen, Interlock nicht moeglich; beim Globalstopp zusaetzlich
 `failed_zones` mit `zone_id` und `error`). `sequences_stopped` zaehlt alle
 abgebrochenen Ablaeufe ausser manuellen Einzelstarts.
 
+## Fachlogik (Schritt 5)
+
+**Saisonanpassung (E-07, BE-06).** Fuer Sequenzen, Zeitplaene, Daily-Check
+und Feuchte-Automatik gilt eine Regel: Dauer = Basisdauer x Faktor des
+aktuellen Monats in `IRRIGATION_TIMEZONE`, kaufmaennisch gerundet. Bei einem
+Faktor unter 10 % (also auch 0 %) oder einer Dauer unter 2 Minuten wird die
+Zone uebersprungen; der Grund steht im Log und im Laufstatus. Manuelle
+Einzelstarts bleiben unangepasst. Uebersprungene Schritte bleiben in der
+Reihenfolge des Laufs und bekommen keine Pause.
+
+**Feuchte (BE-05).** `GET /api/zones` und `GET /api/zones/{id}` liefern
+zusaetzlich `moisture_updated_at` und `moisture_status`:
+
+| `moisture_status` | Bedeutung |
+|---|---|
+| `valid` | Messung 0..100 %, nicht aelter als 24 Stunden |
+| `missing` | keine Messung empfangen (neue Zone, Altbestand mit 0) |
+| `stale` | Messung aelter als 24 Stunden |
+| `invalid` | gespeicherter Wert ausserhalb 0..100 |
+
+`moisture` bleibt fuer alte Clients unveraendert. Schwell- und Optimalwert
+werden ohne Truthiness-Fallback gelesen: 0 ist ein Wert, nur `NULL` nimmt
+die Vorgaben 30 bzw. 60.
+
+| Entscheidung | Daily-Check (Einzelzonen) | Feuchte-Automatik |
+|---|---|---|
+| gueltige Messung ueber Schwellwert | uebersprungen | nicht gegossen |
+| gueltige Messung bis Schwellwert | Standarddauer der Zone | 10 Minuten plus 2 je 5 Punkte unter dem Optimalwert, hoechstens 30 |
+| keine, veraltete oder ungueltige Messung | Standarddauer mit Hinweis (E-06) | nicht gegossen, Grund im Log (zur Entscheidung) |
+
+Beide Dauern werden danach saisonal angepasst. Daily-Check und
+Feuchte-Automatik werden in Schritt 6 vom Scheduler ausgeloest; die
+Planung (`irrigation.DailyCheckZones`, `irrigation.MoistureAutomation`)
+ist fertig und getestet. Die Feuchtewerte schreibt ab Schritt 6 der
+MQTT-Empfang mit Zeitstempel.
+
+## Routen in Schritt 5
+
+`PUT /api/zones/{id}`, `POST /api/sequences`, `PUT /api/sequences/{id}`,
+`DELETE /api/sequences/{id}`, `POST /api/sequences/{id}/start`,
+`POST /api/schedules`, `PUT /api/schedules/{id}`,
+`DELETE /api/schedules/{id}`, `POST /api/schedules/{id}/run`.
+
+Antworten und Fehlerformen wie beim Node-Backend. Ein Sequenzstart laeuft
+im Hintergrund ueber den Ablaufsteuerer (5 Sekunden Pause zwischen Zonen,
+spaeterer Start gewinnt, Globalstopp bricht ab). Die Wintersperre prueft
+der Ablaufsteuerer bei jedem Schritt.
+
 ## Abweichungen zum Node-Backend
 
 | Bereich | Node-Backend | Go-Backend |
@@ -244,6 +301,13 @@ abgebrochenen Ablaeufe ausser manuellen Einzelstarts.
 | Programmende | Ventile bleiben offen | alle Ventile werden abgeschaltet |
 | `POST /api/zones` | ignoriert Steuerungsart, legt `tasmota` ohne Topic an (BE-03) | Steuerungsart und Ziel Pflicht, sonst 400 (E-05) |
 | Tasmota-Rueckmeldungen | nur fuer beim Verbinden bekannte Geraete (NEW-01) | fuer alle Geraete |
+| `PUT /api/zones/{id}` | speichert ungeprueft | Schwell-/Optimalwert 0..100, Schwelle nicht ueber Optimalwert, Dauer ab 1, sonst 400 |
+| Feuchtestatus | nicht vorhanden; 0 neuer Zonen sieht wie eine Messung aus | `moisture_status`, `moisture_updated_at` (BE-05) |
+| `POST /api/sequences` | speichert Schritte ungeprueft (NODE-03) | Zone muss existieren, Dauer ganze Minuten ab 1, sonst 400 |
+| `POST/PUT /api/schedules` | `enabled:true` und unbekannte Sequenz: 500; ungueltige Tage/Uhrzeit gespeichert (NODE-03) | `enabled` als Boolean oder 0/1; Tage 0..6, Uhrzeit HH:MM, Sequenz muss existieren, sonst 400 |
+| Saisonfaktor im Daily-Check-Einzelzonenmodus | mindestens 1 Minute, auch bei 0 % (BE-06) | Regel aus E-07: 0 % und unter 10 % giessen nicht |
+| Sequenzstart | stoppt vorab alle Zonen, auch bei nur uebersprungenen Schritten | Interlock erst beim ersten Schritt, der laeuft |
+| Feuchte-Automatik | alle Zonen, auch deaktivierte; Faktor nicht beruecksichtigt | nur aktivierte Zonen; Saisonanpassung (E-07) |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.
@@ -256,7 +320,10 @@ go test -race -count=1 ./...
 
 Die Unit-Tests decken Konfiguration (Schreibfehler, Neustart, altes Format),
 Migrationen auf leerer und auf der anonymisierten Bestandsdatenbank,
-Transaktionsabbruch bei ungueltigem Saisonwert und die Routen ab. Die
+Transaktionsabbruch bei ungueltigem Saisonwert, den Ablaufsteuerer mit
+kuenstlicher Uhr, die Fachlogik tabellengetrieben (Feuchte 0, 100, gleich
+Schwelle, fehlender Sensor, Saisonfaktor mit Rundung und Mindestdauer) und
+die Routen ab. Die
 API-Konformitaetstests laufen in CI gegen das Go-Backend fuer die Tests in
 [`test/conformance/go-tests.txt`](../test/conformance/go-tests.txt), siehe
 [README der Suite](../test/conformance/README.md).

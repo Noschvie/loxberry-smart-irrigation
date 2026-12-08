@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+
+package irrigation
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+)
+
+// ErrSequenceNotFound: the sequence does not exist.
+var ErrSequenceNotFound = errors.New("Sequenz nicht gefunden")
+
+// Runner starts runs; *control.Controller implements it.
+type Runner interface {
+	StartRun(spec control.RunSpec) (string, error)
+}
+
+// Service starts sequences through the run control with the seasonal
+// adjustment of the current month.
+type Service struct {
+	Store    *store.Store
+	Runner   Runner
+	Location *time.Location // time zone of the current month (E-08)
+	Now      func() time.Time
+	Logger   *slog.Logger
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *Service) logger() *slog.Logger {
+	if s.Logger != nil {
+		return s.Logger
+	}
+	return slog.New(slog.DiscardHandler)
+}
+
+// CurrentFactor returns the seasonal factor of the current month in the
+// configured time zone; DefaultFactor if it is missing.
+func (s *Service) CurrentFactor(ctx context.Context) (float64, error) {
+	loc := s.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	f, err := s.Store.SeasonalFactor(ctx, int(s.now().In(loc).Month()))
+	if err != nil {
+		return 0, err
+	}
+	if f == nil {
+		return DefaultFactor, nil
+	}
+	return *f, nil
+}
+
+// SequenceRun is a started sequence.
+type SequenceRun struct {
+	RunID    string
+	Sequence store.Sequence
+	Factor   float64
+	Steps    []control.Step
+}
+
+// StartSequence starts a sequence in the background: its steps in their
+// order, adjusted to the season, with SequencePause between two zones.
+// Skipped steps are part of the run with their reason. The winter lock is
+// checked by the run control at every step.
+func (s *Service) StartSequence(ctx context.Context, id int64, t control.Trigger) (SequenceRun, error) {
+	seq, found, err := s.Store.Sequence(ctx, id)
+	if err != nil {
+		return SequenceRun{}, err
+	}
+	if !found {
+		return SequenceRun{}, ErrSequenceNotFound
+	}
+	factor, err := s.CurrentFactor(ctx)
+	if err != nil {
+		return SequenceRun{}, err
+	}
+	steps := SequenceSteps(seq.Steps, factor)
+	for i, st := range steps {
+		if st.Skip == "" && st.Duration <= 0 {
+			// Invalid step of a hand-edited database: never switch it on.
+			steps[i].Skip = "Ungültige Zonen-Daten"
+		}
+	}
+	runID, err := s.Runner.StartRun(control.RunSpec{
+		Kind:       control.KindSequence,
+		SequenceID: seq.ID,
+		Steps:      steps,
+		Pause:      SequencePause,
+		Start:      t,
+		Stop:       t,
+	})
+	if err != nil {
+		return SequenceRun{}, err
+	}
+	s.logger().Info("sequence started", "sequence", seq.ID, "run", runID, "factor", Percent(factor)+"%", "trigger", t.Source)
+	for _, st := range steps {
+		if st.Skip != "" {
+			s.logger().Info("sequence step skipped", "sequence", seq.ID, "zone", st.ZoneID, "reason", st.Skip)
+		}
+	}
+	return SequenceRun{RunID: runID, Sequence: seq, Factor: factor, Steps: steps}, nil
+}

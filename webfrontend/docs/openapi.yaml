@@ -1731,8 +1731,26 @@ components:
         moisture:
           type: number
           nullable: true
-          description: Bodenfeuchtigkeit in %; 0 auch ohne Messung (BE-05)
+          description: |
+            Bodenfeuchtigkeit in %. Neue Zonen und Altbestand enthalten 0 auch
+            ohne Messung; ob ein Messwert vorliegt, zeigt `moisture_status`
+            (Go-Backend, BE-05).
           example: 45
+        moisture_updated_at:
+          type: string
+          nullable: true
+          description: |
+            Nur Go-Backend (BE-05): Zeitpunkt der letzten empfangenen Messung
+            (RFC 3339, UTC); `null`, solange keine Messung empfangen wurde.
+          example: "2026-06-01T04:00:00Z"
+        moisture_status:
+          type: string
+          enum: [valid, missing, stale, invalid]
+          description: |
+            Nur Go-Backend (BE-05): `valid` = Messung 0..100 % nicht aelter
+            als 24 Stunden, `missing` = keine Messung (auch Altbestand mit 0),
+            `stale` = Messung aelter als 24 Stunden, `invalid` = gespeicherter
+            Wert ausserhalb 0..100.
         moisture_threshold:
           type: number
           nullable: true
@@ -1801,6 +1819,10 @@ components:
 
     ZoneUpdate:
       type: object
+      description: |
+        Teilaktualisierung. Das Go-Backend speichert 0 als gueltigen
+        Schwell- bzw. Optimalwert und lehnt Werte ausserhalb 0..100 sowie
+        `moisture_threshold` > `moisture_optimal` mit 400 ab (BE-05).
       properties:
         name:
           type: string
@@ -1885,6 +1907,7 @@ components:
           example: 1
         name:
           type: string
+          nullable: true
           example: "Morgen-Bewässerung"
         sequence_id:
           type: integer
@@ -1932,7 +1955,15 @@ components:
           format: time
           example: "06:00"
         enabled:
-          type: boolean
+          description: |
+            `true`/`false` oder `0`/`1`, gespeichert als 0/1. Das Go-Backend
+            prueft `days` (JSON-Array mit Wochentagen 0..6), `time` (HH:MM) und
+            ob die Sequenz existiert, und antwortet sonst mit 400; das
+            Node-Backend speichert ungeprueft bzw. antwortet bei `true` mit 500.
+          oneOf:
+            - type: boolean
+            - type: integer
+              enum: [0, 1]
           default: true
 
     WeatherCurrent:

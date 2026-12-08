@@ -90,6 +90,18 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-05-MOISTURE-STATUS", Issue: "BE-05 (#5)",
+		Summary:  "zones have no moisture_status: a new zone reports moisture 0 like a measured value",
+		Target:   "moisture_status tells valid, missing, stale or invalid; a new zone is missing until a measurement arrives",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "NODE-03-VALIDATION", Issue: "Node route defect (E-10: intended behaviour)",
+		Summary:  "POST /sequences stores steps with unknown zones or invalid durations; POST /schedules stores invalid days and times and answers HTTP 500 for enabled:true and unknown sequences",
+		Target:   "HTTP 400 for invalid values; enabled accepts true/false and 0/1",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "BE-01-SEQUENCE-RESTART", Issue: "BE-01 (#1)",
 		Summary:  "a second start of a running sequence overwrites its run registration; stop-all aborts only the second run, the first one starts the next zone after its step",
 		Target:   "stop-all aborts every run of the sequence; no zone starts afterwards",

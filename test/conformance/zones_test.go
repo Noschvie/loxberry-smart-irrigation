@@ -386,3 +386,29 @@ func TestOperationsStopAll(t *testing.T) {
 	e.Call(t, "POST /operations/stop-all", nil).Expect(t, 200).Object(t).Success(t).
 		Equal(t, "zones_stopped", 0).Equal(t, "sequences_stopped", 0)
 }
+
+// TestZoneThresholdZero (BE-05): 0 is a valid threshold and optimum.
+func TestZoneThresholdZero(t *testing.T) {
+	e := setup(t)
+	id, _ := e.loxoneZone(t)
+	e.Call(t, "PUT /zones/{id}", map[string]any{"moisture_threshold": 0, "moisture_optimal": 0}, id).
+		Expect(t, 200).Object(t).Success(t)
+	e.zone(t, id).Equal(t, "moisture_threshold", 0).Equal(t, "moisture_optimal", 0)
+}
+
+// TestZoneMoistureStatus (BE-05): a new zone has no measurement; moisture
+// stays a number for old clients.
+func TestZoneMoistureStatus(t *testing.T) {
+	e := setup(t)
+	id, _ := e.loxoneZone(t)
+	z := e.zone(t, id)
+	checkZone(t, z)
+	if e.Deviates(t, "BE-05-MOISTURE-STATUS") {
+		z.Lacks(t, "moisture_status").Equal(t, "moisture", 0)
+		return
+	}
+	z.Equal(t, "moisture_status", "missing").Equal(t, "moisture_updated_at", nil)
+	for _, z := range e.Call(t, "GET /zones", nil).Expect(t, 200).Array(t) {
+		z.Kind(t, "moisture_status", KString)
+	}
+}

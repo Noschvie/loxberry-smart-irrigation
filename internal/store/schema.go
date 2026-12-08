@@ -158,6 +158,10 @@ ORDER BY watering_count DESC;
 // (plan 5.3: readable by the Node backend until it is retired).
 var migrations = []string{
 	schemaV1,
+	// 2 (BE-05): time of the last moisture measurement. NULL means no
+	// measurement received: existing values (0 of new zones) have no known
+	// origin and are not taken as measurements.
+	`ALTER TABLE zones ADD COLUMN moisture_updated_at TEXT`,
 }
 
 // defaultSeasonalFactors are the factors the Node backend seeds into an empty

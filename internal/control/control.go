@@ -59,10 +59,12 @@ const (
 	KindSchedule   Kind = "schedule"
 )
 
-// Step of a run: one zone for a duration.
+// Step of a run: one zone for a duration. A step with Skip is not run: it
+// is recorded as skipped with Skip as its reason (seasonal adjustment).
 type Step struct {
 	ZoneID   int64
 	Duration time.Duration
+	Skip     string
 }
 
 // RunSpec describes a run.
@@ -85,7 +87,7 @@ const (
 	StepRunning     StepState = "running"
 	StepDone        StepState = "done"
 	StepFailed      StepState = "failed"
-	StepSkipped     StepState = "skipped"     // winter lock
+	StepSkipped     StepState = "skipped"     // winter lock or Step.Skip
 	StepInterrupted StepState = "interrupted" // valve taken over by another start; the run ends
 	StepAborted     StepState = "aborted"
 )
@@ -107,7 +109,7 @@ const (
 	RunRunning   RunState = "running"
 	RunCompleted RunState = "completed"
 	RunAborted   RunState = "aborted"
-	RunFailed    RunState = "failed" // no step ran
+	RunFailed    RunState = "failed" // no step ran (unless every step was planned as skipped)
 )
 
 // RunStatus is a snapshot of a run.
@@ -279,7 +281,7 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 		return nil, fmt.Errorf("%w: keine Schritte", ErrInvalidRun)
 	}
 	for _, s := range spec.Steps {
-		if s.Duration <= 0 {
+		if s.Duration <= 0 && s.Skip == "" {
 			return nil, fmt.Errorf("%w: Dauer von Zone %d", ErrInvalidRun, s.ZoneID)
 		}
 	}
@@ -290,7 +292,11 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 		State: RunRunning, StartedAt: c.clk.Now(),
 	}
 	for _, s := range spec.Steps {
-		r.status.Steps = append(r.status.Steps, StepStatus{ZoneID: s.ZoneID, Duration: s.Duration, State: StepPending})
+		st := StepStatus{ZoneID: s.ZoneID, Duration: s.Duration, State: StepPending}
+		if s.Skip != "" {
+			st.State, st.Error = StepSkipped, s.Skip
+		}
+		r.status.Steps = append(r.status.Steps, st)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -328,11 +334,20 @@ func (c *Controller) finish(r *run) {
 			}
 		}
 	} else {
-		r.status.State = RunFailed
-		for _, s := range r.status.Steps {
-			if s.State == StepDone || s.State == StepInterrupted {
-				r.status.State = RunCompleted
-				break
+		// Completed if a step ran, or if every step was planned as
+		// skipped (seasonal adjustment): nothing was meant to run.
+		r.status.State = RunCompleted
+		planned := true
+		for _, s := range r.spec.Steps {
+			planned = planned && s.Skip != ""
+		}
+		if !planned {
+			r.status.State = RunFailed
+			for _, s := range r.status.Steps {
+				if s.State == StepDone || s.State == StepInterrupted {
+					r.status.State = RunCompleted
+					break
+				}
 			}
 		}
 	}
@@ -394,16 +409,24 @@ func (c *Controller) StartRun(spec RunSpec) (string, error) {
 // switched on and release is its release channel.
 func (c *Controller) execute(r *run, first int, release <-chan struct{}) {
 	defer c.finish(r)
+	// attempted: an earlier step was switched on or tried; the pause
+	// lies between two such steps, skipped steps get none.
+	attempted := first >= 0
 	for i := range r.spec.Steps {
 		if i < first {
 			continue
 		}
 		st := r.spec.Steps[i]
+		if st.Skip != "" {
+			continue
+		}
 		if i != first {
 			if r.ctx.Err() != nil {
 				return
 			}
-			if i > 0 && r.spec.Pause > 0 {
+			pause := attempted
+			attempted = true
+			if pause && r.spec.Pause > 0 {
 				if clock.Sleep(r.ctx, c.clk, r.spec.Pause) != nil {
 					return
 				}

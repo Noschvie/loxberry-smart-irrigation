@@ -64,6 +64,9 @@ func (s *server) zones(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err, false)
 		return
 	}
+	for i := range rows {
+		s.withMoistureStatus(&rows[i])
+	}
 	writeJSON(w, http.StatusOK, rows)
 }
 
@@ -82,6 +85,7 @@ func (s *server) zone(w http.ResponseWriter, r *http.Request) {
 		errorOnly(w, http.StatusNotFound, "Zone nicht gefunden")
 		return
 	}
+	s.withMoistureStatus(&row)
 	writeJSON(w, http.StatusOK, row)
 }
 

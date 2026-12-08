@@ -89,7 +89,8 @@ IRRIGATION_TEST_DATASET=bestand \
 
 In CI baut der Job `conformance-go` den regulaeren Ausdruck fuer `-run` aus
 `go-tests.txt` und prueft die aufgezeichneten Antworten mit
-`check.py --backend go` gegen `openapi.yaml`.
+`check.py --backend go` gegen `openapi.yaml`. Die `TestTiming*`-Eintraege
+der Liste laufen im eigenen Job `timing-go`.
 
 ## Anonymisierte Bestandsdatenbank
 
@@ -148,6 +149,8 @@ Zielverhalten.
 | NEW-01-TASMOTA-SUBSCRIBE | neuer Befund | Rueckmeldungen neuer Tasmota-Geraete erst nach MQTT-Neuverbindung | sofort |
 | NODE-01-CONTROL-METHODS | Node-Defekt | `GET /settings/control-methods` liefert 500 | 200 wie dokumentiert |
 | NODE-02-CONTROL-STATS | Node-Defekt | `GET /zones/control-stats` von `/zones/{id}` verdeckt (400) | 200 wie dokumentiert |
+| BE-05-MOISTURE-STATUS | BE-05 | Zonen ohne `moisture_status`; neue Zone meldet 0 wie einen Messwert | `moisture_status` (`valid`, `missing`, `stale`, `invalid`); neue Zone `missing` |
+| NODE-03-VALIDATION | Node-Defekt (E-10) | `POST /sequences` speichert unbekannte Zonen und ungueltige Dauern; `POST /schedules` speichert ungueltige Tage und Uhrzeiten, antwortet bei `enabled:true` und unbekannter Sequenz mit 500 | 400 fuer ungueltige Werte; `enabled` als Boolean oder 0/1 |
 | BE-01-SEQUENCE-RESTART | BE-01 | zweiter Start einer laufenden Sequenz ueberschreibt die Laufregistrierung; `stop-all` bricht nur den zweiten Lauf ab, der erste startet nach seinem Schritt die naechste Zone | `stop-all` bricht alle Laeufe ab, keine Zone startet danach |
 | BE-01-DAILY-CHECK | BE-01 | `stop-all` bricht den Daily-Check im Einzelzonenmodus nicht ab; nach der Wartezeit startet die naechste Zone | `stop-all` beendet den Daily-Check |
 
