@@ -93,8 +93,8 @@ func TestScheduleRun(t *testing.T) {
 	}).Expect(t, 200).Object(t).Int(t, "id")
 	t.Cleanup(func() { e.Call(t, "DELETE /schedules/{id}", nil, id) })
 
-	e.Call(t, "POST /schedules/{id}/run", nil, id).Undocumented().Expect(t, 200).Object(t).Equal(t, "success", true)
+	e.Call(t, "POST /schedules/{id}/run", nil, id).Expect(t, 200).Object(t).Equal(t, "success", true)
 	e.waitLoxone(t, sim, out, "1")
 
-	e.Call(t, "POST /schedules/{id}/run", nil, 999999).Undocumented().Expect(t, 404).Object(t).Failure(t)
+	e.Call(t, "POST /schedules/{id}/run", nil, 999999).Expect(t, 404).Object(t).Failure(t)
 }

@@ -70,7 +70,7 @@ func (e *Env) newZone(t *testing.T, spec zoneSpec) int64 {
 		}
 		ctl["mqtt_payload_format"] = format
 	}
-	e.Call(t, "PUT /zones/{id}/control", ctl, id).Undocumented().Expect(t, 200)
+	e.Call(t, "PUT /zones/{id}/control", ctl, id).Expect(t, 200)
 	return id
 }
 

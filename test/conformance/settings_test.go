@@ -3,6 +3,7 @@
 package conformance
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -37,14 +38,14 @@ func TestSetupTestConnection(t *testing.T) {
 	e := setup(t)
 	sim := e.Sim(t)
 	sim.Reset(t)
-	e.Call(t, "POST /setup/test-connection", nil).Undocumented().Expect(t, 200).Object(t).Equal(t, "success", true)
+	e.Call(t, "POST /setup/test-connection", nil).Expect(t, 200).Object(t).Equal(t, "success", true)
 	calls := sim.LoxoneCalls(t)
 	if len(calls) == 0 || calls[len(calls)-1].Path != "/dev/cfg/api" || !calls[len(calls)-1].Auth {
 		t.Errorf("Loxone calls %+v, want /dev/cfg/api with Basic auth", calls)
 	}
 
 	sim.SetLoxone(t, ModeDenied)
-	e.Call(t, "POST /setup/test-connection", nil).Undocumented().Expect(t, 200).Object(t).Failure(t)
+	e.Call(t, "POST /setup/test-connection", nil).Expect(t, 200).Object(t).Failure(t)
 }
 
 func TestWinterMode(t *testing.T) {
@@ -78,7 +79,18 @@ func TestDailyCheck(t *testing.T) {
 
 func TestSettingsControlMethods(t *testing.T) {
 	e := setup(t)
-	// Node answers 500 (HTML); the route is not part of openapi.yaml.
-	// Recorded only, so the behaviour is visible for the alignment.
-	e.Call(t, "GET /settings/control-methods", nil).Undocumented()
+	r := e.Call(t, "GET /settings/control-methods", nil)
+	if e.Deviates(t, "NODE-01-CONTROL-METHODS", r) {
+		r.Expect(t, 500)
+		return
+	}
+	o := r.Expect(t, 200).Object(t).Kinds(t, "methods", KArray, "mqtt_connected", KBool, "mqtt_enabled", KBool)
+	var values []string
+	for _, m := range o.ObjArr(t, "methods") {
+		values = append(values, m.Str(t, "value"))
+		m.Kinds(t, "label", KString, "requires_mqtt", KBool)
+	}
+	if strings.Join(values, ",") != "loxone,tasmota,mqtt" {
+		t.Errorf("methods %v, want loxone, tasmota, mqtt", values)
+	}
 }

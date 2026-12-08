@@ -80,10 +80,8 @@ Zielverhalten.
 | E-05-NO-METHOD | E-05 | `POST /zones` ohne Steuerungsart legt eine Zone an | 400 |
 | BE-08-PARTIAL | BE-08 | ungueltiger Wert im Bulk-Update: vorherige Monate bereits geaendert | 400, kein Monat geaendert |
 | NEW-01-TASMOTA-SUBSCRIBE | neuer Befund | Rueckmeldungen neuer Tasmota-Geraete erst nach MQTT-Neuverbindung | sofort |
-| DOC-01 | openapi.yaml | dokumentiert `POST /zones/stop-all`, Node bedient `/zones/stopall` | Dokument und Backend gleich |
-| DOC-02 | openapi.yaml | dokumentiert `POST /sequences/{id}/run`, Node bedient `/start` | Dokument und Backend gleich |
-| DOC-03 | openapi.yaml, E-10 | `GET /history/stats` dokumentiert, nicht vorhanden (404) | wie dokumentiert |
-| DOC-04 | openapi.yaml, E-10 | `GET /tasmota/devices` dokumentiert, nicht vorhanden (404) | wie dokumentiert |
+| NODE-01-CONTROL-METHODS | Node-Defekt | `GET /settings/control-methods` liefert 500 | 200 wie dokumentiert |
+| NODE-02-CONTROL-STATS | Node-Defekt | `GET /zones/control-stats` von `/zones/{id}` verdeckt (400) | 200 wie dokumentiert |
 
 BE-01 (Stopp laufender Ablaeufe) und die Zeitplanausloesung brauchen eine
 steuerbare Uhr oder lange Wartezeiten; sie folgen mit eigenen Tests.
@@ -93,13 +91,11 @@ steuerbare Uhr oder lange Wartezeiten; sie folgen mit eigenen Tests.
 [`check.py`](../openapi/check.py) prueft, dass `openapi.yaml` gueltig ist,
 vergleicht die Operationen mit den Routen des Node-Backends und validiert
 jede aufgezeichnete Antwort gegen das Dokument. `--require-all` verlangt,
-dass jede der 51 Operationen (40 Pfade) mindestens einmal aufgezeichnet wurde.
+dass jede der 56 Operationen (45 Pfade) mindestens einmal aufgezeichnet wurde.
 
-Bekannte Differenzen zwischen Dokument und Node-Referenz stehen in
-[`baseline-node.txt`](../openapi/baseline-node.txt); sie lassen die Pruefung
-gruen, jede neue Differenz laesst sie scheitern. Die Liste ist die
-Arbeitsgrundlage fuer den Abgleich von `openapi.yaml` mit der
-API-Spezifikation; Eintraege entfallen, sobald das Dokument korrigiert ist
-(`check.py --update-baseline` schreibt die Liste neu). Antworten, die ein
+Das Dokument ist mit dem Node-Backend abgeglichen (Node-Pfade gelten, siehe
+[`docs/API-ABWEICHUNGEN.md`](../../docs/API-ABWEICHUNGEN.md)); die Liste
+bekannter Differenzen [`baseline-node.txt`](../openapi/baseline-node.txt) ist
+leer. Jede neue Differenz laesst die Pruefung scheitern. Antworten, die ein
 Test als erwartete Abweichung markiert, und Aufrufe undokumentierter Routen
 (`Undocumented()`) werden getrennt ausgewiesen.

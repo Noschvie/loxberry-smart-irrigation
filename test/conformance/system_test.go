@@ -16,7 +16,7 @@ func TestHealth(t *testing.T) {
 
 func TestConfigWSPort(t *testing.T) {
 	e := setup(t)
-	e.Call(t, "GET /config/ws-port", nil).Undocumented().Expect(t, 200).Object(t).Kind(t, "wsPort", KInteger)
+	e.Call(t, "GET /config/ws-port", nil).Expect(t, 200).Object(t).Kind(t, "wsPort", KInteger)
 }
 
 var logLine = regexp.MustCompile(`\b(INFO|WARN|ERROR)\b`)
@@ -62,16 +62,6 @@ func TestHistory(t *testing.T) {
 	}
 }
 
-func TestHistoryStats(t *testing.T) {
-	e := setup(t)
-	r := e.Call(t, "GET /history/stats", nil)
-	if e.Deviates(t, "DOC-03", r) {
-		r.Expect(t, 404)
-		return
-	}
-	r.Expect(t, 200)
-}
-
 func TestBackupExport(t *testing.T) {
 	e := setup(t)
 	e.Call(t, "POST /backup/export", nil).Expect(t, 200).Object(t).
@@ -92,7 +82,7 @@ func TestDatabaseReset(t *testing.T) {
 
 func TestDatabaseSchema(t *testing.T) {
 	e := setup(t)
-	o := e.Call(t, "GET /database/schema", nil).Undocumented().Expect(t, 200).Object(t).Equal(t, "success", true)
+	o := e.Call(t, "GET /database/schema", nil).Expect(t, 200).Object(t).Equal(t, "success", true)
 	names := map[string]bool{}
 	for _, tbl := range o.ObjArr(t, "tables") {
 		names[tbl.Str(t, "name")] = true
@@ -106,8 +96,16 @@ func TestDatabaseSchema(t *testing.T) {
 
 func TestZonesControlStats(t *testing.T) {
 	e := setup(t)
-	// Shadowed by GET /zones/{id} in Node (400 "ID muss eine Zahl sein").
-	e.Call(t, "GET /zones/control-stats", nil).Undocumented()
+	e.loxoneZone(t)
+	r := e.Call(t, "GET /zones/control-stats", nil)
+	if e.Deviates(t, "NODE-02-CONTROL-STATS", r) {
+		r.Expect(t, 400)
+		return
+	}
+	o := r.Expect(t, 200).Object(t).Equal(t, "success", true).Kinds(t, "mqtt_required", KBool, "mqtt_connected", KBool)
+	for _, st := range o.ObjArr(t, "stats") {
+		st.Kinds(t, "control_method", KString, "count", KInteger, "enabled_count", KInteger)
+	}
 }
 
 func TestUnknownRoute(t *testing.T) {

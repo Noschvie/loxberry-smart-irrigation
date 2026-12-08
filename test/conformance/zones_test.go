@@ -138,7 +138,7 @@ func TestZoneControlUpdate(t *testing.T) {
 	id, _ := e.loxoneZone(t)
 	e.Call(t, "PUT /zones/{id}/control", map[string]any{
 		"control_method": MethodMQTT, "mqtt_control_topic": "ct/valve", "mqtt_payload_format": "binary",
-	}, id).Undocumented().Expect(t, 200).Object(t).Success(t).Equal(t, "control_method", MethodMQTT)
+	}, id).Expect(t, 200).Object(t).Success(t).Equal(t, "control_method", MethodMQTT)
 	e.zone(t, id).Equal(t, "control_method", MethodMQTT).Equal(t, "mqtt_control_topic", "ct/valve").
 		Equal(t, "mqtt_payload_format", "binary")
 }
@@ -164,7 +164,7 @@ func TestZoneStartStopLoxone(t *testing.T) {
 	e.zone(t, id).Equal(t, "is_active", 0).Kind(t, "last_watered", KString)
 
 	// The history records start and stop of the zone.
-	hist := e.Call(t, "GET /history", nil, "?limit=20").Expect(t, 200).Array(t)
+	hist := e.Call(t, "GET /history", nil, "?zone_id="+jsonString(id)).Expect(t, 200).Array(t)
 	var actions []string
 	for _, h := range hist {
 		if v, _ := h.Get("zone_id"); jsonEqual(v, id) {
@@ -358,14 +358,8 @@ func TestZonesStopAll(t *testing.T) {
 	id, out := e.loxoneZone(t)
 	e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id).Expect(t, 200)
 
-	// Node serves /zones/stopall; openapi.yaml documents /zones/stop-all.
-	r := e.Call(t, "POST /zones/stop-all", nil)
-	if e.Deviates(t, "DOC-01", r) {
-		r.Expect(t, 404)
-	} else {
-		r.Expect(t, 200).Object(t).Success(t)
-	}
-	e.Call(t, "POST /zones/stopall", nil).Undocumented().Expect(t, 200).Object(t).Success(t)
+	// /zones/stopall, not /zones/stop-all: the Node paths are binding.
+	e.Call(t, "POST /zones/stopall", nil).Expect(t, 200).Object(t).Success(t)
 	e.waitLoxone(t, sim, out, "0")
 	e.zone(t, id).Equal(t, "is_active", 0)
 }

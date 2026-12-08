@@ -167,7 +167,10 @@ Alle Entscheidungen sind festgelegt (2026-12-08; Issue #13):
   Standard `Europe/Vienna`.
 - E-09: Laufstatus fuer aktive und abgeschlossene Laeufe, zusaetzlich in SQLite
   gespeichert und nach Neustart abrufbar.
-- E-10: Alle 40 Pfade aus `openapi.yaml` werden portiert.
+- E-10: Alle Pfade aus `openapi.yaml` werden portiert. Wo Dokument und
+  Node-Backend abwichen, gelten die Node-Pfade (2026-12-08); das korrigierte
+  Dokument umfasst 45 Pfade mit 56 Operationen, die Deltas stehen in
+  [API-ABWEICHUNGEN.md](API-ABWEICHUNGEN.md).
 - E-11: Betriebsparameter aus Umgebungsvariablen mit Praefix `IRRIGATION_`;
   Fachkonfiguration bleibt in der Konfigurationsdatei.
 - E-12: Logging ueber den phylax-syslog-service; `GET /api/logs` aus einem
@@ -308,7 +311,8 @@ Zeit wie im Node-Backend ausloesen.
 - Setup und Loxone-Verbindungstest, Backup/Export, Datenbank, Logs, Tasmota,
   `GET /api/config/ws-port` und die statische Auslieferung von Wall-Panel und
   OpenAPI, soweit sie bis zur Abloesung durch den Viewer noch noetig sind.
-- Alle 40 Pfade aus `openapi.yaml` portieren, auch ausserhalb des GUI-Core (E-10).
+- Alle 45 Pfade aus `openapi.yaml` portieren, auch ausserhalb des GUI-Core (E-10),
+  einschliesslich der in Node defekten Routen mit ihrem beabsichtigten Verhalten.
 - Logformat von `GET /api/logs` fuer die GUI-Logansicht beibehalten.
 
 **Fertig, wenn:** Die gesamte API-Konformitaetssuite gegen das Go-Backend gruen ist

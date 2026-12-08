@@ -26,8 +26,8 @@ type Deviation struct {
 }
 
 // deviations lists every expected deviation. IDs: BE-nn-... for the backend
-// issues, E-nn-... for decisions, DOC-nn for differences between
-// openapi.yaml and the Node reference that are still to be aligned.
+// issues, E-nn-... for decisions, NEW-nn-... for findings without a BE item
+// yet, NODE-nn-... for Node routes that do not work as intended.
 var deviations = []Deviation{
 	{
 		ID: "BE-02-LOXONE-FAIL", Issue: "BE-02 (#2), E-03",
@@ -54,6 +54,18 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "NODE-01-CONTROL-METHODS", Issue: "Node route defect",
+		Summary:  "GET /settings/control-methods answers HTTP 500 (HTML): the route uses an undefined MQTT config",
+		Target:   "200 with methods, mqtt_connected and mqtt_enabled",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "NODE-02-CONTROL-STATS", Issue: "Node route defect",
+		Summary:  "GET /zones/control-stats is shadowed by GET /zones/{id} and answers 400",
+		Target:   "200 with the number of zones per control method",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "BE-03-CREATE", Issue: "BE-03 (#3)",
 		Summary:  "POST /zones ignores control_method and stores every new zone as tasmota without topic",
 		Target:   "control_method and target of the request are stored together",
@@ -75,30 +87,6 @@ var deviations = []Deviation{
 		ID: "BE-08-PARTIAL", Issue: "BE-08 (#8)",
 		Summary:  "POST /seasonal-factors/bulk with an invalid value keeps the months before it changed",
 		Target:   "HTTP 400 and no month changed",
-		Backends: []string{BackendNode},
-	},
-	{
-		ID: "DOC-01", Issue: "openapi.yaml vs. Node (decision pending)",
-		Summary:  "openapi.yaml documents POST /zones/stop-all, Node serves POST /zones/stopall (404 for stop-all)",
-		Target:   "openapi.yaml and the backend use the same path",
-		Backends: []string{BackendNode},
-	},
-	{
-		ID: "DOC-02", Issue: "openapi.yaml vs. Node (decision pending)",
-		Summary:  "openapi.yaml documents POST /sequences/{id}/run, Node serves POST /sequences/{id}/start (404 for run)",
-		Target:   "openapi.yaml and the backend use the same path",
-		Backends: []string{BackendNode},
-	},
-	{
-		ID: "DOC-03", Issue: "openapi.yaml vs. Node, E-10 (decision pending)",
-		Summary:  "GET /history/stats is documented but not served (404)",
-		Target:   "served as documented",
-		Backends: []string{BackendNode},
-	},
-	{
-		ID: "DOC-04", Issue: "openapi.yaml vs. Node, E-10 (decision pending)",
-		Summary:  "GET /tasmota/devices is documented but not served (404)",
-		Target:   "served as documented",
 		Backends: []string{BackendNode},
 	},
 }

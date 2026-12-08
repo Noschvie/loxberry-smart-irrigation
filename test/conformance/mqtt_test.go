@@ -81,13 +81,3 @@ func TestTasmotaQueryAll(t *testing.T) {
 	e := setup(t)
 	e.Call(t, "POST /tasmota/query-all", nil).Expect(t, 200).Object(t).Success(t)
 }
-
-func TestTasmotaDevices(t *testing.T) {
-	e := setup(t)
-	r := e.Call(t, "GET /tasmota/devices", nil)
-	if e.Deviates(t, "DOC-04", r) {
-		r.Expect(t, 404)
-		return
-	}
-	r.Expect(t, 200)
-}

@@ -98,7 +98,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ZoneCreate'
       responses:
-        '201':
+        '200':
           description: Zone erfolgreich erstellt
           content:
             application/json:
@@ -125,6 +125,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Zone'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -247,7 +249,97 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /zones/stop-all:
+  /zones/{id}/control:
+    put:
+      tags:
+        - Zones
+      summary: Steuerungsart einer Zone setzen
+      description: Setzt Steuerungsart und Ziel (Loxone-Ausgang, Tasmota-Topic/Relais oder MQTT-Topic) einer Zone.
+      operationId: updateZoneControl
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                control_method:
+                  type: string
+                  enum: [loxone, tasmota, mqtt]
+                loxone_output:
+                  type: string
+                tasmota_topic:
+                  type: string
+                tasmota_relay:
+                  type: integer
+                mqtt_control_topic:
+                  type: string
+                mqtt_payload_format:
+                  type: string
+                  enum: [text, json, binary]
+                mqtt_retain:
+                  type: integer
+                  enum: [0, 1]
+      responses:
+        '200':
+          description: Steuerung aktualisiert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message]
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  control_method:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /zones/control-stats:
+    get:
+      tags:
+        - Zones
+      summary: Zonen je Steuerungsart zaehlen
+      description: |
+        Anzahl der Zonen je Steuerungsart. Im Node-Backend durch `GET /zones/{id}`
+        verdeckt (Antwort 400), siehe docs/API-ABWEICHUNGEN.md.
+      operationId: getZoneControlStats
+      responses:
+        '200':
+          description: Statistik
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  stats:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        control_method:
+                          type: string
+                        count:
+                          type: integer
+                        enabled_count:
+                          type: integer
+                  mqtt_required:
+                    type: boolean
+                  mqtt_connected:
+                    type: boolean
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/stopall:
     post:
       tags:
         - Zones
@@ -318,7 +410,7 @@ paths:
             schema:
               $ref: '#/components/schemas/SequenceCreate'
       responses:
-        '201':
+        '200':
           description: Sequenz erfolgreich erstellt
           content:
             application/json:
@@ -387,7 +479,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /sequences/{id}/run:
+  /sequences/{id}/start:
     post:
       tags:
         - Sequences
@@ -449,7 +541,7 @@ paths:
             schema:
               $ref: '#/components/schemas/ScheduleCreate'
       responses:
-        '201':
+        '200':
           description: Zeitplan erfolgreich erstellt
           content:
             application/json:
@@ -481,6 +573,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Schedule'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -537,6 +631,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /schedules/{id}/run:
+    post:
+      tags:
+        - Schedules
+      summary: Zeitplan manuell ausfuehren
+      description: Startet die Sequenz des Zeitplans sofort, ohne auf den Abschluss zu warten.
+      operationId: runSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Zeitplan-ID
+      responses:
+        '200':
+          description: Zeitplan gestartet
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, message]
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  sequence:
+                    type: string
+                  zones_count:
+                    type: integer
+                  total_duration:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
         '500':
@@ -953,6 +1087,86 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /settings/control-methods:
+    get:
+      tags:
+        - Settings
+      summary: Verfuegbare Steuerungsarten
+      description: |
+        Steuerungsarten mit MQTT-Bedarf und MQTT-Status. Im Node-Backend
+        derzeit HTTP 500, siehe docs/API-ABWEICHUNGEN.md.
+      operationId: getControlMethods
+      responses:
+        '200':
+          description: Steuerungsarten
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  methods:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        value:
+                          type: string
+                        label:
+                          type: string
+                        requires_mqtt:
+                          type: boolean
+                  mqtt_connected:
+                    type: boolean
+                  mqtt_enabled:
+                    type: boolean
+
+  /setup/test-connection:
+    post:
+      tags:
+        - Settings
+      summary: Loxone-Verbindung testen
+      description: Prueft die gespeicherten Loxone-Zugangsdaten gegen `/dev/cfg/api` des Miniservers. Ohne Body.
+      operationId: testLoxoneConnection
+      responses:
+        '200':
+          description: Ergebnis des Tests; ein Fehlschlag kommt ebenfalls mit 200 und `success:false`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+                  error:
+                    type: string
+        '400':
+          description: Zugangsdaten unvollstaendig
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /config/ws-port:
+    get:
+      tags:
+        - Settings
+      summary: WebSocket-Port
+      description: Port des separaten WebSocket-Servers (GUI-Spezifikation 8.1).
+      operationId: getWsPort
+      responses:
+        '200':
+          description: Port
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wsPort]
+                properties:
+                  wsPort:
+                    type: integer
+                    example: 3001
+
   # ============================================
   # HISTORY
   # ============================================
@@ -996,37 +1210,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /history/stats:
-    get:
-      tags:
-        - History
-      summary: Bewässerungsstatistiken
-      description: Gibt aggregierte Bewässerungsstatistiken zurück
-      operationId: getHistoryStats
-      parameters:
-        - name: zone_id
-          in: query
-          required: false
-          schema:
-            type: integer
-          description: Nach Zone filtern
-        - name: days
-          in: query
-          required: false
-          schema:
-            type: integer
-            default: 30
-          description: Anzahl Tage zurück
-      responses:
-        '200':
-          description: Bewässerungsstatistiken
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HistoryStats'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
   # ============================================
   # LOGS
   # ============================================
@@ -1053,9 +1236,19 @@ paths:
               schema:
                 type: object
                 properties:
-                  logs:
+                  success:
+                    type: boolean
+                  source:
                     type: string
-                    description: Log-Inhalt
+                    description: Herkunft der Zeilen, bleibt `file`
+                    example: file
+                  logs:
+                    type: array
+                    description: Formatierte Zeilen mit den Markern INFO, WARN oder ERROR
+                    items:
+                      type: string
+                  count:
+                    type: integer
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1136,25 +1329,6 @@ paths:
   # ============================================
   # TASMOTA
   # ============================================
-  /tasmota/devices:
-    get:
-      tags:
-        - Tasmota
-      summary: Tasmota-Geräte abrufen
-      description: Gibt alle konfigurierten Tasmota-Geräte zurück
-      operationId: getTasmotaDevices
-      responses:
-        '200':
-          description: Liste der Tasmota-Geräte
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TasmotaDevice'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
   /tasmota/query-all:
     post:
       tags:
@@ -1254,6 +1428,51 @@ paths:
   # ============================================
   # DATABASE
   # ============================================
+  /database/schema:
+    get:
+      tags:
+        - Database
+      summary: Datenbankschema
+      description: Tabellen und Spalten der SQLite-Datenbank.
+      operationId: getDatabaseSchema
+      responses:
+        '200':
+          description: Schema
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  tables:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        type:
+                          type: string
+                        columns:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              type:
+                                type: string
+                              default:
+                                type: string
+                                nullable: true
+                              not_null:
+                                type: boolean
+                              primary_key:
+                                type: boolean
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /database/reset:
     post:
       tags:
@@ -1268,6 +1487,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Route nicht registriert, wenn NODE_ENV=production (Betrieb)
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1423,63 +1644,91 @@ components:
   schemas:
     Zone:
       type: object
+      description: |
+        Zone wie in der Datenbank gespeichert. SQLite-Flags (`is_active`,
+        `enabled`, `auto_water_enabled`, `mqtt_retain`) sind Ganzzahlen 0/1,
+        keine Booleans (GUI-Spezifikation 7.3).
       properties:
         id:
           type: integer
-          description: Zone-ID
           example: 1
         name:
           type: string
-          description: Zonenname
           example: "Rasen Vorgarten"
         position:
+          description: Sortierposition; Altbestand enthaelt auch Text wie "unbekannt"
+          nullable: true
+          oneOf:
+            - type: integer
+            - type: string
+          example: 1
+        valve:
           type: string
-          description: Position/Beschreibung
-          example: "Vordere Rasenfläche"
+          nullable: true
         loxone_output:
           type: string
-          description: Loxone Output-UUID oder Name
+          nullable: true
           example: "IrrigationValve1"
         loxone_input:
           type: string
           nullable: true
-          description: Loxone Input-UUID (optional)
-        is_active:
-          type: boolean
-          description: Zone aktuell aktiv
-          example: false
-        moisture:
-          type: number
-          nullable: true
-          description: Aktuelle Bodenfeuchtigkeit in %
-          example: 45.5
-        moisture_threshold:
-          type: number
-          description: Feuchtigkeitsschwelle in %
-          example: 30
-        moisture_optimal:
-          type: number
-          description: Optimale Feuchtigkeit in %
-          example: 60
-        default_duration:
-          type: integer
-          description: Standard-Bewässerungsdauer in Minuten
-          example: 10
-        auto_water_enabled:
-          type: boolean
-          description: Automatische Bewässerung aktiviert
-          example: true
         tasmota_topic:
           type: string
           nullable: true
-          description: Tasmota MQTT Topic
           example: "garden_valve_1"
         tasmota_relay:
           type: integer
           nullable: true
-          description: Tasmota Relay-Nummer
           example: 1
-
+        mqtt_control_topic:
+          type: string
+          nullable: true
+        mqtt_payload_format:
+          type: string
+          nullable: true
+          enum: [text, json, binary, null]
+        mqtt_retain:
+          type: integer
+          enum: [0, 1]
+        control_method:
+          type: string
+          enum: [loxone, tasmota, mqtt]
+        enabled:
+          type: integer
+          enum: [0, 1]
+        priority:
+          type: integer
+          nullable: true
+        default_duration:
+          type: integer
+          description: Standard-Bewaesserungsdauer in Minuten
+          example: 10
+        moisture:
+          type: number
+          nullable: true
+          description: Bodenfeuchtigkeit in %; 0 auch ohne Messung (BE-05)
+          example: 45
+        moisture_threshold:
+          type: number
+          nullable: true
+          example: 30
+        moisture_optimal:
+          type: number
+          nullable: true
+          example: 60
+        auto_water_enabled:
+          type: integer
+          enum: [0, 1]
+        is_active:
+          type: integer
+          enum: [0, 1]
+        last_watered:
+          type: string
+          nullable: true
+          description: SQLite-Zeitstempel "YYYY-MM-DD HH:MM:SS" (UTC)
+        created_at:
+          type: string
+          description: SQLite-Zeitstempel "YYYY-MM-DD HH:MM:SS" (UTC)
     ZoneCreate:
       type: object
       required:
@@ -1521,7 +1770,8 @@ components:
           minimum: 0
           maximum: 100
         auto_water_enabled:
-          type: boolean
+          type: integer
+          enum: [0, 1]
         tasmota_topic:
           type: string
         tasmota_relay:
@@ -1549,7 +1799,7 @@ components:
                 example: 10
         created_at:
           type: string
-          format: date-time
+          description: SQLite-Zeitstempel "YYYY-MM-DD HH:MM:SS" (UTC)
 
     SequenceCreate:
       type: object
@@ -1599,10 +1849,11 @@ components:
           example: "[1,3,5]"
         time:
           type: string
-          format: time
+          pattern: "^[0-2][0-9]:[0-5][0-9]$"
           example: "06:00"
         enabled:
-          type: boolean
+          type: integer
+          enum: [0, 1]
           example: true
         total_duration:
           type: integer
@@ -1663,14 +1914,9 @@ components:
               type: number
               example: 15
         location:
-          type: object
-          properties:
-            lat:
-              type: number
-              example: 50.11
-            lon:
-              type: number
-              example: 8.68
+          type: string
+          description: Ortsname aus der Rueckwaertssuche
+          example: "Wien"
         timestamp:
           type: string
           format: date-time
@@ -1707,7 +1953,9 @@ components:
               rainProbability:
                 type: number
         location:
-          type: object
+          type: string
+          description: Ortsname aus der Rueckwaertssuche
+          example: "Wien"
         timestamp:
           type: string
           format: date-time
@@ -1718,23 +1966,45 @@ components:
       type: object
       properties:
         forecastHourly:
-          type: array
-          items:
-            type: object
-            properties:
-              time:
+          type: object
+          description: Parallele Arrays je Stunde ab jetzt
+          properties:
+            time:
+              type: array
+              items:
                 type: string
-                format: date-time
-              temperature:
+                example: "2026-12-08T07:00"
+            temperature:
+              type: array
+              items:
                 type: number
-              rainProbability:
+            humidity:
+              type: array
+              items:
                 type: number
-              precipitation:
+            windSpeed:
+              type: array
+              items:
                 type: number
+            precipitation:
+              type: array
+              items:
+                type: number
+            precipitationProbability:
+              type: array
+              items:
+                type: number
+                nullable: true
+            weatherCode:
+              type: array
+              items:
+                type: integer
         current:
           type: object
         location:
-          type: object
+          type: string
+          description: Ortsname aus der Rueckwaertssuche
+          example: "Wien"
         timestamp:
           type: string
           format: date-time
@@ -1884,7 +2154,7 @@ components:
           example: true
         time:
           type: string
-          format: time
+          pattern: "^[0-2][0-9]:[0-5][0-9]$"
           example: "04:00"
         mode:
           type: string
@@ -1902,6 +2172,8 @@ components:
           type: integer
         zone_id:
           type: integer
+          nullable: true
+          description: null, wenn die Zone geloescht wurde
         zone_name:
           type: string
         action:
@@ -1909,6 +2181,7 @@ components:
           enum: [start, stop]
         duration:
           type: integer
+          nullable: true
           description: Dauer in Minuten
         trigger_type:
           type: string
@@ -1919,39 +2192,6 @@ components:
         timestamp:
           type: string
           format: date-time
-
-    HistoryStats:
-      type: object
-      properties:
-        total_events:
-          type: integer
-          example: 156
-        total_duration:
-          type: integer
-          description: Gesamtdauer in Minuten
-          example: 1250
-        by_zone:
-          type: array
-          items:
-            type: object
-            properties:
-              zone_id:
-                type: integer
-              zone_name:
-                type: string
-              count:
-                type: integer
-              total_duration:
-                type: integer
-        by_trigger:
-          type: array
-          items:
-            type: object
-            properties:
-              trigger_type:
-                type: string
-              count:
-                type: integer
 
     HealthStatus:
       type: object
@@ -1972,18 +2212,6 @@ components:
           type: integer
           description: Uptime in Sekunden
           example: 86400
-
-    TasmotaDevice:
-      type: object
-      properties:
-        zone_id:
-          type: integer
-        zone_name:
-          type: string
-        tasmota_topic:
-          type: string
-        tasmota_relay:
-          type: integer
 
     SeasonalFactor:
       type: object

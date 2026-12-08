@@ -83,13 +83,7 @@ func TestSequenceStart(t *testing.T) {
 	// 2 minutes: shorter steps are skipped (minimum duration, E-07).
 	id := e.newSequence(t, step(z1, 2), step(z2, 2))
 
-	// Node serves /sequences/{id}/start; openapi.yaml documents /run.
-	r := e.Call(t, "POST /sequences/{id}/run", nil, 999999)
-	if e.Deviates(t, "DOC-02", r) {
-		r.Expect(t, 404)
-	}
-
-	e.Call(t, "POST /sequences/{id}/start", nil, id).Undocumented().Expect(t, 200).Object(t).Success(t).
+	e.Call(t, "POST /sequences/{id}/start", nil, id).Expect(t, 200).Object(t).Success(t).
 		Equal(t, "zones", 2)
 	e.waitLoxone(t, sim, out1, "1")
 	e.zone(t, z1).Equal(t, "is_active", 1)
@@ -104,6 +98,6 @@ func TestSequenceStart(t *testing.T) {
 
 func TestSequenceStartUnknown(t *testing.T) {
 	e := setup(t)
-	r := e.Call(t, "POST /sequences/{id}/start", nil, 999999).Undocumented().Expect(t, 404)
+	r := e.Call(t, "POST /sequences/{id}/start", nil, 999999).Expect(t, 404)
 	r.Object(t).Kind(t, "error", KString)
 }
