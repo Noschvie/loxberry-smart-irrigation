@@ -1,0 +1,86 @@
+# Test environment of the API conformance suite (plan section 5.2):
+# Mosquitto, the device simulator and the backend under test. The backend
+# reaches only simulated devices: Loxone at devicesim:8081, Tasmota and
+# generic MQTT via the broker, and the weather services, whose public host
+# names resolve to devicesim inside this network.
+#
+#   docker compose -f test/conformance/env/compose.yaml up -d --build --wait
+#   IRRIGATION_TEST_URL=http://127.0.0.1:13000 \
+#   IRRIGATION_TEST_WS_URL=ws://127.0.0.1:13001 \
+#   IRRIGATION_TEST_DEVICESIM_URL=http://127.0.0.1:18080 \
+#     go test -count=1 -v ./test/conformance/
+#   docker compose -f test/conformance/env/compose.yaml down -v
+#
+# IRRIGATION_CONFORMANCE_BACKEND_IMAGE replaces the backend built from the
+# repository Dockerfile (Node reference) with a prebuilt image.
+
+name: irrigation-conformance
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    ports:
+      - "127.0.0.1:11883:1883"
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 2s
+      retries: 30
+
+  devicesim:
+    build:
+      context: ../../..
+      dockerfile: test/devicesim/Dockerfile
+    environment:
+      DEVICESIM_MQTT_BROKER: mqtt://mosquitto:1883
+      DEVICESIM_TIMEZONE: Europe/Vienna
+      DEVICESIM_CA_FILE: /certs/ca.crt
+    volumes:
+      - certs:/certs
+    ports:
+      - "127.0.0.1:18080:8080"
+    networks:
+      default:
+        aliases:
+          - api.open-meteo.com
+          - nominatim.openstreetmap.org
+          - api.openweathermap.org
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+  backend:
+    image: ${IRRIGATION_CONFORMANCE_BACKEND_IMAGE:-irrigation-conformance-backend}
+    build:
+      context: ../../..
+      dockerfile: Dockerfile
+    environment:
+      TZ: Europe/Vienna
+      PORT: "3000"
+      WS_PORT: "3001"
+      NODE_ENV: production
+      # Trust the CA of the simulated weather services.
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - certs:/certs:ro
+      - ./config.json:/fixtures/config.json:ro
+    # Fresh configuration on every start: the API writes the file.
+    command:
+      - sh
+      - -c
+      - mkdir -p /app/config && cp /fixtures/config.json /app/config/config.json && exec node src/server.js
+    ports:
+      - "127.0.0.1:13000:3000"
+      - "127.0.0.1:13001:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      devicesim:
+        condition: service_healthy
+
+volumes:
+  certs:

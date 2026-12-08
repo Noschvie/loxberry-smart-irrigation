@@ -1,0 +1,2 @@
+# Known differences between openapi.yaml and the backend "node".
+# Written by test/openapi/check.py --update-baseline; entries are removed as the document is aligned.

@@ -1,0 +1,23 @@
+{
+  "initialized": true,
+  "setup_complete": true,
+  "loxone": {
+    "host": "devicesim:8081",
+    "username": "conformance",
+    "password": "conformance"
+  },
+  "weather": {
+    "provider": "open-meteo",
+    "apiKey": "",
+    "location": { "latitude": 48.2, "longitude": 16.37 },
+    "rain": { "thresholdMm": 2, "forecastDays": 1 },
+    "temperature": { "minimumCelsius": 5 }
+  },
+  "mqtt": {
+    "enabled": true,
+    "broker": "mqtt://mosquitto:1883",
+    "username": "",
+    "password": "",
+    "baseTopic": "irrigation"
+  }
+}
