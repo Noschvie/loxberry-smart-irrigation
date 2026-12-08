@@ -1,0 +1,110 @@
+name: API conformance
+
+# API conformance suite (plan section 5.2, issue #14): black-box tests
+# against the backend in test/conformance/env/compose.yaml (Mosquitto,
+# device simulator, backend built from this commit). The Node backend is
+# the reference; expected deviations are marked per test
+# (test/conformance/deviations.go). Afterwards every recorded response is
+# checked against webfrontend/docs/openapi.yaml; known differences are
+# listed in test/openapi/baseline-node.txt.
+
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to test (default: the ref of the caller)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go checks and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: go.mod and go.sum tidy
+        run: go mod tidy -diff
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l test)
+          if [ -n "$unformatted" ]; then
+            echo "Not formatted with gofmt:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go test (unit; conformance tests skip without environment)
+        run: go test -race -count=1 ./...
+
+  conformance:
+    name: Conformance (Node reference)
+    runs-on: ubuntu-latest
+    needs: go
+    env:
+      COMPOSE: docker compose -f test/conformance/env/compose.yaml
+      IRRIGATION_TEST_URL: http://127.0.0.1:13000
+      IRRIGATION_TEST_WS_URL: ws://127.0.0.1:13001
+      IRRIGATION_TEST_DEVICESIM_URL: http://127.0.0.1:18080
+      IRRIGATION_TEST_BACKEND: node
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Start Mosquitto, device simulator and backend
+        run: $COMPOSE up -d --build --wait --wait-timeout 180
+      - name: API conformance tests
+        run: |
+          IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records \
+            go test -count=1 -v ./test/conformance/ 2>&1 | tee conformance.log
+          exit "${PIPESTATUS[0]}"
+      - name: Expected deviations
+        if: always()
+        run: |
+          {
+            echo '## API conformance (Node reference)'
+            echo
+            echo '```'
+            sed -n '/^Expected deviations/,$p' conformance.log | grep -v '^\(ok\|FAIL\|PASS\)' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Recorded responses against the OpenAPI document
+        run: |
+          pip install -q -r test/openapi/requirements.txt
+          python3 test/openapi/check.py --records "$RUNNER_TEMP/records" --backend node --require-all
+      - name: Save logs and records
+        if: failure()
+        run: |
+          mkdir -p logs
+          for s in mosquitto devicesim backend; do $COMPOSE logs "$s" > "logs/$s.log" 2>&1; done
+          cp -r "$RUNNER_TEMP/records" logs/ 2>/dev/null || true
+          cp conformance.log logs/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: conformance-logs
+          path: logs
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v
