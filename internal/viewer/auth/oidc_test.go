@@ -263,6 +263,13 @@ func TestOIDCLoginRefreshLogoutAndAbsoluteExpiry(t *testing.T) {
 		t.Fatalf("refresh endpoint called %d times, want 1", refreshes)
 	}
 
+	done := manager.SessionDone(request)
+	if done == nil || closed(done) {
+		t.Fatal("SessionDone of an active session must be open")
+	}
+	if manager.SessionDone(httptest.NewRequest(http.MethodGet, "/", nil)) != nil {
+		t.Fatal("SessionDone without a session must be nil")
+	}
 	logoutRequest = httptest.NewRequest(http.MethodPost, "/irrigation/auth/logout", strings.NewReader("csrf_token="+url.QueryEscape(identity.CSRFToken)))
 	logoutRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	logoutRequest.AddCookie(sessionCookie)
@@ -285,6 +292,9 @@ func TestOIDCLoginRefreshLogoutAndAbsoluteExpiry(t *testing.T) {
 	if _, err := manager.Identify(request); !errors.Is(err, ErrNotSignedIn) {
 		t.Fatalf("local session survived logout: %v", err)
 	}
+	if !closed(done) {
+		t.Fatal("logout did not signal the end of the session")
+	}
 
 	state, nonce, challenge, stateCookie = beginLogin(t, manager, "/")
 	keycloak.mu.Lock()
@@ -294,8 +304,12 @@ func TestOIDCLoginRefreshLogoutAndAbsoluteExpiry(t *testing.T) {
 	clock.Set(manager.sessions[sessionCookie.Value].expiresAt)
 	request = httptest.NewRequest(http.MethodGet, "/irrigation/", nil)
 	request.AddCookie(sessionCookie)
+	done = manager.SessionDone(request)
 	if _, err := manager.Identify(request); !errors.Is(err, ErrNotSignedIn) {
 		t.Fatalf("session lasted beyond 48 hours: %v", err)
+	}
+	if !closed(done) {
+		t.Fatal("expiry did not signal the end of the session")
 	}
 }
 
@@ -375,8 +389,12 @@ func TestOIDCRefreshFailureEndsSession(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	r.AddCookie(sessionCookie)
+	done := manager.SessionDone(r)
 	if _, err := manager.Identify(r); !errors.Is(err, ErrNotSignedIn) {
 		t.Fatalf("refresh failure did not end session: %v", err)
+	}
+	if !closed(done) {
+		t.Fatal("refresh failure did not signal the end of the session")
 	}
 	if _, exists := manager.sessions[sessionCookie.Value]; exists {
 		t.Fatal("refresh failure left the session in memory")
@@ -396,5 +414,14 @@ func TestLocalReturnPathRejectsExternalAndEncodedHostPaths(t *testing.T) {
 		if !localReturnPath(value) {
 			t.Errorf("localReturnPath(%q) rejected", value)
 		}
+	}
+}
+
+func closed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
 	}
 }

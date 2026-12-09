@@ -44,5 +44,13 @@
   "lang.de": "Deutsch",
   "lang.en": "English",
   "error.norole.title": "Kein Zugriff",
-  "error.norole.text": "Ihr Konto hat keine der Rollen irrigation-users oder irrigation-admins. Bitte wenden Sie sich an die Administration."
+  "error.norole.text": "Ihr Konto hat keine der Rollen irrigation-users oder irrigation-admins. Bitte wenden Sie sich an die Administration.",
+  "api.error.notallowed": "Dieser Aufruf ist über den Viewer nicht freigegeben.",
+  "api.error.signedout": "Bitte melden Sie sich an.",
+  "api.error.signin": "Die Anmeldung ist derzeit nicht verfügbar.",
+  "api.error.norole": "Ihr Konto hat keine der Rollen irrigation-users oder irrigation-admins.",
+  "api.error.admin": "Diese Aktion ist der Rolle irrigation-admins vorbehalten.",
+  "api.error.csrf": "Die Anfrage ist ungültig oder abgelaufen. Bitte laden Sie die Seite neu.",
+  "api.error.backend": "Das Bewässerungs-Backend ist nicht erreichbar.",
+  "api.error.origin": "Die Verbindung stammt nicht von diesem Viewer."
 }

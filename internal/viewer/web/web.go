@@ -46,6 +46,10 @@ type Dependencies struct {
 	SignIn auth.SignInHandlers
 	// BasePath is the normalised IRRIGATION_BASE_PATH ("/irrigation", or "").
 	BasePath string
+	// BackendURL is the internal REST base URL of the Go backend.
+	BackendURL string
+	// BackendWSURL is the internal WebSocket URL of the Go backend.
+	BackendWSURL string
 	// CookieSecure marks the viewer's cookies Secure (HTTPS only).
 	CookieSecure bool
 	Version      string
@@ -58,6 +62,8 @@ type handler struct {
 	Dependencies
 	// assetVersion is appended to the URLs of static files (assetURL).
 	assetVersion string
+	// apiProxy forwards only requests admitted by the GUI-Core allowlist.
+	apiProxy http.Handler
 }
 
 // NewHandler returns the HTTP handler with all routes and security headers.
@@ -71,7 +77,11 @@ func NewHandler(deps Dependencies) http.Handler {
 	if deps.Auth == nil {
 		deps.Auth = auth.Pending{}
 	}
-	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
+	h := &handler{
+		Dependencies: deps,
+		assetVersion: assetVersion(deps.Version, deps.Now()),
+		apiProxy:     newRESTProxy(deps.BackendURL, deps.Logger),
+	}
 
 	static, err := fs.Sub(staticFiles, "static")
 	if err != nil {
@@ -94,6 +104,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("POST /language", h.language)
+	mux.Handle("/api", h.apiAccess(h.apiProxy))
+	mux.Handle("/api/", h.apiAccess(h.apiProxy))
+	mux.HandleFunc("GET /ws", h.websocketProxy)
 	if h.SignIn != nil {
 		mux.HandleFunc("GET /auth/login", noStore(h.SignIn.Login))
 		mux.HandleFunc("GET /auth/callback", noStore(h.SignIn.Callback))
