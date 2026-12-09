@@ -53,10 +53,82 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
+      - name: templ output current (viewer)
+        run: |
+          go generate ./internal/viewer/...
+          git diff --exit-code -- internal/viewer || {
+            echo "Run 'go generate ./internal/viewer/...' and commit the result" >&2
+            exit 1
+          }
       - name: go vet
         run: go vet ./...
       - name: go test (unit; conformance tests skip without environment)
         run: go test -race -count=1 ./...
+
+  # The viewer image (cmd/viewer, Dockerfile.viewer, plan step 2 of
+  # docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md): built for both platforms, and the
+  # amd64 variant must refuse an incomplete configuration, start with a
+  # read-only root and answer /healthz in the root and below the base path.
+  # Publishing follows in plan step 10.
+  viewer-image:
+    name: Viewer image
+    runs-on: ubuntu-latest
+    needs: go
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Build (linux/amd64, linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.viewer
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: VERSION=ci
+      - name: Load (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.viewer
+          platforms: linux/amd64
+          load: true
+          tags: smart-irrigation-viewer:ci
+          build-args: VERSION=ci
+      - name: Start and health check
+        run: |
+          set -euo pipefail
+          test "$(docker run --rm smart-irrigation-viewer:ci version)" = ci
+          # Without Keycloak configuration the viewer must not start.
+          if docker run --rm smart-irrigation-viewer:ci > refused.log 2>&1; then
+            echo "viewer started without OIDC configuration" >&2; exit 1
+          fi
+          grep -q IRRIGATION_OIDC_ISSUER_URL refused.log
+          docker run -d --name viewer --read-only -p 18080:8080 \
+            -e IRRIGATION_BASE_PATH=/irrigation \
+            -e IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/test \
+            -e IRRIGATION_OIDC_CLIENT_SECRET=ci-secret \
+            -e IRRIGATION_OIDC_CALLBACK_URL=https://irrigation.example.org/irrigation/auth/callback \
+            smart-irrigation-viewer:ci
+          ok=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz > /dev/null; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs viewer
+          test "$ok" = 1
+          curl -fsS http://127.0.0.1:18080/irrigation/healthz
+          # No content without sign-in (step 3 builds it).
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/irrigation/)" = 503
+          for i in $(seq 1 20); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' viewer)
+            [ "$status" = healthy ] && break
+            sleep 3
+          done
+          docker inspect -f '{{.State.Health.Status}}' viewer | grep -qx healthy
+          docker rm -f viewer
 
   conformance:
     name: Conformance (Node reference)

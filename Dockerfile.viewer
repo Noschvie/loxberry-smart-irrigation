@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+#
+# Image of the web GUI: the Smart Irrigation Viewer (cmd/viewer), later
+# published as ghcr.io/noschvie/smart-irrigation-viewer (plan step 10,
+# docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md). Built like the image of the Phylax
+# Syslog Viewer: the build stage runs on the build platform and
+# cross-compiles, so a multi-arch build (linux/amd64, linux/arm64) needs no
+# emulation; the runtime is distroless (no shell), non-root, and needs no
+# writable file system. The templ output (*_templ.go) is committed; CI
+# checks that it is current.
+#
+# No secrets in the image: the Keycloak client and all other settings are
+# environment variables IRRIGATION_* at run time (docs/VIEWER.md).
+
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/viewer/ ./cmd/viewer/
+COPY internal/viewer/ ./internal/viewer/
+ARG TARGETOS TARGETARCH
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    -o /out/viewer ./cmd/viewer
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/viewer /usr/local/bin/viewer
+USER nonroot:nonroot
+ENV IRRIGATION_VIEWER_LISTEN_ADDR=:8080
+EXPOSE 8080
+# The binary queries its own /healthz (no shell or wget in the image).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/viewer", "healthcheck"]
+ENTRYPOINT ["/usr/local/bin/viewer"]

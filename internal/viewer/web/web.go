@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+// Package web serves the pages of the Smart Irrigation Viewer: server-side
+// rendered with templ and HTMX after the Phylax Syslog Viewer (O-06).
+//
+// Plan step 2 (docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md, 4.2) provides the
+// skeleton: routes in the root and below the base path, /healthz, the app
+// shell with navigation, user menu, theme and language, embedded assets and
+// localized error pages. The views themselves are placeholders until their
+// plan step.
+package web
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/a-h/templ"
+
+	"github.com/Noschvie/smart-irrigation-service/internal/viewer/auth"
+	"github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+)
+
+//go:generate go run github.com/a-h/templ/cmd/templ@v0.3.1118 generate
+
+//go:embed static/*
+var staticFiles embed.FS
+
+// languageCookieAge keeps the language choice for a year.
+const languageCookieAge = 365 * 24 * time.Hour
+
+// Dependencies of the handler.
+type Dependencies struct {
+	// Auth identifies the user of a request; auth.Pending until step 3.
+	Auth auth.Authenticator
+	// BasePath is the normalised IRRIGATION_BASE_PATH ("/irrigation", or "").
+	BasePath string
+	// CookieSecure marks the viewer's cookies Secure (HTTPS only).
+	CookieSecure bool
+	Version      string
+	Logger       *slog.Logger
+	// Now returns the current time; tests set a fixed clock.
+	Now func() time.Time
+}
+
+type handler struct {
+	Dependencies
+	// assetVersion is appended to the URLs of static files (assetURL).
+	assetVersion string
+}
+
+// NewHandler returns the HTTP handler with all routes and security headers.
+func NewHandler(deps Dependencies) http.Handler {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	if deps.Logger == nil {
+		deps.Logger = slog.Default()
+	}
+	if deps.Auth == nil {
+		deps.Auth = auth.Pending{}
+	}
+	h := &handler{Dependencies: deps, assetVersion: assetVersion(deps.Version, deps.Now())}
+
+	static, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err)
+	}
+
+	// Every view requires an identity with a GUI role; static files, the
+	// health check and the language switch do not.
+	views := http.NewServeMux()
+	for _, p := range pages {
+		pattern := "GET " + p.Path
+		if p.Path == "/" {
+			pattern = "GET /{$}"
+		}
+		views.HandleFunc(pattern, h.view(p))
+	}
+	views.HandleFunc("/", h.notFound)
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
+	mux.HandleFunc("GET /healthz", h.healthz)
+	mux.HandleFunc("POST /language", h.language)
+	mux.Handle("/", h.requireAccess(views))
+
+	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
+	return securityHeaders(withBasePath(h.BasePath, withLanguage(root)))
+}
+
+type identityKey struct{}
+
+func identityFrom(ctx context.Context) *auth.Identity {
+	id, _ := ctx.Value(identityKey{}).(*auth.Identity)
+	return id
+}
+
+// requireAccess lets only users with a GUI role through (11.10). Until the
+// sign-in exists (step 3) nobody is identified, so every view answers 503
+// with a notice and no content is released.
+func (h *handler) requireAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, err := h.Auth.Identify(r)
+		switch {
+		case errors.Is(err, auth.ErrSignInUnavailable), errors.Is(err, auth.ErrNotSignedIn):
+			// Step 3 sends ErrNotSignedIn to the Keycloak sign-in instead.
+			h.renderError(w, r, http.StatusServiceUnavailable, "error.signin", nil)
+			return
+		case err != nil:
+			h.Logger.Error("identifying the user failed", "path", r.URL.Path, "error", err)
+			h.renderError(w, r, http.StatusServiceUnavailable, "error.signin", nil)
+			return
+		case !id.HasAccess():
+			h.renderError(w, r, http.StatusForbidden, "error.norole", id)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, id)))
+	})
+}
+
+// view renders a page; admin pages answer irrigation-users with 403
+// without showing anything of the page (11.10).
+func (h *handler) view(p Page) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := identityFrom(r.Context())
+		if p.AdminOnly && !id.IsAdmin() {
+			h.renderError(w, r, http.StatusForbidden, "error.forbidden", id)
+			return
+		}
+		h.render(w, r, http.StatusOK, PlaceholderPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p))
+	}
+}
+
+func (h *handler) notFound(w http.ResponseWriter, r *http.Request) {
+	h.renderError(w, r, http.StatusNotFound, "error.notfound", identityFrom(r.Context()))
+}
+
+// meta collects what the shell needs. Without an identity there is no
+// navigation and no user name.
+func (h *handler) meta(r *http.Request, title string, current *Page, id *auth.Identity) PageMeta {
+	meta := PageMeta{
+		Title:        title,
+		Current:      current,
+		Identity:     id,
+		Lang:         i18n.From(r.Context()),
+		Version:      h.Version,
+		AssetVersion: h.assetVersion,
+		ReturnPath:   r.URL.Path,
+	}
+	if r.URL.RawQuery != "" {
+		meta.ReturnPath += "?" + r.URL.RawQuery
+	}
+	if id.HasAccess() {
+		meta.Groups = navigation(id)
+	}
+	return meta
+}
+
+// renderError renders a localized error page; key names the texts
+// "<key>.title" and "<key>.text".
+func (h *handler) renderError(w http.ResponseWriter, r *http.Request, status int, key string, id *auth.Identity) {
+	title := i18n.Text(r.Context(), key+".title")
+	h.render(w, r, status, ErrorPage(h.meta(r, title, nil, id), title, i18n.Text(r.Context(), key+".text")))
+}
+
+func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, component templ.Component) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := component.Render(r.Context(), w); err != nil {
+		h.Logger.Error("render failed", "path", r.URL.Path, "error", err)
+	}
+}
+
+// healthz answers without sign-in and without irrigation data, in the root
+// and below the base path (11.9).
+func (h *handler) healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "version": h.Version})
+}
+
+// language stores the language chosen in the user menu in a cookie and
+// returns to the page (O-08). It works without JavaScript and without
+// sign-in, so the notice pages can be switched as well.
+func (h *handler) language(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	lang, ok := i18n.Parse(r.PostForm.Get("lang"))
+	if !ok {
+		http.Error(w, "unknown language", http.StatusBadRequest)
+		return
+	}
+	cookiePath := h.BasePath + "/"
+	http.SetCookie(w, &http.Cookie{
+		Name:     i18n.CookieName,
+		Value:    string(lang),
+		Path:     cookiePath,
+		MaxAge:   int(languageCookieAge.Seconds()),
+		HttpOnly: true,
+		Secure:   h.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+	target := r.PostForm.Get("return")
+	if !localPath(target) {
+		target = "/"
+	}
+	http.Redirect(w, r, h.BasePath+target, http.StatusSeeOther)
+}
+
+// withLanguage puts the language of the request into the context.
+func withLanguage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lang := i18n.Negotiate(r)
+		w.Header().Set("Content-Language", string(lang))
+		w.Header().Add("Vary", "Accept-Language, Cookie")
+		next.ServeHTTP(w, r.WithContext(i18n.WithLang(r.Context(), lang)))
+	})
+}
+
+// securityHeaders sets a strict Content Security Policy (no inline scripts
+// or styles; htmx indicator styles are disabled in the htmx-config meta tag)
+// and the usual hardening headers. Step 3 adds the Keycloak origin to
+// form-action for the sign-out redirect.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy",
+			"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
+				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("Referrer-Policy", "same-origin")
+		header.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// cacheStatic lets browsers cache static files: versioned URLs (assetURL)
+// for a year, others, e.g. the fonts referenced by app.css, for an hour.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		}
+		next.ServeHTTP(w, r)
+	})
+}

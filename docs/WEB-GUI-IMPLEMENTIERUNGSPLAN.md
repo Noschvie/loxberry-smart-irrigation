@@ -58,7 +58,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | Schritt | Ergebnis | Voraussetzung |
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
-| 2 | Separates Go-Grundgeruest und Testumgebung | 1 |
+| 2 | Separates Go-Grundgeruest und Testumgebung (in Arbeit, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
@@ -119,6 +119,23 @@ sind.
 
 **Fertig, wenn:** Das Grundgeruest separat startet, Konfigurationsfehler
 meldet und Healthcheck sowie Routen im Root und Unterpfad testbar sind.
+
+**Stand:** Grundgeruest `cmd/viewer` angelegt, beschrieben in
+[VIEWER.md](VIEWER.md). Festlegungen dabei:
+
+- Umgebungsvariablen tragen das Projektpraefix: `IRRIGATION_BASE_PATH`,
+  `IRRIGATION_OIDC_*` statt `BASE_PATH`/`OIDC_*` des Syslog Viewers, Port
+  `IRRIGATION_VIEWER_LISTEN_ADDR` (Standard `:8080`).
+- Bis zur Anmeldung in Schritt 3 gibt der Viewer keine Inhalte frei (jede
+  Ansicht `503` mit Hinweis), damit nie ein ungeschuetzter Betrieb entsteht.
+- Shell mit Benutzermenue, Darstellung und Sprache sowie die Ausblendung
+  der Admin-Seiten fuer `irrigation-users` sind schon im Grundgeruest, damit
+  i18n und Rollen von Anfang an mitgetestet werden.
+- Image `Dockerfile.viewer` wird in der CI gebaut und geprueft, aber erst
+  in Schritt 10 veroeffentlicht.
+- Simulierte Keycloak-Gegenstelle folgt mit Schritt 3, simuliertes Backend
+  mit Schritt 4; bis dahin ersetzen die Handler-Tests die Anmeldung durch
+  eine feste Identitaet.
 
 **Referenzen:** [Technische Grenzen 11.6](WEB-GUI-SPEZIFIKATION.md#116-technische-grenzen-der-uebernahme),
 [HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak).
