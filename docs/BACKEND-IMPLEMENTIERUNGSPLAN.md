@@ -265,7 +265,7 @@ nachtraeglich zu korrigieren.
   brauchen: Zonenanlage mit Steuerungsart und Ziel (BE-03, E-05, aus 5.5) und
   die MQTT-Verbindung mit Tasmota-Rueckmeldungen und Zonenstatus (aus 5.6).
 
-- Nachgezogen fuer BE-02 (2026-12-09, vom Nutzer freigegeben): Schaltfehler
+- Nachgezogen fuer BE-02 (2026-12-09, vom Product Owner freigegeben): Schaltfehler
   aller Ablaeufe gehen als WebSocket-Ereignis `zone_error` an die Clients;
   MQTT-Status und `zone_update` nur fuer bekannte Zustaende, der MQTT-Status
   folgt spaeten Tasmota-Meldungen; `valve_state` (`on`, `off`, `uncertain`)
@@ -409,7 +409,7 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
 ### 5.8 Additive Erweiterungen
 
 - Prognosezeitraum und Verfuegbarkeit kennzeichnen, ohne das bestehende
-  Zahlenarray zu ersetzen (BE-09). Umgesetzt (2026-12-09, vom Nutzer
+  Zahlenarray zu ersetzen (BE-09). Umgesetzt (2026-12-09, vom Product Owner
   freigegeben): `forecast.dailyPeriods` mit `start`, `end`, `kind`
   (`rolling_24h`), `hours`, `available` und `rainProbability` (`null` ohne
   Wert) je Wert von `daily`; `dailyForecast[].precipitationProbabilityMax`;
@@ -451,7 +451,7 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Wettersperre"; Node-Abweichung `BE-12-WEATHER-REASON`; PR
   [#42](https://github.com/Noschvie/smart-irrigation-service/pull/42).
   Damit sind alle BE-Items von Schritt 8 umgesetzt.
-- Entschieden (2026-12-09, im Review von #42 vom Nutzer angenommen), BE-12:
+- Entschieden (2026-12-09, im Review von #42 vom Product Owner angenommen), BE-12:
   1. Feldname `restriction` und die acht `reason`-Werte (`none`, `rain`,
      `temperature`, `setup_incomplete`, `no_data`, `stale_data`,
      `invalid_settings`, `invalid_data`) sind stabile API; ein neuer Grund
@@ -498,7 +498,7 @@ und bestehende Felder unveraendert bleiben.
   `tools/compare-history.py`. Befund des Umstellungstests: Das Node-Backend
   gibt `zones.moisture_updated_at` mit aus, aktualisiert die Spalte aber
   nicht (Folgen in UMSTELLUNG.md, "Rueckfall").
-- Entschieden (2026-12-08, vom Nutzer angenommen):
+- Entschieden (2026-12-08, vom Product Owner angenommen):
   1. Keine Kopie, keine Migration: Das Go-Backend bindet die bisherigen
      Verzeichnisse ein (`volumes/data` als `/data`, `volumes/config` als
      `/config`). Rueckfall und erneute Umstellung tauschen nur das Image;

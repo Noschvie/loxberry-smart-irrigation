@@ -126,7 +126,7 @@ Healthcheck, Routen und Assets im Root und unter `/irrigation`. Der CI-Job
 `viewer-image` baut das Image fuer `linux/amd64` und `linux/arm64` und prueft
 Konfigurationsfehler, Start, Healthcheck sowie die gesperrte Ansicht ohne
 Anmeldung; `viewer-templ` stellt sicher, dass die generierten Templates aktuell
-sind. Festlegungen dabei (die ersten drei vom Nutzer
+sind. Festlegungen dabei (die ersten drei vom Product Owner
 am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)):
 
@@ -149,7 +149,7 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 
 ### 4.3 Keycloak, Sitzungen und GUI-Rollen
 
-**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22, vom Nutzer am
+**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22, vom Product Owner am
 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Details und Keycloak-Einrichtung in

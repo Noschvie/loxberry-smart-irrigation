@@ -251,7 +251,7 @@ andere Ventil abgeschaltet, das nicht nachweislich aus ist. Scheitert das
 oder bestaetigt ein Geraet mit Rueckmeldung das Abschalten nicht, startet
 die neue Zone nicht (HTTP 502, BE-02). Das gilt bewusst auch fuer ein
 Tasmota-Geraet, das dauerhaft nicht antwortet: Es blockiert weitere Starts,
-bis sein Ventil nachweislich aus ist (vom Nutzer bestaetigt 2026-12-08). Ein Start, der einem laufenden Ablauf
+bis sein Ventil nachweislich aus ist (vom Product Owner bestaetigt 2026-12-08). Ein Start, der einem laufenden Ablauf
 das Ventil abnimmt, beendet diesen Ablauf; der spaetere Start gewinnt. Ein
 Ablauf in seiner Pause besitzt kein Ventil und laeuft weiter.
 
@@ -338,7 +338,7 @@ API-Aufrufer sieht, gehen zusaetzlich an die WebSocket-Clients.
 | Abschalten am Ende eines Schritts scheitert oder wird nicht bestaetigt | `zone_error` mit `phase: stop`; Ventil `uncertain`, der naechste Schritt versucht es per Interlock erneut und startet nur, wenn das gelingt | `TestFailureInSequence`, `TestFailureUnconfirmedOffAtStepEnd` | – |
 | Fehler im Daily-Check | Ergebnis mit `error` an der Zone und `x Fehler` im Grund (siehe Daily-Check) | `TestDailyCheckZonesFailures`, `TestDailyCheckSequenceFailures` | – |
 
-Festlegungen (vom Nutzer am 2026-12-09 freigegeben):
+Festlegungen (vom Product Owner am 2026-12-09 freigegeben):
 
 - **Ereignis `zone_error`.** Der WebSocket sendet fuer jeden
   fehlgeschlagenen Schaltbefehl und fuer ein unbestaetigtes Abschalten am
@@ -628,7 +628,7 @@ traegt `dailyForecast[]` (nur Open-Meteo) zusaetzlich
 `precipitationProbabilityMax` aus `precipitation_probability_max`, ohne Wert
 `null`.
 
-Festlegungen (vom Nutzer am 2026-12-09 freigegeben):
+Festlegungen (vom Product Owner am 2026-12-09 freigegeben):
 
 1. **Open-Meteo fragt einen Tag mehr ab** (`forecast_days` = max(Tage + 1, 5)
    statt max(Tage + 1, 4)). Vorher war das vierte Fenster je nach Uhrzeit
@@ -681,7 +681,7 @@ das Wetter die Automatik erlaubt, sperrt oder aussetzt, und widerspricht
 Die Werte sind stabile API; neue Gruende waeren eine Vertragsaenderung.
 Es gilt der erste zutreffende Grund in der Reihenfolge der Tabelle ab
 `setup_incomplete`, danach `rain` vor `temperature`. Diese Festlegungen
-hat der Nutzer im Review von PR #42 angenommen (2026-12-09, Plan 5.8
+hat der Product Owner im Review von PR #42 angenommen (2026-12-09, Plan 5.8
 "Entschieden").
 
 | Feld | Bedeutung |
