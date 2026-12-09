@@ -58,7 +58,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | Schritt | Ergebnis | Voraussetzung |
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
-| 2 | Separates Go-Grundgeruest und Testumgebung (in Arbeit, #48, [VIEWER.md](VIEWER.md)) | 1 |
+| 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
@@ -120,8 +120,13 @@ sind.
 **Fertig, wenn:** Das Grundgeruest separat startet, Konfigurationsfehler
 meldet und Healthcheck sowie Routen im Root und Unterpfad testbar sind.
 
-**Stand:** Grundgeruest `cmd/viewer` angelegt, beschrieben in
-[VIEWER.md](VIEWER.md). Festlegungen dabei (die ersten drei vom Nutzer
+**Stand: Abgeschlossen am 2026-12-09.** Das Grundgeruest `cmd/viewer` ist in
+[VIEWER.md](VIEWER.md) beschrieben. Die Go-Tests pruefen Konfiguration,
+Healthcheck, Routen und Assets im Root und unter `/irrigation`. Der CI-Job
+`viewer-image` baut das Image fuer `linux/amd64` und `linux/arm64` und prueft
+Konfigurationsfehler, Start, Healthcheck sowie die gesperrte Ansicht ohne
+Anmeldung; `viewer-templ` stellt sicher, dass die generierten Templates aktuell
+sind. Festlegungen dabei (die ersten drei vom Nutzer
 am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)):
 
