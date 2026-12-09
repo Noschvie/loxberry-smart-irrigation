@@ -58,7 +58,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | Schritt | Ergebnis | Voraussetzung |
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
-| 2 | Separates Go-Grundgeruest und Testumgebung (in Arbeit, [VIEWER.md](VIEWER.md)) | 1 |
+| 2 | Separates Go-Grundgeruest und Testumgebung (in Arbeit, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
