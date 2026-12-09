@@ -129,7 +129,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | erledigt | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
-| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | in Arbeit (BE-12 im Review) | [#39](https://github.com/Noschvie/loxberry-smart-irrigation/pull/39), [#40](https://github.com/Noschvie/loxberry-smart-irrigation/pull/40), [#41](https://github.com/Noschvie/loxberry-smart-irrigation/pull/41) |
+| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | erledigt | [#39](https://github.com/Noschvie/loxberry-smart-irrigation/pull/39), [#40](https://github.com/Noschvie/loxberry-smart-irrigation/pull/40), [#41](https://github.com/Noschvie/loxberry-smart-irrigation/pull/41), [#42](https://github.com/Noschvie/loxberry-smart-irrigation/pull/42) |
 | 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/loxberry-smart-irrigation/pull/36) |
 | 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
 
@@ -448,7 +448,9 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Bestehende Felder und das Verhalten der Automatik bleiben; die
   Wintersperre bleibt getrennt. Grenzwerte und Zweistundenfrist sind
   getestet. Einzelheiten in [GO-BACKEND.md](GO-BACKEND.md), "Gruende der
-  Wettersperre"; Node-Abweichung `BE-12-WEATHER-REASON`.
+  Wettersperre"; Node-Abweichung `BE-12-WEATHER-REASON`; PR
+  [#42](https://github.com/Noschvie/loxberry-smart-irrigation/pull/42).
+  Damit sind alle BE-Items von Schritt 8 umgesetzt.
 - Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
   Viewer nutzen.
 
