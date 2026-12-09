@@ -679,6 +679,10 @@ das Wetter die Automatik erlaubt, sperrt oder aussetzt, und widerspricht
 | `invalid_data` | `suspended` | Regenmenge oder Temperatur der Wetterdaten nicht endlich |
 
 Die Werte sind stabile API; neue Gruende waeren eine Vertragsaenderung.
+Es gilt der erste zutreffende Grund in der Reihenfolge der Tabelle ab
+`setup_incomplete`, danach `rain` vor `temperature`. Diese Festlegungen
+hat der Nutzer im Review von PR #42 angenommen (2026-12-09, Plan 5.8
+"Entschieden").
 
 | Feld | Bedeutung |
 |---|---|

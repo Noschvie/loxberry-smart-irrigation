@@ -451,6 +451,26 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Wettersperre"; Node-Abweichung `BE-12-WEATHER-REASON`; PR
   [#42](https://github.com/Noschvie/loxberry-smart-irrigation/pull/42).
   Damit sind alle BE-Items von Schritt 8 umgesetzt.
+- Entschieden (2026-12-09, im Review von #42 vom Nutzer angenommen), BE-12:
+  1. Feldname `restriction` und die acht `reason`-Werte (`none`, `rain`,
+     `temperature`, `setup_incomplete`, `no_data`, `stale_data`,
+     `invalid_settings`, `invalid_data`) sind stabile API; ein neuer Grund
+     waere eine Vertragsaenderung.
+  2. `reason` widerspricht `automaticIrrigation` nie: `none` gehoert zu
+     `allowed`, `rain` und `temperature` zu `blocked`, alle anderen zu
+     `suspended`.
+  3. Pruefreihenfolge: `setup_incomplete`, `no_data`, `stale_data`,
+     `invalid_settings`, `invalid_data`, `rain`, `temperature`; der erste
+     zutreffende Grund gilt.
+  4. Gepruefte Werte (`rainForecastMm`, `temperatureCelsius`) nur bei
+     aktuellen Daten, sonst `null`; konfigurierte Schwellen werden auch
+     angezeigt, wenn sie ungueltig sind (`null` nur, wenn nicht endlich).
+  5. `invalid_data` wird von ungueltigen Einstellungen getrennt gemeldet,
+     bleibt aber `suspended`; Log und Historientext ("Wetterregeln ungueltig
+     konfiguriert") bleiben wie bisher.
+  6. Die Wintersperre bleibt getrennt (`GET /api/settings/winter-mode`) und
+     aendert den Wetterstatus nicht; `restriction` ist keine Aussage ueber
+     einzelne Zonen oder kuenftige Laeufe.
 - Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
   Viewer nutzen.
 
