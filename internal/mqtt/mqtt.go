@@ -412,6 +412,26 @@ func (c *Client) ZoneStatus(ctx context.Context, z actuator.Zone, on bool, t con
 	}
 }
 
+// ZoneReported publishes <base>/status/zone/<id> (ON/OFF, retained) for a
+// state reported by the device itself (Tasmota feedback), so that the
+// status topic follows a confirmation that arrives after the command timed
+// out (BE-02). Without a connection it does nothing.
+func (c *Client) ZoneReported(ctx context.Context, z actuator.Zone, on bool) {
+	if !c.Connected() {
+		return
+	}
+	state := "OFF"
+	if on {
+		state = "ON"
+	}
+	ctx, cancel := context.WithTimeout(ctx, actuator.PublishTimeout)
+	defer cancel()
+	topic := fmt.Sprintf("%s/status/zone/%d", c.BaseTopic(), z.ID)
+	if err := c.Publish(ctx, topic, []byte(state), 1, true); err != nil {
+		c.o.Logger.Warn("MQTT status publish failed", "topic", topic, "error", err)
+	}
+}
+
 func orDefault(s, def string) string {
 	if s == "" {
 		return def

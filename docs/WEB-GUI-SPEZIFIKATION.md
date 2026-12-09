@@ -724,6 +724,17 @@ Verbindlich relevant: `type`, `data.zone_id`, `data.is_active` bzw.
 `context` koennen je Sender fehlen oder zusaetzlich vorhanden sein.
 `mqtt_status` wird im Backend ebenfalls gesendet, aber von den bestehenden
 GUI-Seiten nicht ausgewertet; es hat `connected` auf oberster Ebene.
+Das Go-Backend sendet zusaetzlich `zone_error` fuer fehlgeschlagene
+Schaltbefehle (BE-02), auch aus Sequenzen, Zeitplaenen und Automatiken:
+
+```json
+{"type":"zone_error","data":{"zone_id":2,"zone_name":"Beet","phase":"interlock","error":"Interlock: Zone \"Rasen\" konnte nicht ausgeschaltet werden: ...","trigger_type":"schedule","trigger_source":"schedule_3","run_id":"9f2c...","run_kind":"schedule","blocking_zone_id":1,"blocking_zone_name":"Rasen","timestamp":"2026-12-09T05:00:00.000Z"}}
+```
+
+`phase` ist `start`, `stop` oder `interlock`; `run_id`/`run_kind` fehlen
+bei Einzel- und Globalstopp, `blocking_zone_*` ausser beim Interlock.
+Empfehlung: als Fehlermeldung anzeigen und die Zonenliste per REST
+abgleichen; `valve_state` zeigt dort, welches Ventil unklar ist.
 
 Bei `zone_update` Aktivstatus aktualisieren, bei `moisture_update`
 Feuchtigkeit. REST bleibt fuer vollstaendige Listen notwendig.

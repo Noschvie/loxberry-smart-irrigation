@@ -635,9 +635,17 @@
             
             try {
                 if (isActive) {
-                    await fetch(apiBase + `/api/zones/${zoneId}/stop`, { method: 'POST' });
-                    element.classList.remove('active');
-                    showNotification('Zone gestoppt');
+                    const response = await fetch(apiBase + `/api/zones/${zoneId}/stop`, { method: 'POST' });
+                    const result = await response.json().catch(() => ({}));
+
+                    if (response.ok && result.success !== false) {
+                        element.classList.remove('active');
+                        showNotification(result.confirmed === false
+                            ? 'Zone gestoppt (vom Gerät noch nicht bestätigt)'
+                            : 'Zone gestoppt');
+                    } else {
+                        showNotification('Fehler: ' + (result.error || 'Zone konnte nicht gestoppt werden'), 'error');
+                    }
                 } else {
                     const response = await fetch(apiBase + `/api/zones/${zoneId}/start`, {
                         method: 'POST',

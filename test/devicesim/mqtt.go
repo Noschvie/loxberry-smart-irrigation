@@ -97,7 +97,11 @@ func (m *mqttSim) onMessage(ctx context.Context, p *paho.Publish) {
 	if cur == "" {
 		cur = "OFF"
 	}
-	switch strings.ToUpper(strings.TrimSpace(payload)) {
+	cmd := strings.ToUpper(strings.TrimSpace(payload))
+	if mode == modeStuck {
+		cmd = "" // the relay does not move; the device reports its old state
+	}
+	switch cmd {
 	case "ON", "1":
 		cur = "ON"
 	case "OFF", "0":

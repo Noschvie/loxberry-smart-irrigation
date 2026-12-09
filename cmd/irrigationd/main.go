@@ -166,6 +166,8 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		},
 		Logger: logger.With("component", "control"),
 		Status: statusFanout{mq: mq, hub: hub},
+		// Failed valve commands reach the WebSocket clients (BE-02).
+		OnFailure: func(f control.Failure) { hub.Broadcast(zoneErrorEvent(f)) },
 	})
 	in = &inbound{db: db, ctl: ctl, feedback: feedback, hub: hub, base: mq.BaseTopic, now: time.Now,
 		log: logger.With("component", "mqtt")}

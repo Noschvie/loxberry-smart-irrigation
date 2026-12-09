@@ -94,6 +94,10 @@ type DailyCheckZone struct {
 	Reason   string `json:"reason,omitempty"`   // skipped zones
 	// Hint: watered without a valid moisture measurement (E-06).
 	Hint string `json:"hint,omitempty"`
+	// Error: a valve command of the zone failed (BE-02): switching on or
+	// the interlock before it (zone in zonesSkipped), or switching off at
+	// the end of its duration (zone in zonesWatered, valve state unknown).
+	Error string `json:"error,omitempty"`
 }
 
 // SequenceRef names the sequence of the daily check in sequence mode.
@@ -133,6 +137,18 @@ func stepRan(st control.StepStatus) bool {
 		return st.Feedback != ""
 	}
 	return false
+}
+
+// stepError returns the error of a failed step, "" otherwise. Aborted
+// steps (stop) are no errors.
+func stepError(st control.StepStatus) string {
+	if st.State != control.StepFailed {
+		return ""
+	}
+	if st.Error == "" {
+		return "Schaltfehler"
+	}
+	return st.Error
 }
 
 func stepReason(st control.StepStatus) string {
@@ -263,12 +279,17 @@ func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult,
 		return err
 	}
 	names := s.zoneNames(ctx)
-	failed := 0
+	failed, ok := 0, 0
 	for i, step := range st.Steps {
-		z := DailyCheckZone{ID: step.ZoneID, Name: names[step.ZoneID]}
+		z := DailyCheckZone{ID: step.ZoneID, Name: names[step.ZoneID], Error: stepError(step)}
 		if stepRan(step) {
 			z.Duration = int64(step.Duration / time.Minute)
 			res.ZonesWatered = append(res.ZonesWatered, z)
+			if z.Error != "" {
+				failed++
+			} else {
+				ok++
+			}
 			continue
 		}
 		z.Reason = stepReason(step)
@@ -279,7 +300,7 @@ func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult,
 		}
 		res.ZonesSkipped = append(res.ZonesSkipped, z)
 	}
-	res.Reason = fmt.Sprintf("Sequenz \"%s\" abgeschlossen: %d Zonen ok, %d Fehler", seq.Name, len(res.ZonesWatered), failed)
+	res.Reason = fmt.Sprintf("Sequenz \"%s\" abgeschlossen: %d Zonen ok, %d Fehler", seq.Name, ok, failed)
 	return nil
 }
 
@@ -348,7 +369,7 @@ func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult, ge
 			return err
 		}
 	}
-	step := 0
+	step, failed := 0, 0
 	for _, r := range plan.Results {
 		z := DailyCheckZone{ID: r.ZoneID, Name: r.Name}
 		if r.Skip != "" {
@@ -361,6 +382,9 @@ func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult, ge
 			ss = st.Steps[step]
 		}
 		step++
+		if z.Error = stepError(ss); z.Error != "" {
+			failed++
+		}
 		if !stepRan(ss) {
 			z.Reason = stepReason(ss)
 			res.ZonesSkipped = append(res.ZonesSkipped, z)
@@ -370,6 +394,11 @@ func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult, ge
 		res.ZonesWatered = append(res.ZonesWatered, z)
 	}
 	res.Reason = fmt.Sprintf("%d Zonen bewässert, %d übersprungen", len(res.ZonesWatered), len(res.ZonesSkipped))
+	if failed > 0 {
+		// Only with failures, so that the text stays the one of the Node
+		// backend otherwise (BE-02).
+		res.Reason += fmt.Sprintf(", %d Fehler", failed)
+	}
 	return nil
 }
 

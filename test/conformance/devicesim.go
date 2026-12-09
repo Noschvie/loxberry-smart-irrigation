@@ -71,6 +71,7 @@ const (
 	ModeTimeout = "timeout"
 	ModeSilent  = "silent"
 	ModeOffline = "offline"
+	ModeStuck   = "stuck" // Tasmota: relay keeps its state and reports it
 )
 
 // SetLoxone sets the Loxone mode (ok, error, denied, timeout) and restores
@@ -81,7 +82,8 @@ func (s *Sim) SetLoxone(t *testing.T, mode string) {
 	t.Cleanup(func() { s.do(t, "PUT", "/control/loxone", map[string]string{"mode": ModeOK}, nil) })
 }
 
-// SetTasmota sets the mode of one Tasmota device (ok, silent, offline).
+// SetTasmota sets the mode of one Tasmota device (ok, silent, offline,
+// stuck).
 func (s *Sim) SetTasmota(t *testing.T, device, mode string) {
 	t.Helper()
 	s.do(t, "PUT", "/control/tasmota/"+url.PathEscape(device), map[string]string{"mode": mode}, nil)

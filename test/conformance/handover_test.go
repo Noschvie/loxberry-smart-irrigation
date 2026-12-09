@@ -60,6 +60,7 @@ var handoverReads = []string{
 var goOnlyFields = map[string]bool{
 	"moisture_status":     true,
 	"moisture_updated_at": true,
+	"valve_state":         true,
 }
 
 // Runtime state, not stored data: depends on how far the backend got

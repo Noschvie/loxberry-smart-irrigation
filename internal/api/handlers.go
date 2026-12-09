@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
 )
@@ -64,10 +65,35 @@ func (s *server) zones(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err, false)
 		return
 	}
+	valves := s.valveStates()
 	for i := range rows {
 		s.withMoistureStatus(&rows[i])
+		withValveState(&rows[i], valves)
 	}
 	writeJSON(w, http.StatusOK, rows)
+}
+
+// valveStates returns the valve states of the run control; nil without
+// one.
+func (s *server) valveStates() map[int64]string {
+	if s.Control == nil {
+		return nil
+	}
+	return s.Control.ValveStates()
+}
+
+// withValveState adds valve_state (on, off, uncertain): what the run
+// control knows about the valve, unlike is_active, the stored state
+// (BE-02). An uncertain valve blocks every other start until it is known
+// to be off.
+func withValveState(row *store.Row, valves map[int64]string) {
+	v, _ := row.Get("id")
+	id, _ := v.(int64)
+	state, ok := valves[id]
+	if !ok {
+		state = control.ValveOff
+	}
+	row.Set("valve_state", state)
 }
 
 func (s *server) zone(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +112,7 @@ func (s *server) zone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.withMoistureStatus(&row)
+	withValveState(&row, s.valveStates())
 	writeJSON(w, http.StatusOK, row)
 }
 

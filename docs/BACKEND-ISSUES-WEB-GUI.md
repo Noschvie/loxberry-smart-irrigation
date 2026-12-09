@@ -112,6 +112,16 @@ alten Zone nicht erfolgreich war.
   Fehlerstatus/`success`-Semantik ist eine Verhaltensaenderung und wird auch
   gegen bestehende Clients getestet und dokumentiert.
 
+**Umsetzung im Go-Backend:** Schaltfehler werden als HTTP 502 gemeldet,
+der Interlock startet keine Zone, solange eine andere nicht nachweislich aus
+ist, und Tasmota-Befehle tragen `confirmed`. Fehler automatischer Ablaeufe
+erreichen die Clients als WebSocket-Ereignis `zone_error`, `GET /api/zones`
+zeigt den Ventilzustand in `valve_state`, MQTT- und WebSocket-Status werden
+nur fuer bekannte Zustaende gesendet, und der Daily-Check weist Fehler je
+Zone aus. Wo welcher Fehler ankommt und welche Tests das belegen, steht in
+[GO-BACKEND.md](GO-BACKEND.md), Abschnitt Ablaufsteuerung, "Schaltfehler im
+Detail".
+
 **Belege:** [zone-control.js](../src/services/zone-control.js),
 [zone-runner.js](../src/services/zone-runner.js),
 [zones.js](../src/routes/zones.js).
