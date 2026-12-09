@@ -271,7 +271,7 @@ Beschriftung ueberall gleich sind.
 | `TextField(FieldSpec)` | Sichtbare Beschriftung, Hinweis und Fehler ueber `aria-describedby` zugeordnet; ein Fehler setzt `aria-invalid`. |
 | `Dialog(DialogSpec)` | Natives `<dialog>` mit Titel, Inhalt als Kinder und Schliessen-Schaltflaeche; oeffnet ueber eine Schaltflaeche mit `DialogTrigger(id)`. |
 
-Festlegungen (Spezifikation 11.7):
+Festlegungen (Spezifikation 11.7, vom Product Owner bestaetigt):
 
 - **Beispielseite (O-29):** Eine datenfreie Vorschau aller Komponenten steht
   unter dem Dashboard-Platzhalter, fuer beide Rollen und Sprachen. Die
