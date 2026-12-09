@@ -500,6 +500,9 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .dashboard-warning[hidden] { display: none; }
 .forecast-summary, .daily-forecast { margin-top: var(--space-4); }
 .forecast-summary > p { color: var(--muted); font-size: var(--fs-body); }
+.forecast-summary > summary { min-height: 44px; padding: var(--space-2) 0; cursor: pointer; }
+.forecast-summary > summary h3 { display: inline; margin: 0; }
+.forecast-current { margin: 0; }
 .hourly-bars { display: flex; gap: var(--space-2); overflow-x: auto; padding: var(--space-2) 2px var(--space-3); }
 .hourly-bar { display: grid; min-width: 5.2rem; min-height: 5.5rem; justify-items: center; align-content: end; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface-soft); }
 .hourly-bar-time, .hourly-bar-value { color: var(--muted); font-size: var(--fs-small); white-space: nowrap; }

@@ -37,6 +37,18 @@ func TestDashboardAndRainViews(t *testing.T) {
 					t.Errorf("%s%s: missing %q", base, tc.path, want)
 				}
 			}
+			if tc.path == "/rain" {
+				for _, want := range []string{
+					`data-forecast-refresh`,
+					`data-forecast-temperature`,
+					`data-forecast-data-time`,
+					`data-csrf="csrf-a"`,
+				} {
+					if !strings.Contains(res.body, want) {
+						t.Errorf("rain view missing %q", want)
+					}
+				}
+			}
 			if tc.path == "/" {
 				for _, want := range []string{
 					`data-csrf="csrf-a"`,
@@ -47,6 +59,10 @@ func TestDashboardAndRainViews(t *testing.T) {
 					`data-status="winter"`,
 					`data-global-stop-confirm`,
 					`not a guaranteed emergency stop`,
+					`data-weather-refresh`,
+					`<details class="forecast-summary" open>`,
+					`data-daily-hint hidden`,
+					`data-label-valve-uncertain="Valve state unclear"`,
 				} {
 					if !strings.Contains(res.body, want) {
 						t.Errorf("dashboard missing %q", want)
@@ -121,9 +137,39 @@ func TestDashboardWeatherConfigErrorsAndFallbacks(t *testing.T) {
 		t.Errorf("invalid backend URL: %d", res.code)
 	}
 
-	h = NewHandler(Dependencies{Auth: anonymous{}, SignIn: signInStub{}})
-	if res := get(t, h, "/dashboard/weather-config"); res.code != http.StatusFound {
-		t.Errorf("anonymous config access: %d", res.code)
+	// The browser fetches the endpoint: errors are JSON like the REST
+	// forwarding (O-23, O-32), never a redirect or an HTML page, and the
+	// backend is not asked.
+	asked := false
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked = true
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer backend.Close()
+	for _, tc := range []struct {
+		name string
+		auth any
+		code int
+	}{
+		{"anonymous", anonymous{}, http.StatusUnauthorized},
+		{"without role", fixed{norol}, http.StatusForbidden},
+	} {
+		deps := Dependencies{SignIn: signInStub{}, BackendURL: backend.URL}
+		switch a := tc.auth.(type) {
+		case anonymous:
+			deps.Auth = a
+		case fixed:
+			deps.Auth = a
+		}
+		res := get(t, NewHandler(deps), "/dashboard/weather-config", "Accept-Language", "en")
+		if res.code != tc.code || res.header.Get("Location") != "" ||
+			!strings.Contains(res.header.Get("Content-Type"), "application/json") ||
+			!strings.Contains(res.body, `"success":false`) {
+			t.Errorf("%s: %d %q %s", tc.name, res.code, res.header.Get("Location"), res.body)
+		}
+	}
+	if asked {
+		t.Error("backend asked without access")
 	}
 }
 

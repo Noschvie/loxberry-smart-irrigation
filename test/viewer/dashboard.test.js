@@ -139,13 +139,30 @@ const baseLabels = {
 	wallConditionSnow: "Snow",
 	wallConditionThunderstorm: "Thunderstorm",
 	wallConditionUnknown: "Unknown",
+	labelWeatherOk: "Available",
+	labelWeatherRefreshed: "Weather reloaded",
+	labelWeatherRefreshFailed: "Weather refresh failed",
+	labelValveUncertain: "Valve unclear",
+	labelStartAccepted: "Start request for %s accepted.",
+	labelStopAccepted: "Stop request for %s accepted.",
+	labelDeviceConfirmed: "Device confirmed.",
+	labelDeviceUnconfirmed: "Device did not confirm.",
+	labelWinterLocked: "Start blocked by winter lock.",
+	labelStopUnconfirmed: "Unconfirmed: zones %s.",
+	labelStopFailedZones: "Not switched off: zones %s.",
+	labelPeriod0: "Next 24 h",
+	labelPeriod1: "24–48 h",
+	labelPeriod2: "48–72 h",
+	labelDay0: "Today",
+	labelDay1: "Tomorrow",
+	labelDay2: "Day after tomorrow",
 };
 
 function response(data, status = 200) {
 	return { status, ok: status >= 200 && status < 300, json: async () => data };
 }
 
-function setup({ missingFinalRain = false } = {}) {
+function setup({ missingFinalRain = false, routes = {} } = {}) {
 	const root = new Element("div", { base: "", locale: "en", ...baseLabels });
 	const nodes = new Map();
 	const add = (selector, tag = "div", dataset = {}) => {
@@ -177,6 +194,7 @@ function setup({ missingFinalRain = false } = {}) {
 		"[data-weather-rain-24]", "[data-weather-rain-48]", "[data-weather-provider]",
 		"[data-weather-updated]", "[data-weather-rule]", "[data-rain-warning]",
 		"[data-rain-summary]", "[data-hourly-bars]", "[data-daily-periods]",
+		"[data-daily-hint]",
 	]) add(selector);
 	root.querySelector = selector => nodes.get(selector) || Element.prototype.querySelector.call(root, selector);
 	root.querySelectorAll = selector => Element.prototype.querySelectorAll.call(root, selector);
@@ -185,6 +203,8 @@ function setup({ missingFinalRain = false } = {}) {
 	const calls = [];
 	const fetch = async (url, options = {}) => {
 		calls.push({ url, options });
+		const key = `${options.method || "GET"} ${url}`;
+		if (routes[key]) return routes[key]();
 		if (url === "/api/zones" && options.method !== "POST") {
 			return response([{ id: 1, name: "Bed", is_active: 0, loxone_output: "IrrigationValve1", moisture: 0 }]);
 		}
@@ -209,29 +229,35 @@ function setup({ missingFinalRain = false } = {}) {
 		if (url === "/api/mqtt/status") return response({ enabled: true, connected: true });
 		if (url === "/api/settings/winter-mode") return response({ enabled: false });
 		if (url === "/api/zones/1/start") return response({ success: true });
+		if (url === "/api/weather/refresh") return response({ success: true, message: "Wetterdaten aktualisiert" });
 		if (url === "/api/operations/stop-all") return response({ success: true, zones_stopped: 1, sequences_stopped: 0 });
 		throw new Error(`unexpected request ${url}`);
 	};
 
 	const location = { href: "http://viewer/", pathname: "/", search: "", assign() {} };
 	let timer = 0;
+	const timeouts = [];
 	const window = Object.assign(new Events(), {
 		location,
 		matchMedia: () => ({ matches: false }),
 		setInterval: () => ++timer,
 		clearInterval() {},
-		setTimeout: () => ++timer,
+		setTimeout: (fn, delay) => { timeouts.push({ fn, delay }); return ++timer; },
 		clearTimeout() {},
 	});
+	const sockets = [];
+	class TrackedWebSocket extends WebSocket {
+		constructor(...args) { super(...args); sockets.push(this); }
+	}
 	vm.runInNewContext(source, {
-		document, window, fetch, WebSocket, Element, URL, Intl, Date,
-		Number, String, Set, Error, console,
+		document, window, fetch, WebSocket: TrackedWebSocket, Element, URL, Intl, Date,
+		Number, String, Set, Error, console, Promise, Array, Boolean, Object, JSON, Math,
 	});
-	return { root, nodes, calls, document };
+	return { root, nodes, calls, document, sockets, timeouts };
 }
 
 async function settle() {
-	for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
+	for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve));
 }
 
 test("dashboard loads zones and weather data with explicit status and rain warning", async () => {
@@ -244,7 +270,9 @@ test("dashboard loads zones and weather data with explicit status and rain warni
 	assert.equal(nodes.get("[data-rain-warning]").hidden, false);
 	assert.match(nodes.get("[data-rain-summary]").textContent, /Total: 4\.8 mm/);
 	assert.equal(nodes.get('[data-status="rest"]').textContent, "Connected");
-	assert.equal(nodes.get('[data-status="weather"]').textContent, "Weather rules report no restriction");
+	assert.equal(nodes.get('[data-status="weather"]').textContent, "Available");
+	assert.equal(nodes.get("[data-weather-rule]").textContent, "Rain 3 mm >= 2 mm");
+	assert.match(nodes.get("[data-rain-warning]").textContent, /3\.0 mm in 1 days \(threshold 2\.0 mm\)/);
 	assert.equal(nodes.get('[data-status="mqtt"]').textContent, "Connected");
 	assert.equal(nodes.get('[data-status="winter"]').textContent, "Inactive");
 });
@@ -276,4 +304,143 @@ test("zone and global stop actions use CSRF and the specified endpoints", async 
 	assert.equal(stop.options.method, "POST");
 	assert.equal(stop.options.headers["X-CSRF-Token"], "csrf-test");
 	assert.equal(nodes.get("#stop-all-dialog").closed, true);
+});
+
+test("rolling forecast windows: missing values are not 0 %, short windows are partial", async () => {
+	const forecast = {
+		rainAmountForecastMm: 0,
+		dailyPeriods: [
+			{ start: "2026-12-09T10:00:00Z", end: "2026-12-10T10:00:00Z", hours: 24, available: true, rainProbability: 40 },
+			{ start: "2026-12-10T10:00:00Z", end: "2026-12-11T10:00:00Z", hours: 24, available: false, rainProbability: null },
+			{ start: "2026-12-11T10:00:00Z", end: "2026-12-12T04:00:00Z", hours: 18, available: true, rainProbability: 0 },
+		],
+	};
+	const { nodes } = setup({ routes: { "GET /api/weather/complete": () => response({ current: {}, forecast }) } });
+	await settle();
+	const cards = nodes.get("[data-daily-periods]").children;
+	assert.equal(cards.length, 3);
+	assert.equal(cards[0].children[0].textContent, "Next 24 h");
+	assert.match(cards[0].textContent, /40 %/);
+	assert.match(cards[1].textContent, /24–48 h.*Not reported/);
+	assert.doesNotMatch(cards[1].textContent, /0 %/);
+	assert.match(cards[2].textContent, /0 % · partial data/);
+	assert.equal(nodes.get("[data-daily-hint]").hidden, true);
+});
+
+test("without dailyPeriods (Node backend) the unmarked daily values carry a note", async () => {
+	const { nodes } = setup({ routes: {
+		"GET /api/weather/complete": () => response({ current: {}, forecast: { daily: [30, 0, 0] } }),
+	} });
+	await settle();
+	const cards = nodes.get("[data-daily-periods]").children;
+	assert.deepEqual(cards.map(card => card.children[0].textContent), ["Today", "Tomorrow", "Day after tomorrow"]);
+	assert.equal(nodes.get("[data-daily-hint]").hidden, false);
+});
+
+test("weather failure keeps the rule status of the backend and shows no warning", async () => {
+	const { nodes } = setup({ routes: {
+		"GET /api/weather/complete": () => response({ success: false, error: "Weather data not available" }, 503),
+		"GET /api/weather/status": () => response({ status: "unavailable", restriction: { reason: "no_data" } }),
+	} });
+	await settle();
+	assert.equal(nodes.get('[data-status="weather"]').textContent, "Weather unavailable");
+	assert.equal(nodes.get("[data-weather-rule]").textContent, "No weather data");
+	assert.equal(nodes.get("[data-weather-description]").textContent, "Weather unavailable");
+	assert.equal(nodes.get("[data-rain-warning]").hidden, true);
+});
+
+test("an uncertain valve is marked on the zone card", async () => {
+	const { nodes } = setup({ routes: {
+		"GET /api/zones": () => response([{ id: 4, name: "Lawn", is_active: 0, valve_state: "uncertain" }, { id: 9, name: "Hedge", is_active: 1, valve_state: "on" }]),
+	} });
+	await settle();
+	const list = nodes.get("[data-zone-list]");
+	assert.equal(list.children.length, 2);
+	assert.match(list.children[0].textContent, /Lawn.*Valve unclear/);
+	assert.doesNotMatch(list.children[1].textContent, /Valve unclear/);
+	assert.equal(list.children[1].querySelector("[data-zone-action]").dataset.zoneAction, "stop");
+});
+
+test("start feedback: accepted is not confirmed, winter lock 423 is no success", async () => {
+	let answer = () => response({ success: true, confirmed: false });
+	const { root, nodes, calls } = setup({ routes: { "POST /api/zones/1/start": () => answer() } });
+	await settle();
+	const button = () => nodes.get("[data-zone-list]").querySelector("[data-zone-action]");
+	root.dispatch("click", { target: button() });
+	await settle();
+	const feedback = nodes.get("[data-feedback]");
+	assert.equal(feedback.textContent, "Start request for Bed accepted. Device did not confirm.");
+	assert.match(feedback.className, /is-error/);
+
+	answer = () => response({ success: false, error: "Wintersperre aktiv", message: "Bewässerung gesperrt" }, 423);
+	root.dispatch("click", { target: button() });
+	await settle();
+	assert.equal(feedback.textContent, "Start blocked by winter lock.");
+	assert.equal(calls.filter(call => call.url === "/api/zones/1/start").length, 2, "no automatic retry");
+});
+
+test("global stop reports unconfirmed and failed zones", async () => {
+	let answer = () => response({ success: true, zones_stopped: 2, sequences_stopped: 1, unconfirmed_zones: [3] });
+	const { root, nodes } = setup({ routes: { "POST /api/operations/stop-all": () => answer() } });
+	await settle();
+	const stopButton = new Element("button", { globalStopConfirm: "" });
+	root.dispatch("click", { target: stopButton });
+	await settle();
+	const feedback = nodes.get("[data-feedback]");
+	assert.equal(feedback.textContent, "2 zones and 1 sequences stopped Unconfirmed: zones 3.");
+
+	answer = () => response({ success: false, error: "1 Zonen konnten nicht ausgeschaltet werden", zones_stopped: 1, sequences_stopped: 0, failed_zones: [{ zone_id: 5, error: "timeout" }] }, 502);
+	root.dispatch("click", { target: stopButton });
+	await settle();
+	assert.match(feedback.textContent, /^Stop failed: .* 1 zones and 0 sequences stopped Not switched off: zones 5\.$/);
+});
+
+test("manual weather refresh posts with CSRF and reloads the complete data", async () => {
+	const { root, calls, nodes } = setup();
+	await settle();
+	const before = calls.filter(call => call.url === "/api/weather/complete").length;
+	const button = new Element("button", { weatherRefresh: "" });
+	button.matches = selector => selector === "button" || selector === "[data-weather-refresh]";
+	root.dispatch("click", { target: button });
+	await settle();
+	const refresh = calls.find(call => call.url === "/api/weather/refresh");
+	assert.equal(refresh.options.method, "POST");
+	assert.equal(refresh.options.headers["X-CSRF-Token"], "csrf-test");
+	assert.equal(calls.filter(call => call.url === "/api/weather/complete").length, before + 1);
+	assert.equal(nodes.get("[data-feedback]").textContent, "Weather reloaded");
+	assert.equal(button.disabled, false);
+});
+
+test("mqtt_status events reload the MQTT status from REST", async () => {
+	const { calls, sockets } = setup();
+	await settle();
+	const before = calls.filter(call => call.url === "/api/mqtt/status").length;
+	sockets.at(-1).dispatch("message", { data: JSON.stringify({ type: "mqtt_status", connected: false }) });
+	await settle();
+	assert.equal(calls.filter(call => call.url === "/api/mqtt/status").length, before + 1);
+});
+
+test("live zone events update by ID; a closed connection reconnects after 5 s with a REST sync", async () => {
+	const { nodes, calls, sockets, timeouts } = setup({ routes: {
+		"GET /api/zones": () => response([{ id: 7, name: "Bed", is_active: 0 }, { id: 12, name: "Lawn", is_active: 0, moisture: null }]),
+	} });
+	await settle();
+	const socket = sockets.at(-1);
+	socket.readyState = 1;
+	socket.dispatch("message", { data: JSON.stringify({ type: "zone_update", data: { zone_id: 12, is_active: true } }) });
+	socket.dispatch("message", { data: JSON.stringify({ type: "moisture_update", data: { zone_id: 7, moisture: 0 } }) });
+	socket.dispatch("message", { data: JSON.stringify({ type: "zone_update", data: { zone_id: 99, is_active: true } }) });
+	const cards = nodes.get("[data-zone-list]").children;
+	assert.match(cards[1].textContent, /Lawn.*Active/);
+	assert.match(cards[0].textContent, /0%/, "0 is a moisture value, not missing");
+
+	const zoneLoads = calls.filter(call => call.url === "/api/zones").length;
+	socket.dispatch("close", { code: 1013 });
+	await settle();
+	assert.equal(nodes.get('[data-status="websocket"]').textContent, "Disconnected");
+	assert.equal(calls.filter(call => call.url === "/api/zones").length, zoneLoads + 1);
+	const retry = timeouts.find(item => item.delay === 5000);
+	assert.ok(retry, "reconnect scheduled after 5 s");
+	retry.fn();
+	assert.notEqual(sockets.at(-1), socket);
 });

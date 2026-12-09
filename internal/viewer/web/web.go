@@ -105,7 +105,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /language", h.language)
 	mux.Handle("/api", h.apiAccess(h.apiProxy))
 	mux.Handle("/api/", h.apiAccess(h.apiProxy))
-	mux.Handle("GET /dashboard/weather-config", h.requireAccess(http.HandlerFunc(h.dashboardWeatherConfig)))
+	mux.Handle("GET /dashboard/weather-config", h.jsonAccess(h.dashboardWeatherConfig))
 	mux.HandleFunc("GET /ws", h.websocketProxy)
 	if h.SignIn != nil {
 		mux.HandleFunc("GET /auth/login", noStore(h.SignIn.Login))

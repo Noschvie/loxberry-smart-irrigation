@@ -61,8 +61,8 @@ hat die Irrigation-Spezifikation Vorrang.
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
-| 5 | Gemeinsames Design und UI-Grundkomponenten (umgesetzt, visuelle Pruefung offen, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
-| 6 | Dashboard und Wetter (umgesetzt, Browserabnahme offen) | 4, 5 |
+| 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
+| 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
 | 7 | Planung und Administration | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
@@ -286,17 +286,29 @@ Viewer- und TasmoFleet-Referenzen in Abschnitt 2 dieses Plans.
 **Fertig, wenn:** A01 bis A06, A19 und A20 sowie die zugehoerigen Live-,
 Fehler- und Responsive-Kriterien fuer diese Ansichten erfuellt sind.
 
-**Umgesetzt:** Dashboard mit Zonenstatus und manuellen Start-/Stoppaktionen,
-bestaetigungspflichtigem globalem Stopp sowie getrennten REST-, WebSocket-,
-Wetter-, MQTT- und Wintersperrenanzeigen. Wetteruebersicht und Regen-Detail
-verwenden die Backend-Endpunkte; der geschuetzte Viewer-Endpunkt gibt fuer
-`irrigation-users` nur Regen-Schwellwert und Prognosehorizont aus der
-Konfiguration frei. Fehlende Stundenwerte bleiben nicht verfuegbar statt als
-Null dargestellt zu werden. Zonen aktualisieren alle 30 Sekunden, Wetter alle
-5 Minuten; Live-Ereignisse werden durch REST-Abgleich und Reconnect ergaenzt.
-Browser- und Handler-Tests pruefen Ansichten, Konfigurationsfilterung und
-Schreibaktionen mit CSRF. Offen bleiben die visuelle Browserabnahme durch den
-Product Owner und die Gesamtabnahme nach Schritt 11.
+**Umgesetzt (#55):** Dashboard mit allen gelieferten Zonen, manuellem
+Start/Stopp (genau ein `POST`, CSRF, keine Wiederholung), Kennzeichnung
+unklarer Ventile (`valve_state`, BE-02), Geraetebestaetigung (`confirmed`),
+Wintersperre (`423`) und bestaetigungspflichtigem globalem Stopp mit
+Auswertung von `zones_stopped`, `sequences_stopped`, `unconfirmed_zones` und
+`failed_zones`. Getrennte REST-, WebSocket-, Wetter-, MQTT- und
+Wintersperrenanzeigen; Regelstatus aus `restriction` (BE-12) nur fuer die
+Wetterregeln. Wetteruebersicht mit manuellem Aktualisieren, Regenwarnung
+(`>=`), ein-/ausblendbarer 24-h-Uebersicht und Prognosefenstern aus
+`dailyPeriods` (BE-09) bzw. gekennzeichnetem Rueckfall auf `forecast.daily`.
+Regen-Detail `/rain` mit aktuellen Werten, Stundentabelle, Analyse mit echten
+Uhrzeiten und `503` als fehlende Stundendaten. Der geschuetzte
+Viewer-Endpunkt `BASE_PATH/dashboard/weather-config` gibt beiden Rollen nur
+Regen-Schwellwert und Prognosehorizont aus der Konfiguration frei und
+antwortet bei Fehlern wie die REST-Weiterleitung. Aktualisierung nach 8.2,
+Reconnect nach 5 Sekunden mit REST-Abgleich. Festlegungen O-32 bis O-35
+(Spezifikation 11.7).
+
+**Geprueft:** Handler-Tests fuer Ansichten, Rollen, Unterpfad,
+Konfigurationsfilter und JSON-Fehler; Node-Tests fuer Dashboard und
+Regenvorhersage (A01 bis A06, A19, A20, A22, A23, A25 soweit ohne Browser
+pruefbar). Offen sind die visuelle Pruefung auf den Referenzgroessen und in
+beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
 
 **Referenzen:** [Dashboard 4](WEB-GUI-SPEZIFIKATION.md#4-dashboard-und-manuelle-steuerung),
 [Regenvorhersage 6.1](WEB-GUI-SPEZIFIKATION.md#61-24h-regenvorhersage),

@@ -24,6 +24,7 @@
 	};
 	const number = value => typeof value === "number" && Number.isFinite(value);
 	const formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+	const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 	const format = (value, suffix = "") => number(value) ? `${formatter.format(value)}${suffix}` : "—";
 	const timestamp = value => {
 		if (typeof value !== "string" || !value) return "—";
@@ -104,6 +105,17 @@
 		return labels.daysAgo.replace("%d", String(Math.floor(hours / 24)));
 	}
 
+	function zoneName(id) {
+		const zone = state.zones.find(item => String(item.id) === String(id));
+		return zone?.name || `${labels.zone} ${id}`;
+	}
+
+	function deviceNote(result) {
+		if (result?.confirmed === true) return ` ${labels.deviceConfirmed}`;
+		if (result?.confirmed === false) return ` ${labels.deviceUnconfirmed}`;
+		return "";
+	}
+
 	function valveName(value) {
 		if (typeof value !== "string" || !value) return "—";
 		return value.replace("IrrigationValve", "V");
@@ -138,6 +150,13 @@
 			status.className = `status ${active ? "status-warning" : "status-neutral"}`;
 			status.textContent = active ? labels.active : labels.inactive;
 			heading.append(title, status);
+			if (zone.valve_state === "uncertain") {
+				const valve = document.createElement("span");
+				valve.className = "status status-bad";
+				valve.dataset.valveUncertain = "";
+				valve.textContent = labels.valveUncertain;
+				heading.append(valve);
+			}
 
 			const details = document.createElement("dl");
 			details.className = "zone-facts";
@@ -228,25 +247,6 @@
 		text("[data-weather-provider]", data.provider || "—");
 		text("[data-weather-updated]", `${labels.weatherUpdated}: ${timestamp(data.timestamp)}`);
 
-		const rule = state.weatherStatus?.restriction;
-		let ruleText = labels.weatherUnknown;
-		if (rule && typeof rule.reason === "string") {
-			const amount = format(rule.rainForecastMm, " mm");
-			const threshold = format(rule.rainThresholdMm, " mm");
-			const temp = format(rule.temperatureCelsius, " °C");
-			const minimum = format(rule.minimumTemperatureCelsius, " °C");
-			switch (rule.reason) {
-			case "none": ruleText = labels.weatherHealthy; break;
-			case "rain": ruleText = labels.weatherRain.replace("%s", amount).replace("%s", threshold); break;
-			case "temperature": ruleText = labels.weatherTemperature.replace("%s", temp).replace("%s", minimum); break;
-			case "setup_incomplete": case "invalid_settings": ruleText = labels.weatherSetup; break;
-			case "no_data": case "invalid_data": ruleText = labels.weatherNoData; break;
-			case "stale_data": ruleText = labels.weatherStale.replace("%s", timestamp(rule.staleAfter)); break;
-			default: ruleText = labels.weatherUnknown;
-			}
-		}
-		text("[data-weather-rule]", ruleText);
-
 		const warning = el("[data-rain-warning]");
 		const threshold = state.config?.rainThresholdMm;
 		const rain = number(forecast.rainAmountForecastMm)
@@ -256,9 +256,9 @@
 			warning.hidden = false;
 			const days = state.config.forecastDays;
 			warning.textContent = labels.rainWarning
-				.replace("%s", format(rain, " mm"))
+				.replace("%s", `${oneDecimal.format(rain)} mm`)
 				.replace("%s", number(days) ? String(days) : "—")
-				.replace("%s", format(threshold, " mm"));
+				.replace("%s", `${oneDecimal.format(threshold)} mm`);
 		} else {
 			warning.hidden = true;
 			warning.textContent = "";
@@ -319,26 +319,72 @@
 
 	function renderDailyPeriods(forecast) {
 		const target = el("[data-daily-periods]");
+		const hint = el("[data-daily-hint]");
 		target.replaceChildren();
-		const periods = Array.isArray(forecast.dailyPeriods) ? forecast.dailyPeriods.slice(0, 3) : null;
-		if (periods) {
-			for (const [index, period] of periods.entries()) {
-				const card = document.createElement("article");
-				card.className = "daily-period";
-				const heading = document.createElement("h4");
-				heading.textContent = period.start && period.end
-					? `${timestamp(period.start)} – ${timestamp(period.end)}`
-					: `${index * 24}–${(index + 1) * 24} h`;
-				const value = document.createElement("p");
-				value.textContent = period.available && number(period.rainProbability)
+		if (hint) hint.hidden = true;
+		const card = (title, detail, value) => {
+			const item = document.createElement("article");
+			item.className = "daily-period";
+			const heading = document.createElement("h4");
+			heading.textContent = title;
+			item.append(heading);
+			if (detail) {
+				const range = document.createElement("p");
+				range.className = "daily-period-range";
+				range.textContent = detail;
+				item.append(range);
+			}
+			const content = document.createElement("p");
+			content.textContent = value;
+			item.append(content);
+			target.append(item);
+		};
+		if (Array.isArray(forecast.dailyPeriods)) {
+			// Go backend (BE-09): rolling 24-hour windows from start, never
+			// calendar days; unavailable values are "not reported", not 0 %.
+			for (const [index, period] of forecast.dailyPeriods.slice(0, 3).entries()) {
+				let value = period?.available === true && number(period.rainProbability)
 					? `${formatter.format(period.rainProbability)} %`
 					: labels.forecastUnknown;
-				if (number(period.hours) && period.hours < 24) value.textContent += ` · ${labels.rainPartial}`;
-				card.append(heading, value);
-				target.append(card);
+				if (number(period?.hours) && period.hours < 24) value += ` · ${labels.rainPartial}`;
+				const range = period?.start && period?.end ? `${timestamp(period.start)} – ${timestamp(period.end)}` : "";
+				card(labels[`period${index}`] || `${index * 24}–${(index + 1) * 24} h`, range, value);
 			}
+		} else if (Array.isArray(forecast.daily)) {
+			// Frozen Node backend: unmarked values, shown with the existing
+			// labels and a note that they are not verified (4.4).
+			for (const [index, probability] of forecast.daily.slice(0, 3).entries()) {
+				card(labels[`day${index}`] || "—", "", number(probability) ? `${formatter.format(probability)} %` : labels.forecastUnknown);
+			}
+			if (hint && target.childElementCount) hint.hidden = false;
 		}
 		if (!target.childElementCount) target.textContent = labels.forecastUnknown;
+	}
+
+	function renderWeatherStatus() {
+		const status = state.weatherStatus?.status;
+		const statusLabel = {
+			healthy: labels.weatherOk,
+			degraded: labels.weatherDegraded,
+			unavailable: labels.weatherUnavailable,
+			suspended: labels.weatherSuspended,
+		}[status];
+		if (statusLabel) badge("weather", status === "healthy" ? "good" : status === "degraded" ? "warning" : "bad", statusLabel);
+		else badge("weather", "neutral", labels.weatherUnknown);
+		text("[data-weather-rule]", ruleText(state.weatherStatus?.restriction));
+	}
+
+	function ruleText(rule) {
+		if (!rule || typeof rule.reason !== "string") return labels.weatherUnknown;
+		switch (rule.reason) {
+		case "none": return labels.weatherHealthy;
+		case "rain": return labels.weatherRain.replace("%s", format(rule.rainForecastMm, " mm")).replace("%s", format(rule.rainThresholdMm, " mm"));
+		case "temperature": return labels.weatherTemperature.replace("%s", format(rule.temperatureCelsius, " °C")).replace("%s", format(rule.minimumTemperatureCelsius, " °C"));
+		case "setup_incomplete": case "invalid_settings": return labels.weatherSetup;
+		case "no_data": case "invalid_data": return labels.weatherNoData;
+		case "stale_data": return labels.weatherStale.replace("%s", timestamp(rule.staleAfter));
+		default: return labels.weatherUnknown;
+		}
 	}
 
 	async function loadWeather() {
@@ -349,35 +395,51 @@
 				try {
 					state.config = await request("/dashboard/weather-config");
 				} catch (error) {
-					showFeedback(`${labels.weatherUnknown}: ${error.message || labels.error}`, true);
+					if (!ended) showFeedback(`${labels.weatherUnknown}: ${error.message || labels.error}`, true);
 				}
 			}
-			const data = await request("/api/weather/complete");
-			try {
-				state.weatherStatus = await request("/api/weather/status");
-				const status = state.weatherStatus.status;
-				const statusLabel = {
-					healthy: labels.weatherHealthy,
-					degraded: labels.weatherDegraded,
-					unavailable: labels.weatherUnavailable,
-					suspended: labels.weatherSuspended,
-				}[status] || labels.weatherUnknown;
-				badge("weather", status === "healthy" ? "good" : status === "degraded" ? "warning" : "bad", statusLabel);
-			} catch {
-				state.weatherStatus = null;
-				badge("weather", "neutral", labels.weatherUnknown);
+			// Weather status (BE-12) and complete data are separate: the
+			// rule status stays visible when the weather data are missing.
+			const [complete, status] = await Promise.allSettled([
+				request("/api/weather/complete"),
+				request("/api/weather/status"),
+			]);
+			if (ended) return;
+			state.weatherStatus = status.status === "fulfilled" ? status.value : null;
+			renderWeatherStatus();
+			if (complete.status === "fulfilled") {
+				renderWeather(complete.value);
+			} else {
+				if (status.status !== "fulfilled") badge("weather", "bad", labels.weatherUnavailable);
+				text("[data-weather-description]", labels.noWeather);
+				text("[data-rain-summary]", labels.unavailable);
+				text("[data-daily-periods]", labels.unavailable);
+				el("[data-hourly-bars]").replaceChildren();
+				const warning = el("[data-rain-warning]");
+				warning.hidden = true;
+				showFeedback(complete.reason?.message || labels.weatherUnavailable, true);
 			}
-			renderWeather(data);
-		} catch (error) {
-			badge("weather", "bad", labels.weatherUnavailable);
-			text("[data-weather-description]", labels.noWeather);
-			text("[data-weather-rule]", labels.weatherUnknown);
-			text("[data-rain-summary]", labels.unavailable);
-			text("[data-daily-periods]", labels.unavailable);
-			el("[data-hourly-bars]").replaceChildren();
-			showFeedback(error.message || labels.weatherUnavailable, true);
 		} finally {
 			weatherLoading = false;
+		}
+	}
+
+	async function refreshWeather(button) {
+		if (weatherLoading || ended) return;
+		button.disabled = true;
+		try {
+			// The backend may answer from its cache (4.4): no promise of a
+			// new provider request.
+			await request("/api/weather/refresh", {
+				method: "POST",
+				headers: { "X-CSRF-Token": labels.csrf },
+			});
+			await loadWeather();
+			if (!ended) showFeedback(labels.weatherRefreshed);
+		} catch (error) {
+			if (!ended) showFeedback(`${labels.weatherRefreshFailed}: ${error.message || labels.error}`, true);
+		} finally {
+			button.disabled = false;
 		}
 	}
 
@@ -412,22 +474,36 @@
 		try {
 			const options = {
 				method: "POST",
-				headers: { [ "X-CSRF-Token" ]: labels.csrf },
+				headers: { "X-CSRF-Token": labels.csrf },
 			};
 			if (action === "start") {
 				options.headers["Content-Type"] = "application/json";
 				options.body = "{}";
 			}
-			await request(`/api/zones/${encodeURIComponent(id)}/${action}`, options);
-			if (state.live) badge("websocket", "good", labels.connected);
-			showFeedback(`${labels.zone} ${id}: ${action === "start" ? labels.start : labels.stop}`);
+			const result = await request(`/api/zones/${encodeURIComponent(id)}/${action}`, options);
+			const accepted = action === "start" ? labels.startAccepted : labels.stopAccepted;
+			showFeedback(`${accepted.replace("%s", zoneName(id))}${deviceNote(result)}`, result?.confirmed === false);
 		} catch (error) {
-			if (!ended) showFeedback(`${labels.zoneFailed}: ${error.message || labels.error}`, true);
+			if (ended) return;
+			if (error.status === 423) showFeedback(labels.winterLocked, true);
+			else showFeedback(`${labels.zoneFailed}: ${error.message || labels.error}`, true);
 		} finally {
 			pending.delete(id);
 			renderZones();
-			window.setTimeout(loadZones, 2000);
+			if (!ended) window.setTimeout(loadZones, 2000);
 		}
+	}
+
+	function stopDetails(result) {
+		const ids = list => Array.isArray(list)
+			? list.map(item => item && typeof item === "object" ? item.zone_id : item).filter(item => item != null).join(", ")
+			: "";
+		const parts = [];
+		const unconfirmed = ids(result?.unconfirmed_zones);
+		const failed = ids(result?.failed_zones);
+		if (unconfirmed) parts.push(labels.stopUnconfirmed.replace("%s", unconfirmed));
+		if (failed) parts.push(labels.stopFailedZones.replace("%s", failed));
+		return parts.length ? ` ${parts.join(" ")}` : "";
 	}
 
 	async function stopAll(button) {
@@ -444,21 +520,21 @@
 			const message = zonesStopped === 0 && sequencesStopped === 0
 				? labels.stopNone
 				: labels.stopResult.replace("%d", String(zonesStopped)).replace("%d", String(sequencesStopped));
-			showFeedback(message);
+			const details = stopDetails(result);
+			showFeedback(`${message}${details}`, Boolean(details));
 			el("#stop-all-dialog").close();
-			window.setTimeout(loadZones, 2000);
 		} catch (error) {
 			if (!ended) {
 				const result = error.data;
 				const partial = result && (number(result.zones_stopped) || number(result.sequences_stopped))
 					? ` ${labels.stopResult.replace("%d", String(Number(result.zones_stopped) || 0)).replace("%d", String(Number(result.sequences_stopped) || 0))}`
 					: "";
-				showFeedback(`${labels.stopFailed}: ${error.message || labels.error}${partial}`, true);
+				showFeedback(`${labels.stopFailed}: ${error.message || labels.error}${partial}${stopDetails(result)}`, true);
 			}
 		} finally {
 			stopPending = false;
 			button.disabled = false;
-			window.setTimeout(loadZones, 2000);
+			if (!ended) window.setTimeout(loadZones, 2000);
 		}
 	}
 
@@ -482,6 +558,10 @@
 					zoneEvents.push({ sequence: ++eventSequence, message });
 					applyZoneEvent(message);
 					renderZones();
+				} else if (message.type === "mqtt_status") {
+					// The event carries only connected; REST also says
+					// whether MQTT is enabled at all.
+					loadStatuses();
 				} else if (message.type === "zone_error") {
 					const data = message.data || {};
 					showFeedback(`${labels.zoneFailed}: ${data.error || data.zone_name || labels.error}`, true);
@@ -557,6 +637,7 @@
 		if (!button) return;
 		if (button.matches("[data-zone-action]")) zoneAction(button);
 		else if (button.matches("[data-global-stop-confirm]")) stopAll(button);
+		else if (button.matches("[data-weather-refresh]")) refreshWeather(button);
 	});
 
 	badge("rest", "neutral", labels.loading);
