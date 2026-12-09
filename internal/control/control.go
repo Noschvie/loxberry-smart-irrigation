@@ -136,6 +136,9 @@ var (
 	ErrAborted      = errors.New("Ablauf abgebrochen")
 	ErrClosed       = errors.New("Ablaufsteuerung beendet")
 	ErrInvalidRun   = errors.New("ungültiger Ablauf")
+	// ErrStopInProgress: a global stop is running; no run starts until it
+	// has finished.
+	ErrStopInProgress = errors.New("Globalstopp läuft, Start nicht möglich")
 	// ErrUnconfirmedOff: the device did not confirm switching off.
 	ErrUnconfirmedOff = errors.New("Abschalten vom Gerät nicht bestätigt")
 )
@@ -224,6 +227,7 @@ type Controller struct {
 	finished []RunStatus
 	closed   bool
 	stopGen  uint64 // counts global stops; starts at 1
+	stopping int    // global stops in progress; no run starts meanwhile
 	wg       sync.WaitGroup
 }
 
@@ -324,6 +328,11 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 		cancel()
 		c.log.Info("run not started: global stop during its preparation", "kind", spec.Kind, "sequence", spec.SequenceID)
 		return nil, ErrAborted
+	}
+	if c.stopping > 0 {
+		cancel()
+		c.log.Info("run not started: global stop in progress", "kind", spec.Kind, "sequence", spec.SequenceID)
+		return nil, ErrStopInProgress
 	}
 	c.runs[r.status.ID] = r
 	c.wg.Add(1)
@@ -728,12 +737,19 @@ type StopAllResult struct {
 
 // StopAll aborts every run, including runs still being prepared (see
 // RunSpec.Generation), and switches off every valve that is not known to
-// be off, including zones stored as active (BE-01). It does not disable
-// later runs: schedules and automations prepared after it start normally.
+// be off, including zones stored as active (BE-01). While it runs, every
+// start is rejected with ErrStopInProgress. It does not disable later
+// runs: schedules and automations prepared after it start normally.
 func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, error) {
 	var res StopAllResult
 	c.mu.Lock()
 	c.stopGen++
+	c.stopping++
+	defer func() {
+		c.mu.Lock()
+		c.stopping--
+		c.mu.Unlock()
+	}()
 	for _, r := range c.runs {
 		if r.ctx.Err() == nil {
 			r.cancel()

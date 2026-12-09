@@ -740,3 +740,35 @@ func TestStopAllDuringPreparation(t *testing.T) {
 	}
 	e.calls(c(a, false), c(a, true), c(a, false))
 }
+
+// While a global stop runs (here: its OFF command hangs), every start is
+// rejected with ErrStopInProgress; afterwards starts work again.
+func TestStartsRejectedDuringStopAll(t *testing.T) {
+	e := newEnv(t, 2)
+	a, b := e.zones[0], e.zones[1]
+	if _, err := e.c.StartZone(a, 10*time.Minute, manual); err != nil {
+		t.Fatal(err)
+	}
+	<-e.act.Entered() // ON of A
+	open := e.act.Gate(actuatortest.Key{Zone: a, On: false})
+	stopped := make(chan error, 1)
+	go func() {
+		_, err := e.c.StopAll(context.Background(), manual)
+		stopped <- err
+	}()
+	<-e.act.Entered() // OFF of A is in flight
+	if _, err := e.c.StartZone(b, time.Minute, manual); !errors.Is(err, ErrStopInProgress) {
+		t.Errorf("manual start during stop-all: %v, want ErrStopInProgress", err)
+	}
+	if _, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: b, Duration: time.Minute})); !errors.Is(err, ErrStopInProgress) {
+		t.Errorf("sequence start during stop-all: %v, want ErrStopInProgress", err)
+	}
+	open()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.StartZone(b, time.Minute, manual); err != nil {
+		t.Fatalf("start after stop-all: %v", err)
+	}
+	e.calls(c(a, true), c(a, false), c(b, true))
+}

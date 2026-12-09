@@ -194,6 +194,7 @@ abgebrochen und alle Ventile abgeschaltet.
 | Lauf in der Pause (5 s Sequenz/Automatik, 60 s Daily-Check) | Pause endet sofort, keine weitere Zone | `TestStopAllInSequencePause`, `TestStopAllInDailyCheckWait`, `TestStopAllInMoistureRunPause` |
 | Automatik noch in Vorbereitung (Wetterpruefung, Datenbank) | der Lauf startet nicht mehr; Daily-Check meldet `Durch Globalstopp vor dem Start abgebrochen` | `TestStopAllDuringPreparation` (control, irrigation) |
 | Startbefehl gerade unterwegs | Stopp wartet den Befehl ab und schaltet die Zone danach ab | `TestStopDuringStart` |
+| Neuer Start, waehrend der Stopp noch abschaltet | abgelehnt, HTTP 409 | `TestStartsRejectedDuringStopAll`, `TestStartDuringStopAll` (api) |
 | Zwei Starts derselben Sequenz | beide haben eigene Lauf-IDs; der spaetere gewinnt das Ventil, der Stopp beendet den verbliebenen | `TestRepeatedStartOfSequence` |
 | Alter Timer eines beendeten Laufs | schaltet nur ein Ventil ab, das sein Lauf noch besitzt | `TestOldTimerDoesNotStopLaterRun` |
 | Wiederholter Stopp | erneut 200; schaltet Zonen, die nicht nachweislich aus sind, nochmals ab | `TestStopAllRoutes` (api), `TestStopAllDuringPreparation` |
@@ -203,10 +204,12 @@ abgebrochen und alle Ventile abgeschaltet.
 Die Vorbereitung erkennt den Stopp ueber einen Stoppzaehler im
 Ablaufsteuerer: Automatiklaeufe merken sich den Zaehlerstand, bevor sie
 Wetter und Datenbank pruefen, und starten nicht, wenn inzwischen ein
-Globalstopp stattfand. Manuelle Starts und Sequenzstarts per API pruefen
-das nicht: Ein Start, der waehrend eines Globalstopps eintrifft, wird
-entweder noch vom Stopp erfasst und abgeschaltet oder gilt als spaeterer
-Start und laeuft.
+Globalstopp stattfand. Solange ein Globalstopp laeuft (er wartet auf die
+Abschaltbefehle, bei Tasmota bis zu 3 s je Zone), lehnt der Ablaufsteuerer
+jeden Start ab: manuelle Zonenstarts, Sequenz- und Zeitplanstarts per API
+antworten mit HTTP 409 und `Globalstopp läuft, Start nicht möglich`. Danach
+sind Starts sofort wieder moeglich; eine dauerhafte Sperre gibt es nicht
+(dafuer ist die Wintersperre da).
 
 Bedeutung der Felder: `zones_stopped` zaehlt die Zonen, an die ein
 Abschaltbefehl zugestellt wurde, auch unbestaetigte Tasmota-Befehle; diese

@@ -50,6 +50,8 @@ func (s *server) switchFailure(w http.ResponseWriter, r *http.Request, err error
 		failure(w, http.StatusBadRequest, msgZoneNotFound)
 	case errors.Is(err, control.ErrAborted):
 		failure(w, http.StatusConflict, "Start durch Stopp abgebrochen")
+	case errors.Is(err, control.ErrStopInProgress):
+		failure(w, http.StatusConflict, control.ErrStopInProgress.Error())
 	case errors.Is(err, control.ErrClosed):
 		failure(w, http.StatusServiceUnavailable, "Backend wird beendet")
 	default:
