@@ -30,7 +30,7 @@ Abnahme auf dem iPad umgesetzt:
   `irrigation_lang`), sonst `Accept-Language`, sonst Deutsch. Ein Test
   stellt sicher, dass beide Dateien dieselben Schluessel haben.
 - Rollen `irrigation-users` und `irrigation-admins` (11.10) als Grundlage:
-  Admin-Seiten (Setup, MQTT/Sensoren, Systemlogs, API-Dokumentation) sind
+  Admin-Seiten (Setup, Systemlogs, API-Dokumentation) sind
   fuer `irrigation-users` ausgeblendet und liefern `403`; ohne eine der
   beiden Rollen gibt es nur eine Hinweisseite.
 - REST und WebSocket des Backends laufen same-origin ueber den Viewer

@@ -187,7 +187,7 @@ func TestUserRole(t *testing.T) {
 		if res.code != http.StatusOK {
 			t.Fatalf("dashboard: %d", res.code)
 		}
-		for _, hidden := range []string{"Einstellungen", "/setup", "/mqtt", "/logs", "/api-docs"} {
+		for _, hidden := range []string{"Einstellungen", "/setup", "/logs", "/api-docs"} {
 			if strings.Contains(res.body, hidden) {
 				t.Errorf("dashboard of irrigation-users shows %s", hidden)
 			}
@@ -255,6 +255,10 @@ func TestNotFound(t *testing.T) {
 		res := get(t, h, base+"/no-such-page")
 		if res.code != http.StatusNotFound || !strings.Contains(res.body, "Seite nicht gefunden") {
 			t.Errorf("base %q: %d", base, res.code)
+		}
+		res = get(t, h, base+"/mqtt")
+		if res.code != http.StatusNotFound {
+			t.Errorf("base %q MQTT view should not exist: %d", base, res.code)
 		}
 	}
 	// Outside the base path there is nothing but /healthz.
