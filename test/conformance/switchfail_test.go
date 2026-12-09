@@ -81,17 +81,19 @@ func TestZoneStartTasmotaStuck(t *testing.T) {
 	e.stopAllAtEnd(t)
 	device := unique("stuck")
 	id := e.newZone(t, zoneSpec{Method: MethodTasmota, TasmotaTopic: device})
-	if e.Deviates(t, "NEW-01-TASMOTA-SUBSCRIBE") {
-		e.restartMQTT(t)
-	}
 	sim.SetTasmota(t, device, ModeStuck)
 
 	// The device answers, but keeps reporting OFF.
-	r := e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id)
-	if e.Deviates(t, "BE-02-TASMOTA-STUCK", r) {
-		r.Expect(t, 200).Object(t).Success(t)
+	if e.Deviates(t, "BE-02-TASMOTA-STUCK") {
+		// Node counts any report, and also no report within 3 s, as
+		// success, so it needs no feedback here. Its MQTT connection is
+		// not restarted for the new device (NEW-01): after an additional
+		// restart, the Tasmota feedback of TestZoneStartTasmota was lost
+		// once in CI.
+		e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id).Expect(t, 200).Object(t).Success(t)
 		return
 	}
+	r := e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id)
 	r.Expect(t, 502).Object(t).Failure(t)
 	e.zone(t, id).Equal(t, "is_active", 0)
 	// The precautionary OFF was confirmed by the device: the valve is off.
