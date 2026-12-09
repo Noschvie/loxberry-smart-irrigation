@@ -43,8 +43,8 @@ import (
 	"github.com/Noschvie/loxberry-smart-irrigation/webfrontend"
 )
 
-// version is set at build time: -ldflags "-X main.version=v2026.12.09"
-// (date versions vYYYY.MM.DD or vYYYY.MM.DD.N, see docs/RELEASE.md).
+// version is set at build time: -ldflags "-X main.version=2026.12.09"
+// (git tag vYYYY.MM.DD[.N] without the "v", see docs/RELEASE.md).
 var version = "dev"
 
 func main() {

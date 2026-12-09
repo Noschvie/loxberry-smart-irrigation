@@ -71,7 +71,7 @@ Das `Dockerfile` baut nach PMSS-Muster (`golang:1.27-trixie`,
 `irrigationd healthcheck`) fuer `linux/amd64` und `linux/arm64`. Das
 Root-Dateisystem kann read-only sein. Veroeffentlicht wird es als
 `ghcr.io/noschvie/loxberry-smart-irrigation` (`edge` aus `development`,
-`vYYYY.MM.DD` bei Releases, siehe [RELEASE.md](RELEASE.md)); Node-Images
+`YYYY.MM.DD` (Git-Tag `vYYYY.MM.DD`) bei Releases, siehe [RELEASE.md](RELEASE.md)); Node-Images
 veroeffentlicht GitHub nicht mehr, `Dockerfile.node` dient nur den
 API-Konformitaetstests.
 

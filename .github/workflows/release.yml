@@ -8,7 +8,8 @@ name: Release
 #   manual run with version  → release vYYYY.MM.DD (or vYYYY.MM.DD.N for a
 #                              further release on the same day): CHANGELOG
 #                              commit on development, then of that head:
-#                              image of the same name and latest, git tag,
+#                              image YYYY.MM.DD[.N] (no "v") and latest,
+#                              git tag vYYYY.MM.DD[.N],
 #                              main fast-forwarded, GitHub release
 #   pull request             → dry run without push (release files only)
 #   weekly / manual run      → rebuild of development (edge) and of the
@@ -92,8 +93,11 @@ jobs:
           has_go() {
             [ -n "$1" ] && git show "$1:Dockerfile" 2>/dev/null | grep -q '^FROM .*golang:'
           }
+          # Image tag and version without the "v" of the git tag, as in
+          # phylax-syslog-service and semantic-knx-gateway:
+          # tag v2026.12.09 -> image :2026.12.09, irrigationd version 2026.12.09.
           rebuild() {
-            echo "{\"ref\":\"refs/tags/$1\",\"version\":\"$1\",\"release\":false,\"tags\":\"$IMAGE:$1\"}"
+            echo "{\"ref\":\"refs/tags/$1\",\"version\":\"${1#v}\",\"release\":false,\"tags\":\"$IMAGE:${1#v}\"}"
           }
           # Newest date release tag (vYYYY.MM.DD or vYYYY.MM.DD.N).
           newest_release() {
@@ -137,7 +141,7 @@ jobs:
                   git push origin HEAD:refs/heads/development
                 fi
                 sha=$(git rev-parse HEAD)
-                items="{\"ref\":\"$sha\",\"version\":\"$VERSION\",\"release\":true,\"tags\":\"$IMAGE:$VERSION,$IMAGE:latest\"}"
+                items="{\"ref\":\"$sha\",\"version\":\"${VERSION#v}\",\"release\":true,\"tags\":\"$IMAGE:${VERSION#v},$IMAGE:latest\"}"
               else
                 items=$(edge origin/development)
                 latest=$(newest_release)

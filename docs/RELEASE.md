@@ -9,7 +9,7 @@ API-Konformitaetstests.
 | Ausloeser | Images in `ghcr.io/noschvie/loxberry-smart-irrigation` |
 |---|---|
 | Push auf `development` | `edge`, `sha-<commit>`, `development` |
-| manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `vYYYY.MM.DD`, `latest`; vorher CHANGELOG-Commit auf `development`, dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
+| manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `YYYY.MM.DD` (ohne `v`, z. B. `2026.12.09`), `latest`; vorher CHANGELOG-Commit auf `development`, dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
 | woechentlich (Montag) oder manueller Lauf ohne `version` | Neubau von `edge` und des neuesten Release-Tags (gleicher Tag, neuer Digest) |
 | Pull Request, der `release.yml` oder `Dockerfile` aendert | Probelauf ohne Push |
 
@@ -74,10 +74,15 @@ loest das geplante SemVer `v4.0.0` ab):
 | erstes Release eines Tages | `vYYYY.MM.DD` | `v2026.12.09` |
 | weiteres Release am selben Tag | `vYYYY.MM.DD.N`, N ab 1 | `v2026.12.09.1`, `v2026.12.09.2` |
 
-- Git-Tag, Image-Tag, GitHub-Release, `org.opencontainers.image.version` und
-  die Ausgabe von `irrigationd version` (per `-ldflags -X main.version`)
-  tragen dieselbe Zeichenkette mit `v`. Ausserhalb von Releases meldet das
-  Binary `edge-<commit>`, `pr-<commit>` oder lokal `dev`.
+| Wo | mit oder ohne `v` | Beispiel |
+|---|---|---|
+| Git-Tag, GitHub-Release, CHANGELOG-Ueberschrift | mit `v` | `v2026.12.09` |
+| Image-Tag, `org.opencontainers.image.version`, `irrigationd version` (per `-ldflags -X main.version`) | ohne `v` | `ghcr.io/noschvie/loxberry-smart-irrigation:2026.12.09` |
+
+- Wie in `phylax-syslog-service` und `semantic-knx-gateway` (dort per
+  `docker/metadata-action` `type=match`, Gruppe ohne `v`; festgelegt
+  2026-12-09). Ausserhalb von Releases meldet das Binary `edge-<commit>`,
+  `pr-<commit>` oder lokal `dev`.
 - Das Datum ist das Datum des Releases (UTC des Workflow-Laufs genuegt; der
   Workflow prueft nur, dass es ein gueltiges Kalenderdatum ist).
 - Die Versionen sind kein SemVer (fuehrende Nullen, optional vierter Teil).
@@ -87,9 +92,6 @@ loest das geplante SemVer `v4.0.0` ab):
   Folgenummern richtig ordnet (`v2026.12.09.10` nach `v2026.12.09.2`).
   Docker-Tags erlauben die Zeichen ohne Einschraenkung; `docker/metadata-action`
   mit `type=semver` wuerde sie ablehnen und wird hier nicht verwendet.
-- Die Image-Tags behalten das `v` (`:v2026.12.09`), wie bisher fuer
-  Releases dieses Repositorys vorgesehen; `phylax-syslog-service` taggt
-  seine Images ohne `v` (`:2026.12.09`).
 - Das eingefrorene Node-Backend behaelt seine Version 3.0.0 in
   `package.json`.
 
