@@ -226,3 +226,23 @@ func TestZoneControlRoutesNeedController(t *testing.T) {
 	e := newEnv(t)
 	expect(t, e.do("POST", "/api/operations/stop-all", nil), 404)
 }
+
+// A start during a running global stop is rejected with 409 (BE-01).
+func TestStartDuringStopAll(t *testing.T) {
+	act := actuatortest.New()
+	e := newEnvWith(t, act)
+	a, b := e.createLoxoneZone("VI_1"), e.createLoxoneZone("VI_2")
+	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", a), nil), 200)
+	<-act.Entered()
+	open := act.Gate(actuatortest.Key{Zone: a, On: false})
+	done := make(chan resp, 1)
+	go func() { done <- e.do("POST", "/api/operations/stop-all", nil) }()
+	<-act.Entered() // OFF of A is in flight
+	o := expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", b), nil), 409).object(t)
+	if o["success"] != false || o["error"] != "Globalstopp läuft, Start nicht möglich" {
+		t.Fatalf("start during stop-all: %v", o)
+	}
+	open()
+	expect(t, <-done, 200)
+	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", b), nil), 200)
+}

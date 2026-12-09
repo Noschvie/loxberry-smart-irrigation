@@ -204,6 +204,8 @@ func (f *fakeRunner) Wait(context.Context, string) (control.RunStatus, error) {
 	return control.RunStatus{}, nil
 }
 
+func (f *fakeRunner) StopGeneration() uint64 { return 1 }
+
 func TestStartSequence(t *testing.T) {
 	ctx := context.Background()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "irrigation.db"))

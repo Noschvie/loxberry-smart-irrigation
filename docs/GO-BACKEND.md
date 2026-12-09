@@ -185,6 +185,41 @@ die Zone danach ab. Kuenftige, unabhaengig geplante Laeufe bleiben
 moeglich. Beim Beenden des Programms (SIGTERM) werden ebenfalls alle Laeufe
 abgebrochen und alle Ventile abgeschaltet.
 
+**Globalstopp im Detail (BE-01).** Wie sich `POST /api/operations/stop-all`
+(und `POST /api/zones/stopall`) in jeder Lage verhaelt:
+
+| Lage beim Stopp | Verhalten | Unit-Test |
+|---|---|---|
+| Sequenz, Zeitplan, Daily-Check oder Feuchte-Automatik in einem Schritt | Lauf abgebrochen, Ventil abgeschaltet, keine weitere Zone | `TestStopAllDuringSequenceStep`, `TestDailyCheckStopAll` |
+| Lauf in der Pause (5 s Sequenz/Automatik, 60 s Daily-Check) | Pause endet sofort, keine weitere Zone | `TestStopAllInSequencePause`, `TestStopAllInDailyCheckWait`, `TestStopAllInMoistureRunPause` |
+| Automatik noch in Vorbereitung (Wetterpruefung, Datenbank) | der Lauf startet nicht mehr; Daily-Check meldet `Durch Globalstopp vor dem Start abgebrochen` | `TestStopAllDuringPreparation` (control, irrigation) |
+| Startbefehl gerade unterwegs | Stopp wartet den Befehl ab und schaltet die Zone danach ab | `TestStopDuringStart` |
+| Neuer Start, waehrend der Stopp noch abschaltet | abgelehnt, HTTP 409 | `TestStartsRejectedDuringStopAll`, `TestStartDuringStopAll` (api) |
+| Zwei Starts derselben Sequenz | beide haben eigene Lauf-IDs; der spaetere gewinnt das Ventil, der Stopp beendet den verbliebenen | `TestRepeatedStartOfSequence` |
+| Alter Timer eines beendeten Laufs | schaltet nur ein Ventil ab, das sein Lauf noch besitzt | `TestOldTimerDoesNotStopLaterRun` |
+| Wiederholter Stopp | erneut 200; schaltet Zonen, die nicht nachweislich aus sind, nochmals ab | `TestStopAllRoutes` (api), `TestStopAllDuringPreparation` |
+| Spaeterer planmaessiger Start | laeuft normal; der Stopp deaktiviert keine Zeitplaene und keine Automatik | `TestStopAllDuringPreparation`, Konformitaet `TestTimingSchedule` |
+| Abschalten scheitert bei einzelnen Zonen | uebrige Zonen werden trotzdem abgeschaltet; HTTP 502 mit `failed_zones` | `TestStopAllPartialFailure` |
+
+Die Vorbereitung erkennt den Stopp ueber einen Stoppzaehler im
+Ablaufsteuerer: Automatiklaeufe merken sich den Zaehlerstand, bevor sie
+Wetter und Datenbank pruefen, und starten nicht, wenn inzwischen ein
+Globalstopp stattfand. Solange ein Globalstopp laeuft (er wartet auf die
+Abschaltbefehle, bei Tasmota bis zu 3 s je Zone), lehnt der Ablaufsteuerer
+jeden Start ab: manuelle Zonenstarts, Sequenz- und Zeitplanstarts per API
+antworten mit HTTP 409 und `Globalstopp läuft, Start nicht möglich`. Danach
+sind Starts sofort wieder moeglich; eine dauerhafte Sperre gibt es nicht
+(dafuer ist die Wintersperre da).
+
+Bedeutung der Felder: `zones_stopped` zaehlt die Zonen, an die ein
+Abschaltbefehl zugestellt wurde, auch unbestaetigte Tasmota-Befehle; diese
+stehen zusaetzlich in `unconfirmed_zones` und gelten weiter als unklar, bis
+das Geraet `OFF` meldet. `sequences_stopped` zaehlt die abgebrochenen
+laufenden Ablaeufe ausser manuellen Einzelstarts (Sequenzen, Zeitplaene,
+Daily-Check, Feuchte-Automatik); Ablaeufe, die noch in Vorbereitung waren,
+zaehlen nicht mit. Die Wintersperre bleibt eine eigene Einstellung und
+loest keinen Globalstopp aus; sie verhindert nur neue Starts.
+
 **Ergebnisse der Aktoren (E-03).**
 
 | Steuerungsart | Befehl | Erfolg | Fehler |
@@ -493,7 +528,7 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | Schaltfehler beim Start/Stopp | Erfolg, Zone als aktiv gespeichert (BE-02) | HTTP 502, `success:false`, Zone bleibt inaktiv |
 | Tasmota ohne Rueckmeldung | Erfolg ohne Hinweis | Erfolg mit `confirmed:false` (E-03) |
 | Interlock | alte Zone wird in der Datenbank auch bei Fehlschlag als aus gefuehrt | neue Zone startet nur, wenn die alte nachweislich aus ist |
-| Globalstopp | Daily-Check und laufende Sequenzschritte laufen weiter (BE-01) | alle Laeufe abgebrochen; Teilfehler als HTTP 502 mit `failed_zones` |
+| Globalstopp | Daily-Check und laufende Sequenzschritte laufen weiter (BE-01) | alle Laeufe abgebrochen, auch Automatik in Vorbereitung; Teilfehler als HTTP 502 mit `failed_zones` |
 | Einzelstopp einer Zone aus einem Ablauf | nur die Zone | der ganze Ablauf (E-04) |
 | Programmende | Ventile bleiben offen | alle Ventile werden abgeschaltet |
 | `POST /api/zones` | ignoriert Steuerungsart, legt `tasmota` ohne Topic an (BE-03) | Steuerungsart und Ziel Pflicht, sonst 400 (E-05) |

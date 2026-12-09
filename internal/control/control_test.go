@@ -701,3 +701,74 @@ func TestAllStepsSkipped(t *testing.T) {
 		t.Errorf("step without duration and reason: %v, want ErrInvalidRun", err)
 	}
 }
+
+// A global stop also ends runs that were being prepared (weather check of
+// an automation): a run prepared before the stop does not start, a run
+// prepared after it starts normally, and a single stop does not count.
+func TestStopAllDuringPreparation(t *testing.T) {
+	e := newEnv(t, 1)
+	a := e.zones[0]
+	spec := seqSpec(KindDailyCheck, 0, Step{ZoneID: a, Duration: 5 * time.Minute})
+	spec.Generation = e.c.StopGeneration()
+	if _, err := e.c.StopAll(context.Background(), manual); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.StartRun(spec); !errors.Is(err, ErrAborted) {
+		t.Fatalf("run prepared before stop-all: %v, want ErrAborted", err)
+	}
+	if runs := e.c.Runs(); len(runs) != 0 {
+		t.Fatalf("runs %+v", runs)
+	}
+	e.noMoreCalls(0)
+
+	// A repeated stop and a later, independently prepared run.
+	if _, err := e.c.StopAll(context.Background(), manual); err != nil {
+		t.Fatal(err)
+	}
+	spec.Generation = e.c.StopGeneration()
+	if _, err := e.c.StopZone(context.Background(), a, manual); err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.c.StartRun(spec)
+	if err != nil {
+		t.Fatalf("run prepared after stop-all: %v", err)
+	}
+	e.timers(1)
+	e.clk.Advance(5 * time.Minute)
+	if st := e.waitRun(id); st.State != RunCompleted {
+		t.Fatalf("run %+v", st)
+	}
+	e.calls(c(a, false), c(a, true), c(a, false))
+}
+
+// While a global stop runs (here: its OFF command hangs), every start is
+// rejected with ErrStopInProgress; afterwards starts work again.
+func TestStartsRejectedDuringStopAll(t *testing.T) {
+	e := newEnv(t, 2)
+	a, b := e.zones[0], e.zones[1]
+	if _, err := e.c.StartZone(a, 10*time.Minute, manual); err != nil {
+		t.Fatal(err)
+	}
+	<-e.act.Entered() // ON of A
+	open := e.act.Gate(actuatortest.Key{Zone: a, On: false})
+	stopped := make(chan error, 1)
+	go func() {
+		_, err := e.c.StopAll(context.Background(), manual)
+		stopped <- err
+	}()
+	<-e.act.Entered() // OFF of A is in flight
+	if _, err := e.c.StartZone(b, time.Minute, manual); !errors.Is(err, ErrStopInProgress) {
+		t.Errorf("manual start during stop-all: %v, want ErrStopInProgress", err)
+	}
+	if _, err := e.c.StartRun(seqSpec(KindSequence, 0, Step{ZoneID: b, Duration: time.Minute})); !errors.Is(err, ErrStopInProgress) {
+		t.Errorf("sequence start during stop-all: %v, want ErrStopInProgress", err)
+	}
+	open()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.StartZone(b, time.Minute, manual); err != nil {
+		t.Fatalf("start after stop-all: %v", err)
+	}
+	e.calls(c(a, true), c(a, false), c(b, true))
+}

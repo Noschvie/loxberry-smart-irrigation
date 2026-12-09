@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -56,6 +57,7 @@ func (s *Service) weatherSkip(ctx context.Context) (bool, string) {
 // backend. The run is of kind schedule with trigger schedule/schedule_<id>.
 func (s *Service) RunSchedule(ctx context.Context, id int64) (SequenceRun, error) {
 	log := s.logger().With("schedule", id)
+	gen := s.Runner.StopGeneration()
 	seqID, _, found, err := s.Store.ScheduleSequence(ctx, id)
 	if err != nil {
 		return SequenceRun{}, err
@@ -74,7 +76,7 @@ func (s *Service) RunSchedule(ctx context.Context, id int64) (SequenceRun, error
 		return SequenceRun{}, fmt.Errorf("%s: %s", weather.SkipReason, detail)
 	}
 	run, err := s.startSequence(ctx, seqID, control.KindSchedule,
-		control.Trigger{Type: "schedule", Source: "schedule_" + strconv.FormatInt(id, 10)})
+		control.Trigger{Type: "schedule", Source: "schedule_" + strconv.FormatInt(id, 10)}, gen)
 	if err != nil {
 		return SequenceRun{}, err
 	}
@@ -162,15 +164,30 @@ func (s *Service) DailyCheck(ctx context.Context) DailyCheckResult {
 		ZonesWatered: []DailyCheckZone{},
 		ZonesSkipped: []DailyCheckZone{},
 	}
-	err := s.dailyCheck(ctx, &res)
+	err := s.dailyCheck(ctx, &res, s.Runner.StopGeneration())
 	if err != nil {
 		if ctx.Err() != nil {
 			log.Warn("daily check interrupted by shutdown", "error", err)
 			return res
 		}
-		res.Reason = "Fehler: " + err.Error()
-		log.Error("daily check failed", "error", err)
+		if errors.Is(err, control.ErrAborted) {
+			res.Reason = msgStoppedBeforeStart
+			log.Warn("daily check stopped before its run started")
+		} else {
+			res.Reason = "Fehler: " + err.Error()
+			log.Error("daily check failed", "error", err)
+		}
 	}
+	s.finishDailyCheck(ctx, log, res)
+	return res
+}
+
+// msgStoppedBeforeStart is the reason of a daily check that a global stop
+// ended while it was being prepared.
+const msgStoppedBeforeStart = "Durch Globalstopp vor dem Start abgebrochen"
+
+// finishDailyCheck logs and publishes the result of the daily check.
+func (s *Service) finishDailyCheck(ctx context.Context, log *slog.Logger, res DailyCheckResult) {
 	for _, z := range res.ZonesSkipped {
 		log.Info("daily check: zone skipped", "zone", z.ID, "name", z.Name, "reason", z.Reason)
 	}
@@ -184,10 +201,11 @@ func (s *Service) DailyCheck(ctx context.Context) DailyCheckResult {
 		b, _ := json.Marshal(res)
 		s.Results.DailyCheckResult(ctx, b, res.Timestamp, len(res.ZonesWatered), len(res.ZonesSkipped), res.Reason)
 	}
-	return res
 }
 
-func (s *Service) dailyCheck(ctx context.Context, res *DailyCheckResult) error {
+// dailyCheck prepares and runs the daily check; gen is the stop generation
+// read when it began (control.RunSpec.Generation).
+func (s *Service) dailyCheck(ctx context.Context, res *DailyCheckResult, gen uint64) error {
 	on, err := s.winterLock(ctx)
 	if err != nil {
 		return err
@@ -210,12 +228,12 @@ func (s *Service) dailyCheck(ctx context.Context, res *DailyCheckResult) error {
 		res.Mode = m.String
 	}
 	if res.Mode == ModeSequence {
-		return s.dailyCheckSequence(ctx, res, settings["daily_check_sequence_id"].String)
+		return s.dailyCheckSequence(ctx, res, settings["daily_check_sequence_id"].String, gen)
 	}
-	return s.dailyCheckZones(ctx, res)
+	return s.dailyCheckZones(ctx, res, gen)
 }
 
-func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult, idValue string) error {
+func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult, idValue string, gen uint64) error {
 	id, err := strconv.ParseInt(idValue, 10, 64)
 	if err != nil || id <= 0 {
 		res.Reason = "Keine Sequenz ausgewählt"
@@ -235,7 +253,7 @@ func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult,
 		return nil
 	}
 	run, err := s.startSequence(ctx, id, control.KindDailyCheck,
-		control.Trigger{Type: "daily_check", Source: "automatic_sequence"})
+		control.Trigger{Type: "daily_check", Source: "automatic_sequence"}, gen)
 	if err != nil {
 		return err
 	}
@@ -282,7 +300,7 @@ func (s *Service) zoneNames(ctx context.Context) map[int64]string {
 	return out
 }
 
-func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult) error {
+func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult, gen uint64) error {
 	zones, err := s.Store.EnabledZones(ctx)
 	if err != nil {
 		return err
@@ -310,7 +328,17 @@ func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult) er
 	if len(plan.Steps) > 0 {
 		t := control.Trigger{Type: "daily_check", Source: "automatic_zones"}
 		id, err := s.Runner.StartRun(control.RunSpec{Kind: control.KindDailyCheck, Steps: plan.Steps,
-			Pause: DailyCheckPause, Start: t, Stop: t})
+			Pause: DailyCheckPause, Start: t, Stop: t, Generation: gen})
+		if errors.Is(err, control.ErrAborted) {
+			for _, r := range plan.Results {
+				reason := r.Skip
+				if reason == "" {
+					reason = msgStoppedBeforeStart
+				}
+				res.ZonesSkipped = append(res.ZonesSkipped, DailyCheckZone{ID: r.ZoneID, Name: r.Name, Reason: reason})
+			}
+			return err
+		}
 		if err != nil {
 			return err
 		}
@@ -357,6 +385,7 @@ var ErrNothingToWater = errors.New("keine Zone zu bewässern")
 // season. Not under the winter lock or if the weather forbids watering.
 func (s *Service) MoistureRun(ctx context.Context) (Plan, string, error) {
 	log := s.logger().With("automation", "moisture")
+	gen := s.Runner.StopGeneration()
 	zones, err := s.Store.EnabledZones(ctx)
 	if err != nil {
 		return Plan{}, "", err
@@ -387,7 +416,7 @@ func (s *Service) MoistureRun(ctx context.Context) (Plan, string, error) {
 	}
 	t := control.Trigger{Type: "auto_water", Source: "moisture_based"}
 	id, err := s.Runner.StartRun(control.RunSpec{Kind: control.KindMoisture, Steps: plan.Steps,
-		Pause: SequencePause, Start: t, Stop: t})
+		Pause: SequencePause, Start: t, Stop: t, Generation: gen})
 	if err != nil {
 		return plan, "", err
 	}

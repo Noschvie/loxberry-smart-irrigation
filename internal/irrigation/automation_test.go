@@ -23,10 +23,15 @@ import (
 type fakeWeather struct {
 	skip   bool
 	checks int
+	// onCheck runs during the weather check (preparation of a run).
+	onCheck func()
 }
 
 func (f *fakeWeather) Check(context.Context) (bool, string) {
 	f.checks++
+	if f.onCheck != nil {
+		f.onCheck()
+	}
 	if f.skip {
 		return true, "Regenprognose 3 mm >= Schwelle 2 mm"
 	}
@@ -379,5 +384,69 @@ func TestMoistureRun(t *testing.T) {
 	}
 	if _, _, err := e.s.MoistureRun(e.ctx); !errors.Is(err, ErrNothingToWater) {
 		t.Errorf("nothing to water: %v", err)
+	}
+}
+
+// A stop-all during the preparation of an automation (here: during the
+// weather check) prevents its run; later runs start normally (BE-01).
+func TestStopAllDuringPreparation(t *testing.T) {
+	e := newAenv(t)
+	a := e.zone("a", 10)
+	auto := true
+	if err := e.db.UpdateZoneSettings(e.ctx, a, store.ZoneSettings{AutoWaterEnabled: &auto}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.db.SetZoneMoisture(e.ctx, a, 20, now); err != nil {
+		t.Fatal(err)
+	}
+	seq, err := e.db.CreateSequence(e.ctx, "S", []store.SequenceStep{{ZoneID: a, Duration: 3}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	on, days, at := true, "[1]", "06:00"
+	sched, err := e.db.CreateSchedule(e.ctx, store.ScheduleFields{SequenceID: &seq, Days: &days, Time: &at, Enabled: &on})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.w.onCheck = func() {
+		if _, err := e.ctl.StopAll(e.ctx, control.Trigger{Type: "manual", Source: "stop_all"}); err != nil {
+			t.Error(err)
+		}
+	}
+
+	// Daily check, single-zone mode: zone a (valid 20 %) would be watered.
+	r := e.s.DailyCheck(e.ctx)
+	if r.Reason != msgStoppedBeforeStart || len(r.ZonesWatered) != 0 || r.RunID != "" {
+		t.Errorf("daily check %+v", r)
+	}
+	found := false
+	for _, z := range r.ZonesSkipped {
+		if z.ID == a {
+			found = z.Reason == msgStoppedBeforeStart
+		}
+	}
+	if !found {
+		t.Errorf("zone a not skipped with stop reason: %+v", r.ZonesSkipped)
+	}
+	if _, err := e.s.RunSchedule(e.ctx, sched); !errors.Is(err, control.ErrAborted) {
+		t.Errorf("schedule: %v, want ErrAborted", err)
+	}
+	if _, _, err := e.s.MoistureRun(e.ctx); !errors.Is(err, control.ErrAborted) {
+		t.Errorf("moisture automation: %v, want ErrAborted", err)
+	}
+	for _, c := range e.act.Calls() {
+		if c.On {
+			t.Fatalf("zone switched on after stop-all: %v", e.act.Calls())
+		}
+	}
+
+	// Without a stop the next scheduled start runs.
+	e.w.onCheck = nil
+	run, err := e.s.RunSchedule(e.ctx, sched)
+	if err != nil || run.RunID == "" {
+		t.Fatalf("later schedule: %+v, %v", run, err)
+	}
+	if _, err := e.act.WaitCalls(1, 5*time.Second); err != nil {
+		t.Fatal(err)
 	}
 }

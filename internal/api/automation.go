@@ -195,6 +195,8 @@ func (s *server) startFailure(w http.ResponseWriter, r *http.Request, err error,
 		failure(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, control.ErrClosed):
 		failure(w, http.StatusServiceUnavailable, "Backend wird beendet")
+	case errors.Is(err, control.ErrStopInProgress), errors.Is(err, control.ErrAborted):
+		failure(w, http.StatusConflict, err.Error())
 	default:
 		s.internalError(w, r, err, true)
 	}
