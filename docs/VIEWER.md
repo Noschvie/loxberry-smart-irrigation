@@ -8,7 +8,8 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 ## Stand
 
-Umgesetzt ist **Schritt 2 (Grundgeruest)**:
+Umgesetzt sind **Schritt 2 (Grundgeruest) und Schritt 3 (Keycloak-Anmeldung,
+Sitzungen und Rollen)**:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -30,21 +31,34 @@ Umgesetzt ist **Schritt 2 (Grundgeruest)**:
   Admin-Seiten (Setup, MQTT/Sensoren, Systemlogs, API-Dokumentation) sind
   fuer `irrigation-users` ausgeblendet und liefern `403`; ohne eine der
   beiden Rollen gibt es nur eine Hinweisseite.
+- Keycloak Authorization-Code-Flow mit vertraulichem Client, `state`,
+  `nonce`, PKCE, Signatur-/Issuer-/Audience-Pruefung und Client-Rollen aus
+  `resource_access`. Ohne Sitzung werden geschuetzte Seiten zur Anmeldung
+  umgeleitet; Konten ohne GUI-Rolle sehen keinen fachlichen Inhalt.
+- Opaque `HttpOnly`, `SameSite=Lax` Sitzungscookies (bei HTTPS `Secure`) und
+  ausschliesslich serverseitig gehaltene Tokens. Sitzungen laufen unabhaengig
+  von Aktivitaet nach 48 Stunden ab; Access-Tokens werden bei Bedarf
+  serverseitig erneuert, fehlgeschlagene Erneuerung beendet die Sitzung.
+  Abmelden loescht die lokale Sitzung und leitet zum Keycloak-End-Session-
+  Endpunkt zurueck. Logout und authentifizierter Sprachwechsel pruefen CSRF.
+- OIDC Discovery wird beim Start geprueft. `IRRIGATION_OIDC_INTERNAL_URL`
+  kann fuer Discovery, Token-Austausch und JWKS-Zugriff auf dieselbe Realm-URL
+  im Container umschreiben; der externe Issuer bleibt fuer die Tokenpruefung
+  massgeblich.
 - Eingebettete Assets (CSS, Skripte, HTMX 2.0.11, Geist-Schriften mit
   OFL-Datei), strenge Content Security Policy.
 - Image `Dockerfile.viewer` (distroless, ohne Root, ohne beschreibbares
   Dateisystem); die CI baut es fuer `linux/amd64` und `linux/arm64` und prueft
   Start, Konfigurationsfehler und Healthcheck.
 
-**Wichtig:** Die Keycloak-Anmeldung entsteht erst in Schritt 3. Bis dahin
-erkennt der Viewer niemanden und gibt **keine Inhalte frei**: jede Ansicht
-antwortet mit `503` und dem Hinweis "Anmeldung nicht verfuegbar" (O-16). Die
-Ansichten selbst sind Platzhalter, die ihren Planschritt nennen.
+Die Ansichten selbst sind weiterhin Platzhalter, die ihren Planschritt
+nennen. Eine erfolgreiche Anmeldung schaltet noch keine Backend-Anbindung
+frei; diese folgt mit Schritt 4.
 
-Noch nicht enthalten (spaetere Schritte): Anmeldung, Sitzung und CSRF
-(Schritt 3), Weiterleitung von REST und WebSocket an das Backend (4),
-vollstaendiges Design (5), Fachansichten (6 bis 9), Veroeffentlichung des
-Images im Release-Workflow und Compose-Profil `viewer` (10, O-17).
+Noch nicht enthalten (spaetere Schritte): geschuetzte Weiterleitung von REST
+und WebSocket an das Backend (4), vollstaendiges Design (5), Fachansichten
+(6 bis 9), Veroeffentlichung des Images im Release-Workflow und Compose-Profil
+`viewer` (10, O-17).
 
 ## Umgebungsvariablen
 
@@ -83,9 +97,8 @@ IRRIGATION_OIDC_COOKIE_SECURE=false ./viewer
 
 Die Handler-Tests ersetzen die Anmeldung durch eine feste Identitaet
 (`auth.Authenticator`) und pruefen Shell, Rollen, Sprache und Routen im Root
-und unter `/irrigation`. Eine simulierte Keycloak-Gegenstelle fuer
-Entwicklung und Tests folgt mit Schritt 3, ein simuliertes Backend mit
-Schritt 4.
+und unter `/irrigation`. Die OIDC-Tests verwenden eine simulierte
+Keycloak-Gegenstelle; ein simuliertes Backend folgt mit Schritt 4.
 
 ## Aufbau
 
@@ -93,7 +106,7 @@ Schritt 4.
 |---|---|
 | `cmd/viewer` | Startpunkt, Healthcheck, geordnetes Beenden |
 | `internal/viewer/config` | Umgebungsvariablen und ihre Pruefung |
-| `internal/viewer/auth` | Identitaet und GUI-Rollen; Anmeldung ab Schritt 3 |
+| `internal/viewer/auth` | OIDC Authorization-Code-Flow, serverseitige Sitzungen, CSRF, Identitaet und GUI-Rollen |
 | `internal/viewer/i18n` | Sprachdateien und Sprachauswahl |
 | `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, statische Dateien |
 

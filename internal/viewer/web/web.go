@@ -14,12 +14,14 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/a-h/templ"
@@ -38,8 +40,10 @@ const languageCookieAge = 365 * 24 * time.Hour
 
 // Dependencies of the handler.
 type Dependencies struct {
-	// Auth identifies the user of a request; auth.Pending until step 3.
+	// Auth identifies the user of a request.
 	Auth auth.Authenticator
+	// SignIn provides the OIDC login, callback and logout routes.
+	SignIn auth.SignInHandlers
 	// BasePath is the normalised IRRIGATION_BASE_PATH ("/irrigation", or "").
 	BasePath string
 	// CookieSecure marks the viewer's cookies Secure (HTTPS only).
@@ -90,10 +94,20 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cacheStatic(http.FileServerFS(static))))
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("POST /language", h.language)
+	if h.SignIn != nil {
+		mux.HandleFunc("GET /auth/login", noStore(h.SignIn.Login))
+		mux.HandleFunc("GET /auth/callback", noStore(h.SignIn.Callback))
+		mux.HandleFunc("GET /auth/error", h.signInFailure)
+		mux.HandleFunc("POST /auth/logout", noStore(h.SignIn.Logout))
+	}
 	mux.Handle("/", h.requireAccess(views))
 
 	root := mount(h.BasePath, mux, http.HandlerFunc(h.healthz))
-	return securityHeaders(withBasePath(h.BasePath, withLanguage(root)))
+	formActionOrigin := ""
+	if h.SignIn != nil {
+		formActionOrigin = h.SignIn.FormActionOrigin()
+	}
+	return securityHeaders(withBasePath(h.BasePath, withLanguage(root)), formActionOrigin)
 }
 
 type identityKey struct{}
@@ -103,22 +117,29 @@ func identityFrom(ctx context.Context) *auth.Identity {
 	return id
 }
 
-// requireAccess lets only users with a GUI role through (11.10). Until the
-// sign-in exists (step 3) nobody is identified, so every view answers 503
-// with a notice and no content is released.
+// requireAccess lets only users with a GUI role through (11.10). Anonymous
+// requests are sent through the configured OIDC sign-in.
 func (h *handler) requireAccess(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := h.Auth.Identify(r)
 		switch {
+		case errors.Is(err, auth.ErrNotSignedIn) && h.SignIn != nil:
+			w.Header().Set("Cache-Control", "no-store")
+			target := r.URL.RequestURI()
+			if !localPath(r.URL.Path) {
+				target = "/"
+			}
+			loginURL := h.BasePath + "/auth/login?return=" + url.QueryEscape(target)
+			http.Redirect(w, r, loginURL, http.StatusFound)
+			return
 		case errors.Is(err, auth.ErrSignInUnavailable), errors.Is(err, auth.ErrNotSignedIn):
-			// Step 3 sends ErrNotSignedIn to the Keycloak sign-in instead.
 			h.renderError(w, r, http.StatusServiceUnavailable, "error.signin", nil)
 			return
 		case err != nil:
 			h.Logger.Error("identifying the user failed", "path", r.URL.Path, "error", err)
 			h.renderError(w, r, http.StatusServiceUnavailable, "error.signin", nil)
 			return
-		case !id.HasAccess():
+		case id == nil || !id.HasAccess():
 			h.renderError(w, r, http.StatusForbidden, "error.norole", id)
 			return
 		}
@@ -171,6 +192,14 @@ func (h *handler) renderError(w http.ResponseWriter, r *http.Request, status int
 	h.render(w, r, status, ErrorPage(h.meta(r, title, nil, id), title, i18n.Text(r.Context(), key+".text")))
 }
 
+func (h *handler) signInFailure(w http.ResponseWriter, r *http.Request) {
+	title := i18n.Text(r.Context(), "error.signin.title")
+	h.render(w, r, http.StatusUnauthorized, SignInErrorPage(
+		h.meta(r, title, nil, nil), title, i18n.Text(r.Context(), "error.signin.text"),
+		i18n.Text(r.Context(), "error.signin.retry"),
+	))
+}
+
 func (h *handler) render(w http.ResponseWriter, r *http.Request, status int, component templ.Component) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -192,6 +221,7 @@ func (h *handler) healthz(w http.ResponseWriter, _ *http.Request) {
 // returns to the page (O-08). It works without JavaScript and without
 // sign-in, so the notice pages can be switched as well.
 func (h *handler) language(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -200,6 +230,17 @@ func (h *handler) language(w http.ResponseWriter, r *http.Request) {
 	lang, ok := i18n.Parse(r.PostForm.Get("lang"))
 	if !ok {
 		http.Error(w, "unknown language", http.StatusBadRequest)
+		return
+	}
+	if id, err := h.Auth.Identify(r); err == nil {
+		if id == nil || id.CSRFToken == "" ||
+			subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf_token")), []byte(id.CSRFToken)) != 1 {
+			http.Error(w, "invalid CSRF token", http.StatusForbidden)
+			return
+		}
+	} else if !errors.Is(err, auth.ErrNotSignedIn) && !errors.Is(err, auth.ErrSignInUnavailable) {
+		h.Logger.Error("identifying user for language change failed", "path", r.URL.Path, "error", err)
+		http.Error(w, "sign-in unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	cookiePath := h.BasePath + "/"
@@ -231,14 +272,17 @@ func withLanguage(next http.Handler) http.Handler {
 
 // securityHeaders sets a strict Content Security Policy (no inline scripts
 // or styles; htmx indicator styles are disabled in the htmx-config meta tag)
-// and the usual hardening headers. Step 3 adds the Keycloak origin to
-// form-action for the sign-out redirect.
-func securityHeaders(next http.Handler) http.Handler {
+// and the usual hardening headers.
+func securityHeaders(next http.Handler, formActionOrigin string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
+		formAction := "'self'"
+		if formActionOrigin != "" {
+			formAction += " " + formActionOrigin
+		}
 		header.Set("Content-Security-Policy",
 			"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
-				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action "+formAction)
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Frame-Options", "DENY")
@@ -257,4 +301,11 @@ func cacheStatic(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func noStore(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
 }

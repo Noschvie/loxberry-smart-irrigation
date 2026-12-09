@@ -81,7 +81,7 @@ jobs:
             exit 1
           }
 
-  # The viewer image (cmd/viewer, Dockerfile.viewer, plan step 2 of
+  # The viewer image (cmd/viewer, Dockerfile.viewer, plan steps 2 and 3 of
   # docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md): built for both platforms, and the
   # amd64 variant must refuse an incomplete configuration, start with a
   # read-only root and answer /healthz in the root and below the base path.
@@ -122,29 +122,41 @@ jobs:
             echo "viewer started without OIDC configuration" >&2; exit 1
           fi
           grep -q IRRIGATION_OIDC_ISSUER_URL refused.log
-          docker run -d --name viewer --read-only -p 18080:8080 \
+          python3 test/viewer/keycloak_mock.py > keycloak.log 2>&1 &
+          keycloak_pid=$!
+          cleanup() {
+            docker rm -f viewer > /dev/null 2>&1 || true
+            kill "$keycloak_pid" > /dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18081/realms/test/.well-known/openid-configuration > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18081/realms/test/.well-known/openid-configuration > /dev/null
+          docker run -d --name viewer --network host --read-only \
             -e IRRIGATION_BASE_PATH=/irrigation \
-            -e IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/test \
+            -e IRRIGATION_OIDC_ISSUER_URL=http://127.0.0.1:18081/realms/test \
             -e IRRIGATION_OIDC_CLIENT_SECRET=ci-secret \
-            -e IRRIGATION_OIDC_CALLBACK_URL=https://irrigation.example.org/irrigation/auth/callback \
+            -e IRRIGATION_OIDC_CALLBACK_URL=http://127.0.0.1:8080/irrigation/auth/callback \
+            -e IRRIGATION_OIDC_COOKIE_SECURE=false \
             smart-irrigation-viewer:ci
           ok=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18080/healthz > /dev/null; then ok=1; break; fi
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then ok=1; break; fi
             sleep 1
           done
           docker logs viewer
           test "$ok" = 1
-          curl -fsS http://127.0.0.1:18080/irrigation/healthz
-          # No content without sign-in (step 3 builds it).
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/irrigation/)" = 503
+          curl -fsS http://127.0.0.1:8080/irrigation/healthz
+          # Anonymous views must start the Keycloak flow, never release content.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/irrigation/)" = 302
           for i in $(seq 1 20); do
             status=$(docker inspect -f '{{.State.Health.Status}}' viewer)
             [ "$status" = healthy ] && break
             sleep 3
           done
           docker inspect -f '{{.State.Health.Status}}' viewer | grep -qx healthy
-          docker rm -f viewer
 
   conformance:
     name: Conformance (Node reference)

@@ -67,7 +67,7 @@ type Config struct {
 }
 
 // OIDCConfig configures the sign-in with Keycloak (authorization code flow
-// with a confidential client). The session itself follows in plan step 3.
+// with a confidential client); server-side sessions are managed by auth.
 type OIDCConfig struct {
 	// IssuerURL is the realm URL as the browser sees it.
 	IssuerURL string
@@ -160,11 +160,11 @@ func loadOIDC(get func(name, fallback string) string, basePath string, fail func
 	// (specification 11.9): a missing issuer stops the start.
 	if cfg.IssuerURL == "" {
 		fail("%s is required: the viewer runs only with Keycloak sign-in", EnvOIDCIssuerURL)
-	} else if !validURL(cfg.IssuerURL, "http", "https") {
-		fail("%s must be an http(s) URL, got %q", EnvOIDCIssuerURL, cfg.IssuerURL)
+	} else if !validOIDCURL(cfg.IssuerURL) {
+		fail("%s must be an absolute http(s) realm URL without credentials, query or fragment", EnvOIDCIssuerURL)
 	}
-	if cfg.InternalURL != "" && !validURL(cfg.InternalURL, "http", "https") {
-		fail("%s must be an http(s) URL, got %q", EnvOIDCInternalURL, cfg.InternalURL)
+	if cfg.InternalURL != "" && !validOIDCURL(cfg.InternalURL) {
+		fail("%s must be an absolute http(s) realm URL without credentials, query or fragment", EnvOIDCInternalURL)
 	}
 	if cfg.ClientSecret == "" {
 		fail("%s is required (confidential client)", EnvOIDCClientSecret)
@@ -178,11 +178,11 @@ func loadOIDC(get func(name, fallback string) string, basePath string, fail func
 	switch {
 	case cfg.CallbackURL == "":
 		fail("%s is required and must end with %s", EnvOIDCCallbackURL, suffix)
-	case err != nil || !validURL(cfg.CallbackURL, "http", "https"):
-		fail("%s must be an http(s) URL ending with %s, got %q", EnvOIDCCallbackURL, suffix, cfg.CallbackURL)
+	case err != nil || !validURL(cfg.CallbackURL, "http", "https") || callback.User != nil:
+		fail("%s must be an absolute http(s) URL ending with %s, without credentials", EnvOIDCCallbackURL, suffix)
 	case callback.RawQuery != "" || callback.Fragment != "" || !strings.HasSuffix(callback.Path, suffix):
-		fail("%s must end with %s (%s=%q) and have no query or fragment, got %q",
-			EnvOIDCCallbackURL, suffix, EnvBasePath, basePath, cfg.CallbackURL)
+		fail("%s must end with %s (%s=%q) and have no query or fragment",
+			EnvOIDCCallbackURL, suffix, EnvBasePath, basePath)
 	}
 	return cfg
 }
@@ -200,6 +200,11 @@ func validURL(value string, schemes ...string) bool {
 		}
 	}
 	return false
+}
+
+func validOIDCURL(value string) bool {
+	u, err := url.Parse(value)
+	return err == nil && validURL(value, "http", "https") && u.User == nil && u.RawQuery == "" && u.Fragment == ""
 }
 
 // NormalizeBasePath checks IRRIGATION_BASE_PATH and returns it with a

@@ -147,6 +147,9 @@ templ languageSwitch(meta PageMeta) {
 		<span>{ i18n.Text(ctx, "menu.language") }</span>
 		<form method="post" action={ appURL(ctx, "/language") } hx-boost="false">
 			<input type="hidden" name="return" value={ meta.ReturnPath }/>
+			if meta.Identity != nil {
+				<input type="hidden" name="csrf_token" value={ meta.Identity.CSRFToken }/>
+			}
 			<div class="seg" role="group" aria-label={ i18n.Text(ctx, "menu.language") }>
 				for _, lang := range i18n.Languages {
 					<button type="submit" name="lang" value={ string(lang) } lang={ string(lang) } aria-pressed={ boolString(lang == meta.Lang) }>{ lang.Name() }</button>

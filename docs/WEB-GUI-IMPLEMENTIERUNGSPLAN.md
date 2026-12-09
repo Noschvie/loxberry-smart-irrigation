@@ -59,7 +59,7 @@ hat die Irrigation-Spezifikation Vorrang.
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
-| 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
+| 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, [VIEWER.md](VIEWER.md)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
 | 6 | Dashboard und Wetter | 4, 5 |
@@ -149,6 +149,14 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 
 ### 4.3 Keycloak, Sitzungen und GUI-Rollen
 
+**Stand: Abgeschlossen am 2026-12-09.** Der Viewer nutzt den Authorization-
+Code-Flow mit vertraulichem Client, Discovery, `state`, `nonce`, PKCE und
+validiertem ID-Token. Sitzungen und Tokens bleiben serverseitig, laufen
+spaetestens nach 48 Stunden ab und erneuern Access-Tokens bei Bedarf.
+Rollenlose Konten erhalten keinen Datenzugriff; authentifizierte
+Schreibaktionen und Logout sind CSRF-geschuetzt. Details und Betriebsgrenzen
+stehen in [VIEWER.md](VIEWER.md).
+
 - OIDC Authorization Code mit vertraulichem Client, Callback-Pruefung,
   `state`, `nonce`, Tokenvalidierung und serverseitiger Sitzung umsetzen.
   Fehlende oder ungueltige OIDC-Konfiguration darf die GUI nicht ungeschuetzt
@@ -163,10 +171,18 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 - Ablauf, Abmeldung und Rollenwechsel mit kontrollierbarer Testzeit pruefen;
   bestehende WebSocket-Verbindungen muessen bei Sitzungsende geschlossen werden.
 
-**Fertig, wenn:** Anmeldung, Rollenauswertung, Fehlerfaelle und Sitzungsende
-mit der Testgegenstelle funktionieren. Die Durchsetzung fuer REST und
-WebSocket folgt in Schritt 4; S01, S04 und S05 werden insgesamt in Schritt 11
-abgenommen.
+**Umgesetzt:** Der Viewer nutzt den Authorization Code Flow mit vertraulichem
+Client, Callback-Pruefung, `state`, `nonce`, Tokenvalidierung und
+serverseitiger Sitzung. Rollenlose Konten erhalten keinen Datenzugriff.
+Sitzungen laufen nach hoechstens 48 Stunden ab; Token werden bei Bedarf
+erneuert und fehlgeschlagene Erneuerung beendet die Sitzung. Sichere Cookies,
+CSRF fuer authentifizierte Schreibaktionen und RP-initiated Logout sind
+eingebunden.
+
+**Abgenommen:** Der OIDC-Testserver prueft Anmeldung, Rollenwechsel bei
+Token-Erneuerung, CSRF, RP-Logout, Callback-Fehler und das absolute
+48-Stunden-Limit. Die Durchsetzung fuer REST und WebSocket folgt in Schritt 4;
+S01, S04 und S05 werden insgesamt in Schritt 11 abgenommen.
 
 **Referenzen:** [SSO/OIDC 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
 [Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),

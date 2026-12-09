@@ -24,6 +24,23 @@ type fixed struct{ id *auth.Identity }
 
 func (f fixed) Identify(*http.Request) (*auth.Identity, error) { return f.id, nil }
 
+type anonymous struct{}
+
+func (anonymous) Identify(*http.Request) (*auth.Identity, error) { return nil, auth.ErrNotSignedIn }
+
+type signInStub struct{}
+
+func (signInStub) Login(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+func (signInStub) Callback(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+func (signInStub) Logout(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+func (signInStub) FormActionOrigin() string { return "https://keycloak.example.org" }
+
 var (
 	admin = &auth.Identity{Name: "Anna Gruber", Username: "anna", Roles: []auth.Role{auth.RoleAdmin}, CSRFToken: "csrf-a"}
 	user  = &auth.Identity{Name: "Ben Huber", Username: "ben", Roles: []auth.Role{auth.RoleUser}, CSRFToken: "csrf-b"}
@@ -90,10 +107,34 @@ func TestPendingReleasesNoContent(t *testing.T) {
 			if res.code != http.StatusServiceUnavailable {
 				t.Errorf("%s%s: %d, want 503", base, p.Path, res.code)
 			}
-			if !strings.Contains(res.body, "Anmeldung nicht verfügbar") || strings.Contains(res.body, `class="tb-groups"`) {
+			if !strings.Contains(res.body, "Anmeldung fehlgeschlagen") || strings.Contains(res.body, `class="tb-groups"`) {
 				t.Errorf("%s%s: notice missing or navigation shown", base, p.Path)
 			}
 		}
+	}
+}
+
+func TestAnonymousRequestsUseOIDCAndSignInErrorsAreLocalized(t *testing.T) {
+	h := NewHandler(Dependencies{
+		Auth: anonymous{}, SignIn: signInStub{}, BasePath: "/irrigation", Version: "test",
+	})
+	res := get(t, h, "/irrigation/schedules?view=week")
+	if res.code != http.StatusFound || res.header.Get("Location") != "/irrigation/auth/login?return=%2Fschedules%3Fview%3Dweek" {
+		t.Fatalf("anonymous redirect: %d %q", res.code, res.header.Get("Location"))
+	}
+
+	res = get(t, h, "/irrigation/auth/login")
+	if res.code != http.StatusNoContent {
+		t.Fatalf("login route: %d", res.code)
+	}
+	res = get(t, h, "/irrigation/auth/error", "Accept-Language", "en")
+	if res.code != http.StatusUnauthorized || !strings.Contains(res.body, "Try signing in again") ||
+		res.header.Get("Content-Language") != "en" {
+		t.Fatalf("localized sign-in error: %d %s", res.code, res.body)
+	}
+	res = get(t, h, "/irrigation/")
+	if !strings.Contains(res.header.Get("Content-Security-Policy"), "form-action 'self' https://keycloak.example.org") {
+		t.Fatalf("Keycloak origin missing from CSP: %s", res.header.Get("Content-Security-Policy"))
 	}
 }
 
@@ -267,6 +308,25 @@ func TestLanguageSwitch(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("unknown language: %d", w.Code)
+	}
+}
+
+func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
+	h := newHandler("", fixed{admin})
+	r := httptest.NewRequest(http.MethodPost, "/language", strings.NewReader("lang=en"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF token: %d, want 403", w.Code)
+	}
+
+	r = httptest.NewRequest(http.MethodPost, "/language", strings.NewReader("lang=en&csrf_token=csrf-a"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("valid CSRF token: %d, want 303", w.Code)
 	}
 }
 
