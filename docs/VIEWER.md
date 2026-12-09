@@ -8,11 +8,10 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 ## Stand
 
-Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53) bis
-auf die visuelle Pruefung durch den Product Owner:
+Umgesetzt sind **Schritte 2 bis 6** (Grundgeruest, Anmeldung, REST-/WebSocket-
+Anbindung, Designkomponenten, Dashboard und Wetter); die visuelle Abnahme von
+Schritt 5/6 durch den Product Owner steht noch aus. Schritt 9 (Wall-Panel,
+#52) ist bis auf die Abnahme auf dem iPad umgesetzt:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -57,14 +56,16 @@ auf die visuelle Pruefung durch den Product Owner:
   Dateisystem); die CI baut es fuer `linux/amd64` und `linux/arm64` und prueft
   Start, Konfigurationsfehler und Healthcheck.
 
-Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
-unter `BASE_PATH/wall-panel` integriert; Einzelheiten unter
-[Wall-Panel](#wall-panel). Die Abnahme auf einem echten iPad steht noch aus.
-Die uebrigen Fachansichten sind weiterhin Platzhalter; der Platzhalter des
-Dashboards zeigt die gemeinsamen Komponenten als Vorschau, siehe
-[Design und Komponenten](#design-und-komponenten).
+Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
+Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
+stundliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
+[Dashboard und Wetter](#dashboard-und-wetter). Planung, Administration, Logs,
+Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das Wall-Panel ist
+als eigenstaendige, angemeldete und rein lesende Ansicht unter
+`BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
+noch aus.
 
-Noch nicht enthalten: Fachansichten (6 bis 8),
+Noch nicht enthalten: Fachansichten (7 und 8),
 Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
 (10, O-17).
 
@@ -287,19 +288,41 @@ Festlegungen (Spezifikation 11.7):
   ausloesende Schaltflaeche zurueck.
 
 Automatisch geprueft: Markup und Zuordnungen der Komponenten
-(`components_test.go`), die Vorschau ohne Backend-Aufrufe
-(`web_test.go`), Schriftgroessen nur aus `--fs-*`-Tokens, Kontraste beider
-Themes nach V06 und Touch-Regeln nach V03 (`css_test.go`) sowie Oeffnen und
-Fokus-Rueckgabe der Dialoge (`test/viewer/app.test.js`). Die visuelle Pruefung
-auf den Referenzgroessen und in beiden Themes erfolgt durch den Product Owner
-und in der Gesamtabnahme (Schritt 11).
+(`components_test.go`), Schriftgroessen nur aus `--fs-*`-Tokens, Kontraste
+beider Themes nach V06 und Touch-Regeln nach V03 (`css_test.go`) sowie Oeffnen
+und Fokus-Rueckgabe der Dialoge (`test/viewer/app.test.js`). Die visuelle
+Pruefung auf den Referenzgroessen und in beiden Themes erfolgt durch den
+Product Owner und in der Gesamtabnahme (Schritt 11).
+
+## Dashboard und Wetter
+
+Das Dashboard (`/`) zeigt die gelieferten Zonen mit manuellem Start und Stopp,
+eine Bestaetigung vor dem globalen Stopp sowie getrennte Status fuer REST,
+WebSocket, Wetterdienst, MQTT und Wintersperre. Ein Start oder Stopp ist keine
+Bestaetigung eines physischen Ventilzustands; der globale Stopp ist kein
+garantierter Not-Aus. Die Statusaussage zu Wetterregeln betrifft nicht die
+Wintersperre.
+
+Die Wetteruebersicht zeigt aktuelle Daten, Regelstatus und Regenhistorie;
+`/rain` zeigt die naechsten 24 Stunden und kann einen manuellen Refresh
+ausloesen. Fehlende Wetter-/Providerdaten werden als nicht verfuegbar
+dargestellt. Die Regenkonfiguration wird serverseitig aus
+`GET /api/settings/config` gelesen; `/dashboard/weather-config` gibt dem
+Browser ausschliesslich `rainThresholdMm` und `forecastDays`, ohne Provider-
+oder Zugangsdaten offenzulegen.
+
+Zonen werden alle 30 Sekunden, Wetter alle 5 Minuten abgefragt. Live-
+Zonenereignisse aktualisieren die Ansicht; nach Verbindungsabbruch wird die
+WebSocket-Verbindung nach fuenf Sekunden erneuert und ein REST-Abgleich
+ausgefuehrt. Schreibaufrufe enthalten das CSRF-Token und werden nicht
+automatisch wiederholt.
 
 ## Entwicklung
 
 ```sh
 go generate ./internal/viewer/...   # templ-Dateien neu erzeugen (Ergebnis einchecken)
 go test ./cmd/viewer ./internal/viewer/...
-node --test test/viewer/app.test.js test/viewer/wall-panel.test.js
+node --test test/viewer/app.test.js test/viewer/wall-panel.test.js test/viewer/dashboard.test.js
 go build -o viewer ./cmd/viewer
 
 IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/home \
@@ -325,7 +348,7 @@ anonyme REST- und WebSocket-Aufrufe `401` erhalten.
 | `internal/viewer/config` | Umgebungsvariablen und ihre Pruefung |
 | `internal/viewer/auth` | OIDC Authorization-Code-Flow, serverseitige Sitzungen, CSRF, Identitaet und GUI-Rollen |
 | `internal/viewer/i18n` | Sprachdateien und Sprachauswahl |
-| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, gemeinsame Komponenten (`components.templ`), statische Dateien, REST-Weiterleitung (`api.go`) und WebSocket-Weiterleitung (`ws.go`) |
+| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, Fachansichten (`dashboard.templ`), gemeinsame Komponenten (`components.templ`), statische Dateien, REST-Weiterleitung (`api.go`) und WebSocket-Weiterleitung (`ws.go`) |
 
 ## Herkunft
 
