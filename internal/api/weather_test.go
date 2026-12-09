@@ -79,6 +79,18 @@ func TestWeatherRoutes(t *testing.T) {
 	if o["status"] != "healthy" || o["automaticIrrigation"] != "blocked" || o["weatherServiceAvailable"] != true {
 		t.Errorf("status %v", o)
 	}
+	r, _ := o["restriction"].(map[string]any)
+	if r["reason"] != "temperature" || r["temperatureCelsius"] != 3.5 || r["minimumTemperatureCelsius"] != 5.0 ||
+		r["rainForecastMm"] != 1.85 || r["staleAfter"] != "2026-06-10T12:00:00.000Z" || r["outageGraceMinutes"] != 120.0 {
+		t.Errorf("restriction %v", r)
+	}
+	// The winter mode stays separate: it does not change the weather status.
+	expect(t, e.do("POST", "/api/settings/winter-mode", map[string]any{"enabled": true}), 200)
+	w := expect(t, e.do("GET", "/api/weather/status", nil), 200).object(t)
+	if w["automaticIrrigation"] != "blocked" || w["restriction"].(map[string]any)["reason"] != "temperature" {
+		t.Errorf("status under winter mode %v", w)
+	}
+	expect(t, e.do("POST", "/api/settings/winter-mode", map[string]any{"enabled": false}), 200)
 	o = expect(t, e.do("POST", "/api/weather/refresh", nil), 200).object(t)
 	if o["success"] != true || o["data"].(map[string]any)["provider"] != "openweathermap" {
 		t.Errorf("refresh %v", o)
@@ -98,6 +110,9 @@ func TestWeatherRoutes(t *testing.T) {
 	o = expect(t, e.do("GET", "/api/weather/status", nil), 200).object(t)
 	if o["status"] != "unavailable" || o["lastError"] != "HTTP 502" {
 		t.Errorf("status while down %v", o)
+	}
+	if r := o["restriction"].(map[string]any); r["reason"] != "no_data" || r["staleAfter"] != nil {
+		t.Errorf("restriction while down %v", r)
 	}
 }
 

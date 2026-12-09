@@ -854,6 +854,20 @@ ohne Backend-Aenderung genutzt werden. Antwort:
 Dieser Wetterstatus umfasst **nicht** die Wintersperre oder alle
 zonenspezifischen Ausfuehrungsbedingungen.
 
+Das Go-Backend liefert additiv `restriction` (BE-12): `reason`
+(`none`, `rain`, `temperature`, `setup_incomplete`, `no_data`,
+`stale_data`, `invalid_settings`, `invalid_data`), `rainForecastMm` und
+`temperatureCelsius` (nur bei aktuellen Daten, sonst `null`),
+`rainThresholdMm`, `forecastDays`, `minimumTemperatureCelsius`,
+`staleAfter` (letztes erfolgreiches Update plus zwei Stunden) und
+`outageGraceMinutes`. Die GUI darf daraus den Wettergrund anzeigen, z. B.
+"Regenprognose 3 mm >= Schwelle 2 mm" oder "Wetterdaten veraltet seit
+...". Sie bezeichnet ihn nicht als Gesamtaussage ueber Automatik, Zonen
+oder kuenftige Laeufe und zeigt die Wintersperre aus
+`GET /api/settings/winter-mode` getrennt an. Fehlt `restriction` (Node),
+zeigt sie nur den bisherigen Status ohne genaueren Grund. Vertrag:
+[GO-BACKEND.md](GO-BACKEND.md), "Gruende der Wettersperre".
+
 Der separate feuchtigkeitsbasierte Auto-Watering-Cron laeuft alle sechs Stunden
 (`0 */6 * * *`), nicht alle fuenf Minuten. Er verwendet den optimalen Zielwert
 zur Laufzeitberechnung. Daily-Check ist ein eigener konfigurierbarer taeglicher

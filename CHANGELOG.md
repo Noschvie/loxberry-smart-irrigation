@@ -34,6 +34,7 @@ das Go-Backend, sofern nicht anders angegeben.
 - Regenwahrscheinlichkeiten mit Zeitraum und Verfuegbarkeit: `forecast.dailyPeriods` und `dailyForecast[].precipitationProbabilityMax`, fehlende Werte als `null` statt 0 % (BE-09, PR #39).
 - `GET /api/scheduler/timezones` mit den effektiven IANA-Zeitzonen von Wochenzeitplaenen und Daily-Check (BE-10, PR #40).
 - Laufstatus und Ergebnis von Bewaesserungsablaeufen: `GET /api/runs` und `GET /api/runs/{id}` mit aktiven Laeufen und SQLite-Historie (30 Tage, hoechstens 500 abgeschlossene Laeufe); `run_id` in den Startantworten von Sequenzen und Zeitplaenen; beim Neustart noch aktive Laeufe enden als `interrupted` (BE-11, PR #41).
+- Grund der wetterbedingten Automatik-Sperre: `GET /api/weather/status` additiv mit `restriction` (`reason` `none`, `rain`, `temperature`, `setup_incomplete`, `no_data`, `stale_data`, `invalid_settings`, `invalid_data`, gepruefte Werte, Schwellen, `staleAfter`, `outageGraceMinutes`); bestehende Felder unveraendert, Wintersperre bleibt getrennt (BE-12, PR #42).
 - Daily-Check-Ergebnis mit `hint` je Zone und `run_id`.
 - API-Konformitaetstests gegen Node- und Go-Backend mit Geraetesimulator (Loxone, Tasmota, MQTT, Wetterdienste), OpenAPI-Pruefung, Zeittests und anonymisierter Bestandsdatenbank (`test/conformance`, `test/devicesim`, PR #24, #27, #30).
 - Uebergabetest Node -> Go -> Node -> Go auf einer Kopie der anonymisierten Datenbank (CI-Job `handover`).

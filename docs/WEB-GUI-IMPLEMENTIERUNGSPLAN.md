@@ -186,7 +186,9 @@ Viewer- und TasmoFleet-Referenzen in Abschnitt 2 dieses Plans.
 - Wetteruebersicht und 24h-Regenvorhersage inklusive Lade-, Fehler- und
   veralteter Datenzustaende umsetzen; fehlende Providerdaten nicht erfinden.
 - Zonen und Wetter nach der Refresh-Matrix aktualisieren. REST-,
-  WebSocket-, Wetter- und MQTT-Status getrennt darstellen.
+  WebSocket-, Wetter- und MQTT-Status getrennt darstellen. Den Wettergrund
+  aus `restriction` von `GET /api/weather/status` (BE-12) nur als Aussage
+  ueber die Wetterregeln zeigen, die Wintersperre getrennt.
 - Backend-Grenzen sichtbar halten: Ein Start ist keine physische
   Ventilbestaetigung, der globale Stopp kein garantierter Not-Aus.
 

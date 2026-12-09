@@ -102,6 +102,12 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-12-WEATHER-REASON", Issue: "BE-12 (#12)",
+		Summary:  "GET /weather/status has no restriction: rain, temperature, invalid settings and missing or stale data cannot be told apart",
+		Target:   "additive restriction with a stable reason, the values and thresholds of the rules, staleAfter and outageGraceMinutes",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "NEW-01-TASMOTA-SUBSCRIBE", Issue: "new finding, no BE item yet",
 		Summary:  "Tasmota feedback topics are subscribed only for devices known at MQTT connect; a device added later gets no feedback until the MQTT connection restarts",
 		Target:   "feedback of a new Tasmota device is processed immediately",

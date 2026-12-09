@@ -29,7 +29,7 @@ http://localhost:8030/api
 - `POST /weather/refresh` - Manually update weather
 - `POST /weather/clear-cache` - Clear cache
 
-`GET /weather/status` reports `healthy`, `degraded`, `unavailable`, or `suspended`, the last successful update, outage duration, and whether automatic irrigation is allowed. Automatic watering uses cached valid data during outages shorter than two hours; after two hours without a successful update, it is suspended. Manual watering is not subject to rain or temperature restrictions.
+`GET /weather/status` reports `healthy`, `degraded`, `unavailable`, or `suspended`, the last successful update, outage duration, and whether automatic irrigation is allowed. Automatic watering uses cached valid data during outages shorter than two hours; after two hours without a successful update, it is suspended. Manual watering is not subject to rain or temperature restrictions. The Go backend additionally returns `restriction` with a stable `reason` (`none`, `rain`, `temperature`, `setup_incomplete`, `no_data`, `stale_data`, `invalid_settings`, `invalid_data`), the checked values, the configured thresholds, `staleAfter` and `outageGraceMinutes` (BE-12). It covers the weather rules only; the winter mode is reported separately by `GET /settings/winter-mode`.
 
 ### Winter Mode
 - `GET /winter-mode` - Get status

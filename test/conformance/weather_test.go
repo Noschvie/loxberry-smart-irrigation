@@ -4,6 +4,7 @@ package conformance
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -85,7 +86,8 @@ func checkHourly(t *testing.T, h Obj) {
 func TestWeatherStatus(t *testing.T) {
 	e := setup(t)
 	e.freshWeather(t, Weather{TemperatureC: 18})
-	e.Call(t, "GET /weather/status", nil).Expect(t, 200).Object(t).
+	r := e.Call(t, "GET /weather/status", nil).Expect(t, 200)
+	o := r.Object(t).
 		Kinds(t,
 			"status", KString,
 			"provider", KString,
@@ -97,6 +99,30 @@ func TestWeatherStatus(t *testing.T) {
 			"lastError", "string|null",
 		).
 		Equal(t, "status", "healthy").Equal(t, "provider", "open-meteo").Equal(t, "weatherServiceAvailable", true)
+	if e.Deviates(t, "BE-12-WEATHER-REASON", r) {
+		o.Lacks(t, "restriction")
+		return
+	}
+	rs := o.Obj(t, "restriction").Kinds(t,
+		"reason", KString,
+		"rainForecastMm", KNumber,
+		"temperatureCelsius", KNumber,
+		"rainThresholdMm", "number|null",
+		"forecastDays", "number|null",
+		"minimumTemperatureCelsius", "number|null",
+		"staleAfter", KString,
+		"outageGraceMinutes", KInteger,
+	).Equal(t, "temperatureCelsius", 18).Equal(t, "outageGraceMinutes", 120)
+	// reason refines automaticIrrigation, it never contradicts it.
+	want := map[string][]string{"allowed": {"none"}, "blocked": {"rain", "temperature"}}[o.Str(t, "automaticIrrigation")]
+	if reason := rs.Str(t, "reason"); want != nil && !slices.Contains(want, reason) {
+		t.Errorf("reason %q contradicts automaticIrrigation %q", reason, o.Str(t, "automaticIrrigation"))
+	}
+	last, err1 := time.Parse(time.RFC3339, o.Str(t, "lastSuccessfulUpdate"))
+	stale, err2 := time.Parse(time.RFC3339, rs.Str(t, "staleAfter"))
+	if err1 != nil || err2 != nil || stale.Sub(last) != 2*time.Hour {
+		t.Errorf("staleAfter %v must be lastSuccessfulUpdate %v + 2 h (%v, %v)", stale, last, err1, err2)
+	}
 }
 
 func TestWeatherCurrent(t *testing.T) {
@@ -167,9 +193,14 @@ func TestWeatherUnavailable(t *testing.T) {
 	e.Call(t, "GET /weather/forecast", nil).Expect(t, 503).Object(t).Kind(t, "error", KString)
 	e.Call(t, "GET /weather/forecast-hourly", nil).Expect(t, 503).Object(t).Kind(t, "error", KString)
 	e.Call(t, "GET /weather/complete", nil).Expect(t, 503).Object(t).Kind(t, "error", KString)
-	e.Call(t, "GET /weather/status", nil).Expect(t, 200).Object(t).
+	r := e.Call(t, "GET /weather/status", nil).Expect(t, 200)
+	o := r.Object(t).
 		Equal(t, "status", "unavailable").Equal(t, "weatherServiceAvailable", false).
 		Equal(t, "automaticIrrigationAllowed", false).Kind(t, "lastError", KString)
+	if !e.Deviates(t, "BE-12-WEATHER-REASON", r) {
+		o.Obj(t, "restriction").Equal(t, "reason", "no_data").Kind(t, "staleAfter", KNull).
+			Kind(t, "rainForecastMm", KNull).Kind(t, "temperatureCelsius", KNull)
+	}
 }
 
 func TestWeatherTest(t *testing.T) {
