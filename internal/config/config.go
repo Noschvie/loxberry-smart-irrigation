@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Package config reads the operating parameters of the backend from
 // environment variables with the prefix IRRIGATION_ (plan E-11). The

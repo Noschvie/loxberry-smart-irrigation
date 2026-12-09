@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 """Compare the watering runs of two backends over the same days (plan 5.9).
 
 Reads GET /api/history of the productive backend (Node) and of the probe

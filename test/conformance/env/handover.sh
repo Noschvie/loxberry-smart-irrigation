@@ -1,5 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 #
 # Handover test (plan 5.9): Node -> Go -> Node -> Go on the same data
 # volumes, starting from a copy of the anonymised database. Each phase runs

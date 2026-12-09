@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 """Replace terms in the names of a database copy.
 
 Replaces every occurrence of OLD by NEW (case-sensitive, inside the text)

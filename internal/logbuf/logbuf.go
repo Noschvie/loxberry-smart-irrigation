@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Package logbuf keeps the newest log lines in memory for GET /api/logs
 // (plan 3.1, E-12). The backend logs JSON to stdout for the

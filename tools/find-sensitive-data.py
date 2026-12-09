@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 """List possibly sensitive data in a copy of the irrigation database.
 
 The database is opened read-only; nothing is changed. Optionally the

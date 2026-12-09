@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Package ws is the WebSocket server of the backend on its own port
 // (IRRIGATION_WS_PORT, GUI specification 8.1). It only broadcasts: every
