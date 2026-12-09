@@ -14,7 +14,7 @@ simulierten Geraete.
 |---|---|---|
 | Testumgebung | [`env/compose.yaml`](env/compose.yaml) | Mosquitto, Geraetesimulator, Node-Backend aus `Dockerfile.node` |
 | Geraetesimulator | [`../devicesim`](../devicesim) | Loxone-HTTP (Basic Auth, `/dev/sps/io/...`), Tasmota per MQTT mit und ohne Rueckmeldung, MQTT-Rekorder, Open-Meteo/Nominatim/OpenWeatherMap per HTTPS |
-| Testfaelle | `*_test.go` | je Bereich eine Datei: Zonen, Sequenzen, Zeitplaene, Wetter, MQTT/Tasmota, Einstellungen, Saisonfaktoren, System, WebSocket, Schaltfehler (BE-02) |
+| Testfaelle | `*_test.go` | je Bereich eine Datei: Zonen, Sequenzen, Zeitplaene, Wetter, MQTT/Tasmota, Einstellungen, Saisonfaktoren, System, WebSocket, Schaltfehler (BE-02), Laufstatus/ID/Historie/Reconnect (BE-11) |
 | Erwartete Abweichungen | [`deviations.go`](deviations.go) | bekannte Abweichungen je Backend mit BE-Item bzw. Entscheidung |
 | OpenAPI-Pruefung | [`../openapi/check.py`](../openapi/check.py) | aufgezeichnete Antworten und Node-Routen gegen `webfrontend/docs/openapi.yaml` |
 

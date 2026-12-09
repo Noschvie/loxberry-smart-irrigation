@@ -96,6 +96,12 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-11-RUNS", Issue: "BE-11 (#11), E-09",
+		Summary:  "GET /runs and /runs/{id} do not exist (404); asynchronous sequence starts have no run_id",
+		Target:   "persistent reconnect snapshot with distinct run IDs, progress, results and bounded history; additive run_id in sequence/schedule start responses",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "NEW-01-TASMOTA-SUBSCRIBE", Issue: "new finding, no BE item yet",
 		Summary:  "Tasmota feedback topics are subscribed only for devices known at MQTT connect; a device added later gets no feedback until the MQTT connection restarts",
 		Target:   "feedback of a new Tasmota device is processed immediately",

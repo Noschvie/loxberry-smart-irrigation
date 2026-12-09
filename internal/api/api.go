@@ -175,6 +175,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/schedules/{id}", s.updateSchedule)
 	mux.HandleFunc("DELETE /api/schedules/{id}", s.deleteSchedule)
 	mux.HandleFunc("GET /api/history", s.history)
+	mux.HandleFunc("GET /api/runs", s.runs)
+	mux.HandleFunc("GET /api/runs/{id}", s.runs)
 	mux.HandleFunc("GET /api/database/schema", s.databaseSchema)
 	if s.DatabaseReset {
 		mux.HandleFunc("POST /api/database/reset", s.databaseReset)

@@ -4,6 +4,7 @@ package irrigation
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -194,6 +195,9 @@ func TestMoistureAutomation(t *testing.T) {
 }
 
 type fakeRunner struct{ specs []control.RunSpec }
+
+func (f *fakeRunner) AcceptRun(control.RunSpec) (string, error)          { return "run-1", nil }
+func (f *fakeRunner) FinishCheck(string, error, string, json.RawMessage) {}
 
 func (f *fakeRunner) StartRun(spec control.RunSpec) (string, error) {
 	f.specs = append(f.specs, spec)

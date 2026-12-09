@@ -429,7 +429,17 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   [GO-BACKEND.md](GO-BACKEND.md), "Zeitzonen-Lesezugriff" (PR #40).
 - Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
   bereitstellen, in SQLite gespeichert und nach WebSocket-Reconnect und
-  Neustart abrufbar (BE-11, E-09).
+  Neustart abrufbar (BE-11, E-09). Umgesetzt: `GET /api/runs` und
+  `GET /api/runs/{id}`, additive `run_id` in Sequenz-/Zeitplanstartantworten.
+  Aktive Laeufe plus maximal 500 Abschluesse fuer 30 Tage, beide Grenzen
+  persistent; beim Shutdown/Neustart aktive Laeufe `interrupted`, niemals
+  fortgesetzt. Daily-Checks haben bereits vor der Wetterpruefung eine ID.
+  Annahme, Fortschritt, Abschluss, Abbruch, Teilfehler und Fehler werden
+  getrennt; ON-/OFF-Feedback und `device_confirmed` verhindern, dass ein
+  Software-Abschluss als physisch bestaetigter Erfolg gilt. Unit-/API- und
+  Konformitaetstests sowie OpenAPI/GUI-Spezifikation ergaenzt; Bestands-
+  Events unveraendert. Einzelheiten in [GO-BACKEND.md](GO-BACKEND.md),
+  "Laufstatus und Ergebnis"; Node-Abweichung `BE-11-RUNS`.
 - Strukturierten Grund fuer wetterbedingte Sperren ergaenzen (BE-12).
 - Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
   Viewer nutzen.

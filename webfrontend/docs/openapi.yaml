@@ -509,7 +509,10 @@ paths:
       tags:
         - Sequences
       summary: Sequenz ausführen
-      description: Startet die Ausführung einer Bewässerungssequenz
+      description: |
+        Startet die Ausfuehrung asynchron. success bestaetigt nur die Annahme,
+        nicht den Abschluss. Das Go-Backend liefert additiv run_id (BE-11);
+        Fortschritt und Ergebnis stehen unter GET /runs/{id}.
       operationId: runSequence
       parameters:
         - name: id
@@ -524,7 +527,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      run_id:
+                        type: string
+                        description: Eindeutige Lauf-ID (Go-Backend, BE-11)
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -700,6 +709,9 @@ paths:
                     type: integer
                   total_duration:
                     type: integer
+                  run_id:
+                    type: string
+                    description: Eindeutige Lauf-ID (Go-Backend, BE-11); kein Abschlussnachweis
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
@@ -1229,6 +1241,78 @@ paths:
               schema:
                 $ref: '#/components/schemas/SchedulerTimezones'
 
+  /runs:
+    get:
+      tags: [Operations]
+      summary: Laufstatus und begrenzte Historie lesen (BE-11, nur Go-Backend)
+      description: |
+        Vollstaendiger Snapshot fuer Polling und nach WebSocket-Reconnect.
+        Alle aktiven Laeufe plus hoechstens 500 abgeschlossene Laeufe der
+        letzten 30 Tage, neueste Startzeit zuerst (bei Gleichstand ID).
+        Beide Historiengrenzen gelten gemeinsam und nach Neustart.
+        Aktive Laeufe werden bei Shutdown/Neustart interrupted, nie fortgesetzt.
+        Keine Geraetezustandsabfrage und kein Ersatz fuer zone_update/moisture_update.
+        completed beschreibt die Software-Ausfuehrung, nicht physisch
+        bestaetigte Bewaesserung. device_confirmed ist nur bei bestaetigtem
+        ON und OFF aller ausgefuehrten Schritte true.
+        Das eingefrorene Node-Backend bietet den Endpunkt nicht (404).
+      operationId: getRuns
+      x-backends: [go]
+      responses:
+        '200':
+          description: Aktive Laeufe und aufbewahrte Historie; leere Liste ist []
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, runs]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  runs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IrrigationRun'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /runs/{id}:
+    get:
+      tags: [Operations]
+      summary: Einzelnen Lauf lesen (BE-11, nur Go-Backend)
+      operationId: getRun
+      x-backends: [go]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Opake Lauf-ID, keine Sequenz- oder Zonen-ID
+      responses:
+        '200':
+          description: Aktueller oder aufbewahrter abgeschlossener Lauf
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, run]
+                properties:
+                  success:
+                    type: boolean
+                    enum: [true]
+                  run:
+                    $ref: '#/components/schemas/IrrigationRun'
+        '404':
+          description: Unbekannter oder nicht mehr aufbewahrter Lauf
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # ============================================
   # HISTORY
   # ============================================
@@ -1722,6 +1806,93 @@ paths:
 # ============================================
 components:
   schemas:
+    IrrigationRun:
+      type: object
+      required: [id, kind, state, trigger_type, trigger_source, started_at, finished_at, current_zone_id, current_step, device_confirmed, steps]
+      properties:
+        id:
+          type: string
+          description: Opak und fuer jeden Start neu; bleibt nach Neustart gleich
+        kind:
+          type: string
+          enum: [manual, sequence, daily_check, moisture, schedule]
+        sequence_id:
+          type: integer
+          description: Nur bei einem Sequenzlauf; keine Fremdschluesselgarantie nach Loeschung
+        state:
+          type: string
+          enum: [accepted, running, completed, aborted, partially_failed, failed, interrupted]
+          description: |
+            accepted = Vorbereitung/Annahme; running = Schritte/Pause;
+            completed = alle vorgesehenen Schritte erledigt oder geplant uebersprungen;
+            aborted = Stopp/Ventiluebernahme; partially_failed = erledigte und
+            fehlgeschlagene Schritte; failed = kein Schritt erfolgreich oder
+            Vorbereitung fehlgeschlagen; interrupted = Shutdown/Neustart, keine Fortsetzung.
+        trigger_type:
+          type: string
+        trigger_source:
+          type: string
+          description: Startquelle, z.B. manual_start, automatic_zones oder schedule_3
+        started_at:
+          type: string
+          format: date-time
+          description: Zeitpunkt der Annahme, einschliesslich Vorbereitung
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        current_zone_id:
+          type: integer
+          nullable: true
+          description: Schritt in Bearbeitung, keine Zusage eines offenen Ventils; null in Vorbereitung/Pause/nach Ende
+        current_step:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: Nullbasierter Index in steps; null ohne laufenden Schritt
+        device_confirmed:
+          type: boolean
+          description: Nur completed mit mindestens einem ausgefuehrten Schritt und bestaetigtem ON/OFF aller ausgefuehrten Schritte; kein Wasserflussnachweis
+        reason:
+          type: string
+          description: Soweit vorhanden Grund der Vorbereitung, des Abbruchs oder Daily-Check-Zusammenfassung
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/IrrigationRunStep'
+        result:
+          type: object
+          description: Daily-Check-Bericht mit run_id und zonesWatered/zonesSkipped; sobald verfuegbar. Diese Bestandsbezeichnungen sind kein physischer Erfolgsnachweis.
+          additionalProperties: true
+
+    IrrigationRunStep:
+      type: object
+      required: [zone_id, duration_seconds, state, start_feedback, stop_feedback, device_confirmed]
+      properties:
+        zone_id:
+          type: integer
+        duration_seconds:
+          type: number
+          minimum: 0
+          description: Geplante saisonal angepasste Dauer in Sekunden, nicht gemessene Wassermenge
+        state:
+          type: string
+          enum: [pending, running, done, failed, skipped, interrupted, aborted]
+        start_feedback:
+          type: string
+          enum: ['', none, confirmed, unconfirmed]
+          description: Leer ohne erfolgreich gesendetes ON; none = keine Geraeterueckmeldung vorgesehen; confirmed/unconfirmed = Bestaetigung vorhanden/ausgeblieben
+        stop_feedback:
+          type: string
+          enum: ['', none, confirmed, unconfirmed]
+          description: Rueckmeldung zum regulaeren Schrittende, unabhaengig von ON; leer wenn nicht verfuegbar (z.B. externer Stopp)
+        device_confirmed:
+          type: boolean
+          description: Nur done mit confirmed fuer ON und OFF; keine Bestaetigung des Wasserflusses
+        error:
+          type: string
+          description: Fehler oder Grund fuer uebersprungenen Schritt, soweit vorhanden
+
     SchedulerTimezones:
       type: object
       additionalProperties: false

@@ -195,7 +195,7 @@ func TestDailyCheckSeasonZero(t *testing.T) {
 	e.factor(0)
 	a := e.zone("a", 10)
 	r := e.runDailyCheck()
-	if len(r.ZonesWatered) != 0 || r.RunID != "" || len(e.act.Calls()) != 0 {
+	if len(r.ZonesWatered) != 0 || r.RunID == "" || len(e.act.Calls()) != 0 {
 		t.Fatalf("watered %+v, commands %v", r.ZonesWatered, e.act.Calls())
 	}
 	found := false
@@ -207,9 +207,14 @@ func TestDailyCheckSeasonZero(t *testing.T) {
 	if !found {
 		t.Errorf("skipped %+v", r.ZonesSkipped)
 	}
+	st, err := e.ctl.Wait(e.ctx, r.RunID)
+	if err != nil || st.State != control.RunCompleted || len(st.Result) == 0 {
+		t.Fatalf("daily check without watering not recorded: %+v, %v", st, err)
+	}
 	if e.w.checks != 0 {
 		t.Error("weather checked although nothing is to be watered")
 	}
+
 	// Just above 0: below 10 % still nothing, 10 % waters 20 minutes as 2.
 	e.factor(0.05)
 	if r := e.runDailyCheck(); len(r.ZonesWatered) != 0 {
@@ -221,6 +226,30 @@ func TestDailyCheckSeasonZero(t *testing.T) {
 	}
 	if r := e.runDailyCheck(); len(r.ZonesWatered) != 1 || r.ZonesWatered[0].Duration != 2 {
 		t.Errorf("10 %%: %+v", r.ZonesWatered)
+	}
+}
+
+func TestDailyCheckRegisteredBeforeWeather(t *testing.T) {
+	e := newAenv(t)
+	e.zone("dry", 10)
+	e.w.skip = true
+	var accepted string
+	e.w.onCheck = func() {
+		runs := e.ctl.Runs()
+		if len(runs) != 1 || runs[0].State != control.RunAccepted || runs[0].Kind != control.KindDailyCheck {
+			t.Fatalf("not registered before weather: %+v", runs)
+		}
+		accepted = runs[0].ID
+	}
+	res := e.s.DailyCheck(e.ctx)
+	if accepted == "" || res.RunID != accepted || len(e.act.Calls()) != 0 {
+		t.Fatalf("daily check %+v, accepted %s", res, accepted)
+	}
+	st, err := e.ctl.Wait(e.ctx, accepted)
+	var report DailyCheckResult
+	if err != nil || json.Unmarshal(st.Result, &report) != nil || report.RunID != accepted ||
+		report.Reason != weather.SkipReason || st.State != control.RunCompleted || len(report.ZonesSkipped) == 0 {
+		t.Fatalf("weather-skipped report %+v, %v", st, err)
 	}
 }
 
@@ -416,7 +445,7 @@ func TestStopAllDuringPreparation(t *testing.T) {
 
 	// Daily check, single-zone mode: zone a (valid 20 %) would be watered.
 	r := e.s.DailyCheck(e.ctx)
-	if r.Reason != msgStoppedBeforeStart || len(r.ZonesWatered) != 0 || r.RunID != "" {
+	if r.Reason != msgStoppedBeforeStart || len(r.ZonesWatered) != 0 || r.RunID == "" {
 		t.Errorf("daily check %+v", r)
 	}
 	found := false
@@ -427,6 +456,9 @@ func TestStopAllDuringPreparation(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("zone a not skipped with stop reason: %+v", r.ZonesSkipped)
+	}
+	if st, err := e.ctl.Wait(e.ctx, r.RunID); err != nil || st.State != control.RunAborted {
+		t.Fatalf("stopped daily check status %+v, %v", st, err)
 	}
 	if _, err := e.s.RunSchedule(e.ctx, sched); !errors.Is(err, control.ErrAborted) {
 		t.Errorf("schedule: %v, want ErrAborted", err)

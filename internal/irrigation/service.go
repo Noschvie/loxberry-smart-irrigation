@@ -4,6 +4,7 @@ package irrigation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"time"
@@ -17,6 +18,8 @@ var ErrSequenceNotFound = errors.New("Sequenz nicht gefunden")
 
 // Runner starts runs; *control.Controller implements it.
 type Runner interface {
+	AcceptRun(spec control.RunSpec) (string, error)
+	FinishCheck(id string, err error, reason string, result json.RawMessage)
 	StartRun(spec control.RunSpec) (string, error)
 	// Wait waits until a run has finished and returns its status.
 	Wait(ctx context.Context, id string) (control.RunStatus, error)
@@ -92,6 +95,10 @@ func (s *Service) StartSequence(ctx context.Context, id int64, t control.Trigger
 // startSequence starts a sequence; gen is the stop generation read when
 // the preparation began (control.RunSpec.Generation).
 func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind, t control.Trigger, gen uint64) (SequenceRun, error) {
+	return s.startSequenceRun(ctx, id, kind, t, gen, "")
+}
+
+func (s *Service) startSequenceRun(ctx context.Context, id int64, kind control.Kind, t control.Trigger, gen uint64, acceptedID string) (SequenceRun, error) {
 	seq, found, err := s.Store.Sequence(ctx, id)
 	if err != nil {
 		return SequenceRun{}, err
@@ -111,6 +118,7 @@ func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind
 		}
 	}
 	runID, err := s.Runner.StartRun(control.RunSpec{
+		RunID:      acceptedID,
 		Kind:       kind,
 		SequenceID: seq.ID,
 		Steps:      steps,
