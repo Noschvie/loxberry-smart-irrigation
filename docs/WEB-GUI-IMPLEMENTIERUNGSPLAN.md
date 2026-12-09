@@ -121,18 +121,20 @@ sind.
 meldet und Healthcheck sowie Routen im Root und Unterpfad testbar sind.
 
 **Stand:** Grundgeruest `cmd/viewer` angelegt, beschrieben in
-[VIEWER.md](VIEWER.md). Festlegungen dabei:
+[VIEWER.md](VIEWER.md). Festlegungen dabei (die ersten drei vom Nutzer
+am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)):
 
-- Umgebungsvariablen tragen das Projektpraefix: `IRRIGATION_BASE_PATH`,
+- O-15: Umgebungsvariablen tragen das Projektpraefix: `IRRIGATION_BASE_PATH`,
   `IRRIGATION_OIDC_*` statt `BASE_PATH`/`OIDC_*` des Syslog Viewers, Port
   `IRRIGATION_VIEWER_LISTEN_ADDR` (Standard `:8080`).
-- Bis zur Anmeldung in Schritt 3 gibt der Viewer keine Inhalte frei (jede
+- O-16: Bis zur Anmeldung in Schritt 3 gibt der Viewer keine Inhalte frei (jede
   Ansicht `503` mit Hinweis), damit nie ein ungeschuetzter Betrieb entsteht.
 - Shell mit Benutzermenue, Darstellung und Sprache sowie die Ausblendung
   der Admin-Seiten fuer `irrigation-users` sind schon im Grundgeruest, damit
   i18n und Rollen von Anfang an mitgetestet werden.
-- Image `Dockerfile.viewer` wird in der CI gebaut und geprueft, aber erst
-  in Schritt 10 veroeffentlicht.
+- O-17: Image `Dockerfile.viewer` wird in der CI gebaut und geprueft, aber
+  erst in Schritt 10 veroeffentlicht (Release-Workflow, Compose-Profil).
 - Simulierte Keycloak-Gegenstelle folgt mit Schritt 3, simuliertes Backend
   mit Schritt 4; bis dahin ersetzen die Handler-Tests die Anmeldung durch
   eine feste Identitaet.

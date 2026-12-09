@@ -38,13 +38,13 @@ Umgesetzt ist **Schritt 2 (Grundgeruest)**:
 
 **Wichtig:** Die Keycloak-Anmeldung entsteht erst in Schritt 3. Bis dahin
 erkennt der Viewer niemanden und gibt **keine Inhalte frei**: jede Ansicht
-antwortet mit `503` und dem Hinweis "Anmeldung nicht verfuegbar". Die
+antwortet mit `503` und dem Hinweis "Anmeldung nicht verfuegbar" (O-16). Die
 Ansichten selbst sind Platzhalter, die ihren Planschritt nennen.
 
 Noch nicht enthalten (spaetere Schritte): Anmeldung, Sitzung und CSRF
 (Schritt 3), Weiterleitung von REST und WebSocket an das Backend (4),
 vollstaendiges Design (5), Fachansichten (6 bis 9), Veroeffentlichung des
-Images im Release-Workflow und Compose-Profil `viewer` (10).
+Images im Release-Workflow und Compose-Profil `viewer` (10, O-17).
 
 ## Umgebungsvariablen
 
@@ -65,7 +65,7 @@ Images im Release-Workflow und Compose-Profil `viewer` (10).
 
 Die Namen entsprechen den Variablen des Syslog Viewers (`BASE_PATH`,
 `OIDC_*`), tragen aber wie alle Betriebsparameter des Projekts das Praefix
-`IRRIGATION_`. Backend-URLs werden in Schritt 4 verwendet, aber schon jetzt
+`IRRIGATION_` (Entscheidung O-15 in Spezifikation 11.7). Backend-URLs werden in Schritt 4 verwendet, aber schon jetzt
 geprueft.
 
 ## Entwicklung
