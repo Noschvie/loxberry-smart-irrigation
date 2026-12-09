@@ -73,7 +73,7 @@ Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
 | Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
 | Fehler | Feste, dokumentierte Fehlercodes | Innerhalb der bestehenden Fehlerformen (`success:false`, `error`) |
 | Container | Multi-Stage-Build `golang:1.27-trixie` und `debian:trixie-slim`, `ca-certificates` und `tzdata` verpflichtend, `CGO_ENABLED=0`, Nicht-Root mit fester UID/GID, `HEALTHCHECK` ueber Unterkommando `healthcheck` | Root-Dateisystem read-only; Datenbank, Konfiguration, Exporte und gegebenenfalls Logs in einem beschreibbaren Volume |
-| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt das Go-Backend; Node-Images werden hier nicht mehr veroeffentlicht |
+| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vYYYY.MM.DD` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag `vYYYY.MM.DD` und Image `YYYY.MM.DD` (E-13; Datumsversionen wie in phylax-syslog-service, festgelegt 2026-12-09, siehe `docs/RELEASE.md`). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt das Go-Backend; Node-Images werden hier nicht mehr veroeffentlicht |
 | Wartung | Dependabot fuer Go-Module, Actions, Docker-Images und Compose; Wartungs-Workflow prueft Go-Version und `govulncheck` | keine |
 | Tests | `go test -race -count=1 ./...` in jedem Lauf; Unit-Tests mit `httptest`-Gegenstellen; Integrationstests in einer Compose-Umgebung mit echtem Mosquitto vor dem Image-Build | Simulierte Loxone-, Tasmota- und Wetter-Gegenstellen statt Keycloak/DynSec |
 | API-Dokument | `api/openapi.yaml` im Repository; CI prueft Routen und aufgezeichnete Antworten gegen das Dokument | Bestehendes `webfrontend/docs/openapi.yaml` wird zum geprueften Dokument; Grundlage der API-Konformitaetstests (5.2) |
@@ -511,9 +511,12 @@ und bestehende Felder unveraendert bleiben.
      `docker-compose.node.yml` startet fuer den Rueckfall das Node-Image
      aus der eigenen Registry (`IRRIGATION_NODE_IMAGE`) oder baut es aus
      `Dockerfile.node`.
-  4. Produktiv laeuft ein Release-Image. Erstes Go-Release: `v4.0.0`
-     (das Node-Backend fuehrte zuletzt 3.0.0; die entschiedenen
-     Korrekturen der Fehlersemantik sind inkompatible Aenderungen).
+  4. Produktiv laeuft ein Release-Image. Erstes Go-Release: eine
+     Datumsversion `vYYYY.MM.DD` (z. B. `v2026.12.09`), wie in den
+     anderen Repositories (geaendert 2026-12-09, statt des zuvor geplanten
+     `v4.0.0`; das Node-Backend fuehrte zuletzt 3.0.0). Inkompatible
+     Aenderungen wie die Korrekturen der Fehlersemantik zeigt die Version
+     nicht mehr an; sie stehen im CHANGELOG.
   5. Probelauf mindestens drei Tage mit je einem Zeitplanlauf und einem
      Daily-Check, gegen simulierte Geraete, mit echtem Wetter und den
      Sensorwerten des produktiven Brokers ueber eine nur empfangende
