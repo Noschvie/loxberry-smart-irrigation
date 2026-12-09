@@ -10,7 +10,8 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
 Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51)**:
+WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
+Abnahme auf dem iPad umgesetzt:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -56,14 +57,9 @@ WebSocket-Anbindung, #51)**:
   Start, Konfigurationsfehler und Healthcheck.
 
 Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
-unter `BASE_PATH/wall-panel` integriert. Es verwendet die Viewer-REST- und
-WebSocket-Eingaenge und synchronisiert sich nach Verbindungsabbruch oder
-Ruhezustand erneut. Ein Sitzungsende verbirgt die Daten und verlangt eine
-erneute Anmeldung. Die angezeigten naechsten Zeitplaene sind als Naeherung
-in Browserzeit gekennzeichnet: Die Zeitzone des Schedulers ist unbekannt,
-solange der optionale Zeitzonen-Endpunkt nicht fuer den Viewer freigegeben ist.
-Die Abnahme auf einem echten iPad steht noch aus. Die uebrigen Fachansichten
-sind weiterhin Platzhalter.
+unter `BASE_PATH/wall-panel` integriert; Einzelheiten unter
+[Wall-Panel](#wall-panel). Die Abnahme auf einem echten iPad steht noch aus.
+Die uebrigen Fachansichten sind weiterhin Platzhalter.
 
 Noch nicht enthalten: vollstaendiges Design (5), Fachansichten (6 bis 8),
 Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
@@ -159,7 +155,8 @@ unveraendertem Pfad und Query weitergeleitet, wenn alle Pruefungen bestehen:
 1. Methode und Pfad stehen in der Positivliste: GUI-Core nach
    [7.2](WEB-GUI-SPEZIFIKATION.md#72-endpunktmatrix-des-gui-core) einschliesslich
    `GET /api/weather/status` (BE-12) sowie `GET /api/runs` und
-   `GET /api/runs/{id}` (BE-11, 7.3). IDs muessen positive Dezimalzahlen ohne
+   `GET /api/runs/{id}` (BE-11, 7.3) und `GET /api/scheduler/timezones`
+   (BE-10, O-26). IDs muessen positive Dezimalzahlen ohne
    fuehrende Null sein, kodierte Schraegstriche werden abgelehnt. Sonst `403`.
 2. Eine Sitzung besteht, sonst `401` (keine Umleitung zur Anmeldung, die GUI
    laedt dann die Seite neu). Ist Keycloak nicht erreichbar: `503`.
@@ -209,6 +206,52 @@ REST ab (A23, Umsetzung mit Dashboard und Wall-Panel).
 
 `GET /api/config/ws-port` bleibt in der Positivliste (7.2), liefert aber den
 internen Backend-Port; die neue GUI benoetigt ihn nicht.
+
+## Wall-Panel
+
+Schritt 9 (#52), Festlegungen O-26 bis O-28 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
+Gestaltung nach [6.4](WEB-GUI-SPEZIFIKATION.md#64-wall-panel).
+
+- Adresse `BASE_PATH/wall-panel` (ohne die alten Formen `/wall-panel/` und
+  `/wall-panel/index.html`, keine Weiterleitung). Beide GUI-Rollen; ohne
+  Sitzung Umleitung zur Keycloak-Anmeldung, ohne Rolle `403`. Kein
+  anonymer Kiosk-Zugang.
+- Eigenes Erscheinungsbild des bisherigen Wall-Panels ohne App-Shell
+  (`wallpanel.templ`, `static/wall-panel.css`, `static/wall-panel.js`).
+  Statt des Benutzermenues hat die Kopfzeile drei Schaltflaechen: zur
+  Uebersicht, Sprache (Deutsch/Englisch) und Abmelden. Alle Texte kommen
+  aus den Sprachdateien (`wall.*`); Datum und Wochentag folgen der Sprache.
+- Rein lesend: `GET /api/weather/current`, `/api/weather/forecast`,
+  `/api/zones`, `/api/schedules`, `/api/scheduler/timezones` ueber den
+  Viewer sowie der WebSocket `BASE_PATH/ws` (`zone_update`,
+  `moisture_update`, `zone_error`). Aktualisierung nach
+  [8.2](WEB-GUI-SPEZIFIKATION.md#82-bestehende-refresh-matrix): Uhr jede
+  Sekunde, Wetter und Prognose alle 5 Minuten, Zonen und Zeitplaene alle
+  30 Sekunden und nach jedem Verbindungsaufbau.
+- Naechste Zeitplaene (O-26): Liefert das Go-Backend die Zeitzone der
+  Wochenzeitplaene, rechnet das Panel Uhrzeit und Wochentage in dieser Zone
+  (Sommer-/Winterzeit wie der Scheduler: fehlende Uhrzeit eine Stunde
+  spaeter, doppelte beim ersten Auftreten) und zeigt den Termin in
+  Browserzeit mit dem Hinweis auf die Zeitzone. Bei `null`, `404`
+  (Node-Backend) oder Fehler bleibt die Anzeige eine als Naeherung
+  gekennzeichnete Browserzeit; der Ausfall dieses Abrufs macht die
+  uebrigen Daten nicht veraltet.
+- Ruhezustand und Verbindung: Bei `visibilitychange`, `pageshow` aus dem
+  Browsercache und `online` gleicht das Panel die REST-Daten ab und baut
+  genau eine neue WebSocket-Verbindung auf; die Intervalle werden nur
+  einmal angelegt. Laufende Abrufe werden nicht doppelt gestartet. Nach
+  Abbruch oder `1013` verbindet es sich nach 5 Sekunden neu und zeigt
+  bis dahin „Live getrennt“. Fehlgeschlagene Abrufe kennzeichnen den
+  Datenstand als veraltet bzw. nicht verfuegbar.
+- Sitzungsende (O-27): Close-Code `1008` oder `401` einer REST-Antwort
+  verbergen alle Daten und fuehren zur normalen Keycloak-Anmeldung mit
+  Ruecksprung auf das Wall-Panel (bei bestehender Keycloak-Sitzung ohne
+  Passworteingabe). Bei `403` (Rolle entzogen) bleiben die Daten verborgen
+  und es erscheint nur der Hinweis mit „Erneut anmelden“.
+- iPad: `100dvh`, Safe Areas, kein haftender Hover auf Touch-Geraeten,
+  Schaltflaechen mindestens 44 x 44 CSS-px. Die Abnahme W02 in Safari auf
+  iPadOS bei 820 x 1180 und 1180 x 820 CSS-px steht noch aus.
 
 ## Entwicklung
 
