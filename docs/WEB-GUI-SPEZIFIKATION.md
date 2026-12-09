@@ -715,6 +715,8 @@ zusaetzlich gelieferten Felder.
 | `POST /api/weather/refresh` | ohne | `success`, `message`, `data` |
 | `GET /api/logs?lines=N` | Query-Zahl | `success`, `source:"file"`, `logs:string[]`, `count` |
 | `GET /api/config/ws-port` | ohne | `{"wsPort":3001}`; Port ist dynamisch |
+| `GET /api/runs` | ohne | `success`, `runs` (BE-11, nur Go-Backend, 7.3) |
+| `GET /api/runs/{id}` | ohne | `success`, `run`; unbekannt 404 (BE-11, nur Go-Backend, 7.3) |
 
 ### 7.3 Fuer die GUI relevante Lesemodelle
 
@@ -785,6 +787,9 @@ Hostname und gelieferten Port, Pfad `/`. Dashboard verwendet `ws` fuer HTTP und
 `wss` fuer HTTPS. Der Backend-WebSocket selbst ist ein separater unverschluesselter
 Server; HTTPS/WSS benoetigt entsprechende vorgeschaltete Terminierung.
 Nicht ungeprueft denselben Port wie die HTTP-GUI verwenden.
+Die neue GUI verbindet sich stattdessen same-origin mit `BASE_PATH/ws`; der
+Viewer prueft Sitzung, Rolle und Origin und leitet an den Backend-Port weiter
+(11.8, O-24, O-25).
 
 Kein Subscribe-/Handshake-Payload, Snapshot oder Heartbeat wird durch die
 Bestands-GUI definiert. Der Server broadcastet Ereignisse:
@@ -1222,6 +1227,9 @@ Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 | O-20 | Erneuerung und Grenzen | Festgelegt 2026-12-09 (#50), vom Product Owner bestaetigt: Das Access-Token wird beim naechsten Seitenaufruf erneuert, wenn es in weniger als 30 Sekunden ablaeuft; scheitert das, ist die Sitzung beendet und der Benutzer wird zur Anmeldung geleitet. Ein Anmeldeversuch (Weg zu Keycloak und zurueck) gilt 10 Minuten; hoechstens 1024 Anmeldeversuche duerfen gleichzeitig offen sein, danach erscheint die Fehlerseite. Die 48 Stunden (11.9) zaehlen ab der Anmeldung und verlaengern sich nicht. |
 | O-21 | Ruecksprung und Fehlerseite | Festgelegt 2026-12-09 (#50), vom Product Owner bestaetigt: Nach der Anmeldung kehrt der Benutzer zur urspruenglich aufgerufenen Seite unter `BASE_PATH` zurueck; nur lokale Pfade sind erlaubt, alles andere fuehrt zur Startseite. Fehlgeschlagene oder abgelaufene Anmeldeversuche enden auf `BASE_PATH/auth/error` (`401`, Deutsch/Englisch) mit „Erneut anmelden“. HTMX-Navigation erhaelt statt der Umleitung `401` mit `HX-Redirect`, damit die Anmeldung als ganze Seite laedt. |
 | O-22 | Abmeldung und CSRF | Festgelegt 2026-12-09 (#50), vom Product Owner bestaetigt: Abmelden ist ein `POST` mit dem CSRF-Token der Sitzung; der Viewer loescht die Sitzung und leitet zum `end_session_endpoint` von Keycloak mit `id_token_hint`, `client_id` und `post_logout_redirect_uri` = Startseite unter `BASE_PATH` weiter. Die Content Security Policy erlaubt dafuer in `form-action` zusaetzlich den Ursprung dieses Endpunkts. Der Sprachwechsel verlangt fuer angemeldete Benutzer ebenfalls das CSRF-Token; ohne Anmeldung (Hinweis- und Fehlerseiten) bleibt er ohne Token moeglich, weil er nur ein Sprach-Cookie setzt. |
+| O-23 | REST-Weiterleitung | Festgelegt 2026-12-09 (#51), Bestaetigung durch den Product Owner offen: Der Viewer leitet `BASE_PATH/api/...` mit unveraendertem Pfad und Query an `IRRIGATION_BACKEND_URL` weiter (Basis-URL ohne Pfad, Zugangsdaten, Query und Fragment). Positivliste = 7.2 einschliesslich `GET /api/weather/status` (BE-12) plus die additiven Lese-Endpunkte `GET /api/runs` und `GET /api/runs/{id}` (BE-11, 7.3, O-12) fuer beide Rollen. Reihenfolge: nicht gelistet `403`, ohne Sitzung `401` (keine Umleitung zur Anmeldung), Keycloak nicht erreichbar `503`, falsche Rolle `403`, jeder Aufruf ausser `GET` ohne CSRF-Token der Sitzung im Header `X-CSRF-Token` `403`, Backend nicht erreichbar `502`. Fehler des Viewers haben die Form der Backend-Fehler `{"success":false,"error":"..."}` mit Text in der gewaehlten Sprache. Cookies, `Authorization`, `X-CSRF-Token` und `Forwarded`/`X-Forwarded-*` gehen nicht ans Backend, `Set-Cookie` des Backends nicht an den Browser. |
+| O-24 | WebSocket-Weiterleitung | Festgelegt 2026-12-09 (#51), Bestaetigung durch den Product Owner offen: Der Browser verbindet sich mit `BASE_PATH/ws` (gleiche Origin, `wss` hinter HTTPS); `GET /api/config/ws-port` wird von der neuen GUI nicht mehr verwendet. Der Viewer verlangt einen `Origin`-Header mit demselben Host und Port wie die Anfrage (sonst `403`), eine Sitzung (`401`) und eine der beiden GUI-Rollen (`403`). Je Browser-Verbindung oeffnet er eine Verbindung zu `IRRIGATION_BACKEND_WS_URL` (ohne Zugangsdaten, Query und Fragment) und reicht die Backend-Ereignisse unveraendert durch; ist das Backend nicht erreichbar, antwortet er `502`. Nachrichten des Browsers werden verworfen, weil 8.1 keine definiert. |
+| O-25 | Ende offener WebSocket-Verbindungen | Festgelegt 2026-12-09 (#51), Bestaetigung durch den Product Owner offen: Beim Abmelden schliesst der Viewer die Verbindungen der Sitzung sofort mit Close-Code `1008` ("session ended"). Ablauf der 48 Stunden, gescheiterte Token-Erneuerung oder entzogene Rolle erkennt er bei der Pruefung alle 15 Sekunden (zugleich Ping gegen Leerlauf-Trennung durch Proxys) und schliesst ebenfalls mit `1008`. Beendet das Backend die Verbindung, schliesst der Viewer mit `1013` ("backend unavailable"). Die GUI laedt nach `1008` die Seite neu (Anmeldung) und verbindet sich nach `1013` oder Abbruch nach etwa 5 Sekunden neu (A23). |
 
 ### 11.8 Docker-Auslieferung fuer AMD64 und ARM64
 

@@ -59,8 +59,8 @@ hat die Irrigation-Spezifikation Vorrang.
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
-| 3 | Keycloak-Sitzungen und GUI-Rollen (in Arbeit, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
-| 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
+| 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
+| 4 | Geschuetzte REST- und WebSocket-Anbindung (in Arbeit, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
 | 6 | Dashboard und Wetter | 4, 5 |
 | 7 | Planung und Administration | 4, 5 |
@@ -149,7 +149,7 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 
 ### 4.3 Keycloak, Sitzungen und GUI-Rollen
 
-**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22, vom Product Owner am
+**Stand: abgeschlossen 2026-12-09 (#50).** Festlegungen O-18 bis O-22, vom Product Owner am
 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Details und Keycloak-Einrichtung in
@@ -183,10 +183,9 @@ steuerbarer Uhr decken Anmeldung, Rollenwechsel bei Token-Erneuerung, CSRF,
 RP-Logout, Callback-Fehler (falscher `state`, falsche `nonce`), fehlgeschlagene
 Erneuerung und das absolute 48-Stunden-Limit ab; die CI startet das Image
 gegen eine Discovery-Attrappe und erwartet fuer anonyme Aufrufe die
-Weiterleitung zur Anmeldung. Offen fuer Schritt 4: Schliessen offener
-WebSocket-Verbindungen bei Sitzungsende (es gibt noch keine) und die
-Durchsetzung fuer REST und WebSocket. S01, S04 und S05 werden insgesamt in
-Schritt 11 abgenommen.
+Weiterleitung zur Anmeldung. Das Schliessen offener WebSocket-Verbindungen
+bei Sitzungsende und die Durchsetzung fuer REST und WebSocket folgen mit
+Schritt 4 (#51). S01, S04 und S05 werden insgesamt in Schritt 11 abgenommen.
 
 **Referenzen:** [SSO/OIDC 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
 [Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),
@@ -194,11 +193,13 @@ Schritt 11 abgenommen.
 
 ### 4.4 REST- und WebSocket-Anbindung
 
-**REST-Teil umgesetzt:** Der Viewer leitet Requests unter `/api/` nur nach
-Anmeldung, Rollenpruefung pro Methode und Pfad sowie CSRF-Pruefung fuer
-Schreibzugriffe weiter. Nicht freigegebene Aufrufe erreichen das Backend
-nicht. Die WebSocket-Anbindung und die fachliche Abnahme dieses Schritts sind
-noch offen.
+**Stand: in Arbeit (#51).** Festlegungen O-23 bis O-25 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
+Einzelheiten in [VIEWER.md](VIEWER.md#backend-anbindung). REST unter
+`BASE_PATH/api/` und WebSocket unter `BASE_PATH/ws` werden nur mit Sitzung,
+passender Rolle und (fuer Schreibzugriffe) CSRF-Token bzw. (fuer den
+WebSocket) gleicher Origin weitergeleitet; offene WebSocket-Verbindungen
+enden mit der Sitzung.
 
 - Backend-REST ueber den Viewer unter derselben Origin anbinden.
   Die Positivliste aus Abschnitt 7.2 und die Berechtigungen je Methode und
@@ -216,6 +217,14 @@ noch offen.
 anonyme Aufrufe das Backend nicht erreichen und die geschuetzte
 WebSocket-Weiterleitung funktioniert. Die Darstellung und Wiederaufnahme der
 Live-Daten werden mit Dashboard und Wall-Panel sowie in Schritt 11 abgenommen.
+
+**Geprueft:** Unit-Tests mit simulierten REST- und WebSocket-Gegenstellen
+decken Positivliste, Rollen, CSRF, Header-Filter, Origin, lokalisierte
+Fehler sowie das Schliessen bei Abmeldung, Ablauf, Rollenverlust,
+Backend- und Browser-Abbruch ab; die CI erwartet im Image `401` fuer anonyme
+REST- und WebSocket-Aufrufe. Zonen- und Feuchtigkeitsereignisse in der
+Oberflaeche, Reconnect und REST-Abgleich (A22, A23) werden mit Dashboard und
+Wall-Panel (Schritte 6 und 9) umgesetzt und in Schritt 11 abgenommen.
 
 **Referenzen:** [Backend-Vertrag 7](WEB-GUI-SPEZIFIKATION.md#7-unveraenderliche-backend-schnittstelle),
 [Endpunktmatrix 7.2](WEB-GUI-SPEZIFIKATION.md#72-endpunktmatrix-des-gui-core),

@@ -9,7 +9,8 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 ## Stand
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen) sowie die geschuetzte REST-Weiterleitung aus Schritt 4**:
+Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
+WebSocket-Anbindung, #51)**:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -31,14 +32,9 @@ Sitzungen und Rollen) sowie die geschuetzte REST-Weiterleitung aus Schritt 4**:
   Admin-Seiten (Setup, MQTT/Sensoren, Systemlogs, API-Dokumentation) sind
   fuer `irrigation-users` ausgeblendet und liefern `403`; ohne eine der
   beiden Rollen gibt es nur eine Hinweisseite.
-- REST-Aufrufe unter `/api/` werden nur nach Anmeldung, Rollenpruefung pro
-  Methode und Pfad sowie CSRF-Pruefung fuer Schreibzugriffe weitergeleitet.
-  Die Positivliste entspricht GUI-Core 7.2; nicht freigegebene Methoden und
-  Pfade erreichen das Backend nicht. Fuer angemeldete Schreibzugriffe muss
-  der Browser den Sitzungs-CSRF-Wert als `X-CSRF-Token` mitsenden.
-  Sitzungs-Cookies, Authorization- und CSRF-Header werden nicht ans Backend
-  weitergereicht; Backend-`Set-Cookie`-Header werden nicht an den Browser
-  ausgegeben.
+- REST und WebSocket des Backends laufen same-origin ueber den Viewer
+  (`BASE_PATH/api/...` und `BASE_PATH/ws`), nur mit Sitzung und GUI-Rolle;
+  Einzelheiten unter [Backend-Anbindung](#backend-anbindung).
 - Keycloak Authorization-Code-Flow mit vertraulichem Client, `state`,
   `nonce`, PKCE, Signatur-/Issuer-/Audience-Pruefung und Client-Rollen aus
   `resource_access`. Ohne Sitzung werden geschuetzte Seiten zur Anmeldung
@@ -60,12 +56,13 @@ Sitzungen und Rollen) sowie die geschuetzte REST-Weiterleitung aus Schritt 4**:
   Start, Konfigurationsfehler und Healthcheck.
 
 Die Ansichten selbst sind weiterhin Platzhalter, die ihren Planschritt
-nennen. Es gibt noch keine fachlichen GUI-Aufrufe; die geschuetzte REST-Route
-kann fuer Integrationstests und die folgenden Oberflaechen verwendet werden.
+nennen. Sie nutzen die Backend-Anbindung ab Schritt 6; die Darstellung der
+Live-Daten und die Wiederaufnahme nach Verbindungsabbruch werden dort und in
+Schritt 11 abgenommen.
 
-Noch nicht enthalten: WebSocket-Weiterleitung und -Sitzungsbindung (Schritt 4),
-vollstaendiges Design (5), Fachansichten (6 bis 9), Veroeffentlichung des
-Images im Release-Workflow und Compose-Profil `viewer` (10, O-17).
+Noch nicht enthalten: vollstaendiges Design (5), Fachansichten (6 bis 9),
+Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
+(10, O-17).
 
 ## Umgebungsvariablen
 
@@ -87,7 +84,9 @@ Images im Release-Workflow und Compose-Profil `viewer` (10, O-17).
 Die Namen entsprechen den Variablen des Syslog Viewers (`BASE_PATH`,
 `OIDC_*`), tragen aber wie alle Betriebsparameter des Projekts das Praefix
 `IRRIGATION_` (Entscheidung O-15 in Spezifikation 11.7). Die REST-Backend-URL
-muss eine Basis-URL ohne Zugangsdaten, Pfad, Query oder Fragment sein.
+muss eine Basis-URL ohne Zugangsdaten, Pfad, Query oder Fragment sein; die
+WebSocket-URL darf einen Pfad haben, aber keine Zugangsdaten, Query oder
+Fragment (O-23).
 
 ## Anmeldung und Sitzungen
 
@@ -121,7 +120,7 @@ Festlegungen im Ueberblick:
 | Erneuerung (O-20) | 30 Sekunden vor Ablauf des Access-Tokens, beim naechsten Seitenaufruf; ohne Refresh-Token oder neues ID-Token endet die Sitzung | Keycloak darf die Sitzung nicht frueher beenden (siehe unten) |
 | Anmeldeversuch (O-20) | gilt 10 Minuten; hoechstens 1024 gleichzeitig offen | danach Fehlerseite mit "Erneut anmelden" |
 | Fehlerseite (O-21) | `BASE_PATH/auth/error`, Status `401`, Deutsch/Englisch | keine Details im Browser; Keycloak-Fehler stehen im Keycloak-Log |
-| CSRF (O-22) | Token je Sitzung, Pflicht fuer Abmelden und fuer den Sprachwechsel angemeldeter Benutzer | spaetere Schreibaktionen (Schritt 4 ff.) verwenden dasselbe Token |
+| CSRF (O-22) | Token je Sitzung, Pflicht fuer Abmelden und fuer den Sprachwechsel angemeldeter Benutzer | REST-Schreibaufrufe senden dasselbe Token als `X-CSRF-Token` (O-23) |
 | CSP (O-22) | `form-action 'self'` plus Ursprung des `end_session_endpoint` | Browser lassen die Abmelde-Weiterleitung zu Keycloak zu |
 
 Keycloak-Client einrichten (Realm aus `IRRIGATION_OIDC_ISSUER_URL`):
@@ -142,9 +141,69 @@ Keycloak-Client einrichten (Realm aus `IRRIGATION_OIDC_ISSUER_URL`):
   Token-Austausch und Schluesselabruf gehen dann dorthin, geprueft wird
   weiterhin gegen den externen Issuer.
 
-Noch offen fuer Schritt 4: offene WebSocket-Verbindungen beim Sitzungsende
-schliessen (bisher gibt es keine) und REST/WebSocket ueber dieselbe Sitzung
-schuetzen.
+## Backend-Anbindung
+
+Schritt 4 (#51), Festlegungen O-23 bis O-25 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen).
+Der Browser spricht nur mit dem Viewer; die Backend-Ports muss er nicht
+kennen.
+
+**REST (`BASE_PATH/api/...`)** wird an `IRRIGATION_BACKEND_URL` mit
+unveraendertem Pfad und Query weitergeleitet, wenn alle Pruefungen bestehen:
+
+1. Methode und Pfad stehen in der Positivliste: GUI-Core nach
+   [7.2](WEB-GUI-SPEZIFIKATION.md#72-endpunktmatrix-des-gui-core) einschliesslich
+   `GET /api/weather/status` (BE-12) sowie `GET /api/runs` und
+   `GET /api/runs/{id}` (BE-11, 7.3). IDs muessen positive Dezimalzahlen ohne
+   fuehrende Null sein, kodierte Schraegstriche werden abgelehnt. Sonst `403`.
+2. Eine Sitzung besteht, sonst `401` (keine Umleitung zur Anmeldung, die GUI
+   laedt dann die Seite neu). Ist Keycloak nicht erreichbar: `503`.
+3. Die Rolle passt nach 11.10: `irrigation-users` lesen und bedienen
+   (Zonen starten/stoppen, Sequenz starten, globaler Stopp, Wetter
+   aktualisieren, Status von Wintersperre und MQTT lesen);
+   Konfiguration, Setup, Logs und Export nur `irrigation-admins`. Sonst `403`.
+4. Jeder Aufruf ausser `GET` traegt das CSRF-Token der Sitzung im Header
+   `X-CSRF-Token`, sonst `403`.
+
+Abgelehnte Aufrufe erreichen das Backend nicht. Fehler des Viewers haben die
+Form der Backend-Fehler, `{"success":false,"error":"..."}`, mit dem Text in
+der Sprache der Anfrage. Ist das Backend nicht erreichbar: `502`. Cookies,
+`Authorization`, `X-CSRF-Token` und `X-Forwarded-*`/`Forwarded` werden nicht
+ans Backend weitergegeben; `Set-Cookie` des Backends erreicht den Browser
+nicht; alle Antworten tragen `Cache-Control: no-store`. Es gibt keine
+automatische Wiederholung.
+
+**WebSocket (`BASE_PATH/ws`)** verbindet sich je Browser-Verbindung mit
+`IRRIGATION_BACKEND_WS_URL` und reicht die Ereignisse des Backends
+(`zone_update`, `moisture_update`, `mqtt_status`, `zone_error`) unveraendert
+weiter. Beim Verbindungsaufbau prueft der Viewer:
+
+- `Origin` muss gesetzt sein und denselben Host (mit Port) haben wie die
+  Anfrage, sonst `403`. Der Reverse-Proxy muss den `Host`-Header
+  durchreichen (bei Nginx Proxy Manager Standard).
+- Sitzung und GUI-Rolle wie bei REST (`401`, `403`, `503`); beide Rollen
+  duerfen Live-Daten empfangen.
+- Ist das Backend nicht erreichbar, antwortet der Viewer `502`, bevor die
+  Verbindung zum Browser entsteht.
+
+Nachrichten des Browsers sind im Vertrag nicht vorgesehen (8.1) und werden
+verworfen. Der Viewer beendet die Verbindung so:
+
+| Anlass | Wann | Close-Code |
+|---|---|---|
+| Abmelden | sofort | `1008` "session ended" |
+| 48 Stunden abgelaufen, Erneuerung gescheitert, Rolle entzogen | bei der naechsten Pruefung, spaetestens nach 15 Sekunden | `1008` "session ended" |
+| Backend beendet die Verbindung (z. B. Neustart) | sofort | `1013` "backend unavailable" |
+| Browser schliesst | sofort | Backend-Verbindung wird geschlossen |
+
+Die Pruefung alle 15 Sekunden sendet zugleich einen Ping, damit
+Reverse-Proxys die Verbindung nicht wegen Leerlaufs trennen. Nach `1008`
+laedt die GUI die Seite neu und gelangt so zur Anmeldung; nach `1013` oder
+einem Abbruch verbindet sie sich nach etwa 5 Sekunden neu und gleicht per
+REST ab (A23, Umsetzung mit Dashboard und Wall-Panel).
+
+`GET /api/config/ws-port` bleibt in der Positivliste (7.2), liefert aber den
+internen Backend-Port; die neue GUI benoetigt ihn nicht.
 
 ## Entwicklung
 
@@ -162,7 +221,11 @@ IRRIGATION_OIDC_COOKIE_SECURE=false ./viewer
 Die Handler-Tests ersetzen die Anmeldung durch eine feste Identitaet
 (`auth.Authenticator`) und pruefen Shell, Rollen, Sprache und Routen im Root
 und unter `/irrigation`. Die OIDC-Tests verwenden eine simulierte
-Keycloak-Gegenstelle; ein simuliertes Backend folgt mit Schritt 4.
+Keycloak-Gegenstelle. Die Tests der Backend-Anbindung verwenden simulierte
+REST- und WebSocket-Gegenstellen und pruefen Positivliste, Rollen, CSRF,
+Header-Filter, Origin, Fehlertexte und das Schliessen bei Sitzungsende,
+Backend-Abbruch und Browser-Abbruch. Die CI prueft im Image zusaetzlich, dass
+anonyme REST- und WebSocket-Aufrufe `401` erhalten.
 
 ## Aufbau
 
@@ -172,7 +235,7 @@ Keycloak-Gegenstelle; ein simuliertes Backend folgt mit Schritt 4.
 | `internal/viewer/config` | Umgebungsvariablen und ihre Pruefung |
 | `internal/viewer/auth` | OIDC Authorization-Code-Flow, serverseitige Sitzungen, CSRF, Identitaet und GUI-Rollen |
 | `internal/viewer/i18n` | Sprachdateien und Sprachauswahl |
-| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, statische Dateien |
+| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, statische Dateien, REST-Weiterleitung (`api.go`) und WebSocket-Weiterleitung (`ws.go`) |
 
 ## Herkunft
 
