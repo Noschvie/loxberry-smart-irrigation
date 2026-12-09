@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Replace terms in the names of a database copy.
 
 Replaces every occurrence of OLD by NEW (case-sensitive, inside the text)

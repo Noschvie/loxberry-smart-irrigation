@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Image of the backend: the Go backend irrigationd (plan 5.3, pmss pattern),
 # published as ghcr.io/noschvie/loxberry-smart-irrigation. Go build

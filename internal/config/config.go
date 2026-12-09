@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package config reads the operating parameters of the backend from
 // environment variables with the prefix IRRIGATION_ (plan E-11). The

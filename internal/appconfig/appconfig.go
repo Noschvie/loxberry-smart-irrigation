@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package appconfig holds the application settings that the API reads and
 // changes: Loxone access, weather provider and location, MQTT broker. They

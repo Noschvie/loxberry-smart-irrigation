@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package ws is the WebSocket server of the backend on its own port
 // (IRRIGATION_WS_PORT, GUI specification 8.1). It only broadcasts: every

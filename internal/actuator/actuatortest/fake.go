@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package actuatortest provides a fake actuator for tests of the run
 // control: it records commands, tracks which valves are physically open

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package conformance holds the black-box API conformance suite of the
 // irrigation backend (plan section 5.2). The tests run against a running

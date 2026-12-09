@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package irrigation is the domain logic of the backend (plan 5.5): the
 // watering decision from soil moisture (BE-05, E-06), the seasonal

@@ -16,6 +16,7 @@ eingefroren und erhaelt keine Fixes mehr; alle Aenderungen unten betreffen
 das Go-Backend, sofern nicht anders angegeben.
 
 ### Changed
+- ⚠️ **Lizenz auf AGPL-3.0-or-later umgestellt** (vorher MIT), wie in den anderen Repositories (phylax-syslog-service, semantic-knx-gateway); `LICENSE` enthaelt den Lizenztext, SPDX-Kopfzeilen und Image-Label angepasst. Releases bis 3.0.0 bleiben unter MIT.
 - ⚠️ **Backend in Go neu implementiert** (`cmd/irrigationd`, Schritte 3 bis 7 des Backend-Plans, PR #31 bis #35). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt nur noch das Go-Backend; Node-Images werden nicht mehr veroeffentlicht (`Dockerfile.node` dient nur als Testreferenz). Die REST-API laut `webfrontend/docs/openapi.yaml` und das SQLite-Schema bleiben kompatibel; alle bewussten Abweichungen stehen in `docs/GO-BACKEND.md`, Abschnitt "Abweichungen zum Node-Backend".
 - `docker-compose.yml` startet das Go-Backend auf den Verzeichnissen der Node-Installation; `docker-compose.node.yml` ist der Rueckfall auf das eingefrorene Node-Backend. Umstellung, Probelauf und Rueckfall: `docs/UMSTELLUNG.md` (PR #36).
 - Betriebsparameter nur noch ueber Umgebungsvariablen `IRRIGATION_*` (Adresse, Ports, Pfade, Zeitzone, Loglevel, Zeitlimits), Fachkonfiguration weiter in `config.json`.

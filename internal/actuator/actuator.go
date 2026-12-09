@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package actuator switches zone valves: Loxone over HTTP, Tasmota over MQTT
 // with device feedback and generic MQTT (plan 5.4, BE-02, E-03). Every

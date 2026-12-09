@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package mqtt is the broker connection of the backend (paho autopaho, as in
 // PMSS), with the topics of the Node backend:

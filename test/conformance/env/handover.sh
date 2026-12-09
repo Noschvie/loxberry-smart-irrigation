@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Handover test (plan 5.9): Node -> Go -> Node -> Go on the same data
 # volumes, starting from a copy of the anonymised database. Each phase runs

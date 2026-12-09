@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package store is the persistence layer of the backend: the SQLite
 // database of the Node backend, opened with the same schema (plan 5.3), and

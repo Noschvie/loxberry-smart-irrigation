@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Command irrigationd is the Go backend of Smart Irrigation. It replaces the
 // Node backend step by step and keeps its REST API, database and

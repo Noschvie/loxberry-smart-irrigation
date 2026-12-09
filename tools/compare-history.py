@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Compare the watering runs of two backends over the same days (plan 5.9).
 
 Reads GET /api/history of the productive backend (Node) and of the probe

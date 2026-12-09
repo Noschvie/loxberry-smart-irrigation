@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package scheduler triggers the automations at their wall-clock times in
 // one IANA time zone (plan 5.6, E-02, E-08): weekly schedules, the daily

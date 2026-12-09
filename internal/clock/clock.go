@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package clock abstracts time for the run control (plan 5.4): watering
 // durations and pauses run on a Clock, so tests advance a fake clock

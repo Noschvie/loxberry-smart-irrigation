@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package webfrontend embeds the pages the backend serves besides the API,
 // as the Node backend does with express.static: the old web GUI (html, at

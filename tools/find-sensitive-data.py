@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """List possibly sensitive data in a copy of the irrigation database.
 
 The database is opened read-only; nothing is changed. Optionally the

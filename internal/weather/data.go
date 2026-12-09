@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package weather fetches the forecast from Open-Meteo or OpenWeatherMap
 // and decides whether the automations may water (plan 5.6). Decision,
