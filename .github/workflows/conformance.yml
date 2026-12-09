@@ -53,21 +53,33 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
-      # Only on direct pull request and push runs: a release run (workflow_call
-      # with inputs.ref) builds a commit that already passed this check, and
-      # must not run code generators in its privileged context.
-      - name: templ output current (viewer)
-        if: inputs.ref == ''
+      - name: go vet
+        run: go vet ./...
+      - name: go test (unit; conformance tests skip without environment)
+        run: go test -race -count=1 ./...
+
+  # The committed templ output of the viewer must be current. A separate job
+  # with a plain checkout and without the Go cache: it checks the pull
+  # request or push itself, never a ref passed in by a release run, so no
+  # code generator runs on a foreign ref in a privileged context.
+  viewer-templ:
+    name: Viewer templ output
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: false
+      - name: templ output current
         run: |
           go generate ./internal/viewer/...
           git diff --exit-code -- internal/viewer || {
             echo "Run 'go generate ./internal/viewer/...' and commit the result" >&2
             exit 1
           }
-      - name: go vet
-        run: go vet ./...
-      - name: go test (unit; conformance tests skip without environment)
-        run: go test -race -count=1 ./...
 
   # The viewer image (cmd/viewer, Dockerfile.viewer, plan step 2 of
   # docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md): built for both platforms, and the
