@@ -20,6 +20,15 @@ import (
 type mqttSim struct {
 	cm *autopaho.ConnectionManager
 	st *state
+	// replies holds the Tasmota answers in the order of the commands. One
+	// goroutine publishes them, so an answer is never overtaken by the
+	// answer to a later command, as on a real device. Publishing from the
+	// receive callback itself would block paho's read loop on the PUBACK.
+	replies chan reply
+}
+
+type reply struct {
+	topic, payload string
 }
 
 // startMQTT connects to the broker, records every message (generic MQTT
@@ -29,7 +38,8 @@ func startMQTT(ctx context.Context, broker string, st *state) (*mqttSim, error) 
 	if err != nil {
 		return nil, fmt.Errorf("DEVICESIM_MQTT_BROKER: %w", err)
 	}
-	m := &mqttSim{st: st}
+	m := &mqttSim{st: st, replies: make(chan reply, 1024)}
+	go m.sendReplies(ctx)
 	cfg := autopaho.ClientConfig{
 		ServerUrls:                    []*url.URL{u},
 		KeepAlive:                     20,
@@ -122,12 +132,31 @@ func (m *mqttSim) onMessage(ctx context.Context, p *paho.Publish) {
 		return
 	}
 	result, _ := json.Marshal(map[string]string{relay: cur})
-	// Like Tasmota: RESULT first, then the POWER topic. Publishing from
-	// the receive callback would block paho's read loop on the PUBACK.
-	go func() {
-		m.publish(ctx, "stat/"+device+"/RESULT", string(result), false)
-		m.publish(ctx, "stat/"+device+"/"+relay, cur, false)
-	}()
+	// Like Tasmota: RESULT first, then the POWER topic, both after the
+	// answers to earlier commands.
+	m.reply(reply{"stat/" + device + "/RESULT", string(result)})
+	m.reply(reply{"stat/" + device + "/" + relay, cur})
+}
+
+// reply queues a Tasmota answer without blocking the receive callback.
+func (m *mqttSim) reply(r reply) {
+	select {
+	case m.replies <- r:
+	default:
+		slog.Warn("mqtt reply queue full, answer dropped", "topic", r.topic)
+	}
+}
+
+// sendReplies publishes the queued answers one after another.
+func (m *mqttSim) sendReplies(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-m.replies:
+			m.publish(ctx, r.topic, r.payload, false)
+		}
+	}
 }
 
 func (m *mqttSim) publish(ctx context.Context, topic, payload string, retain bool) error {
