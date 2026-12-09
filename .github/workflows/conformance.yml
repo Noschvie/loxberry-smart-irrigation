@@ -53,7 +53,11 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
+      # Only on direct pull request and push runs: a release run (workflow_call
+      # with inputs.ref) builds a commit that already passed this check, and
+      # must not run code generators in its privileged context.
       - name: templ output current (viewer)
+        if: inputs.ref == ''
         run: |
           go generate ./internal/viewer/...
           git diff --exit-code -- internal/viewer || {
