@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+templ WallPanel(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang={ string(meta.Lang) }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="apple-mobile-web-app-capable" content="yes"/>
+			<title>{ i18n.Text(ctx, "page.wallpanel") }</title>
+			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
+			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/wall-panel.css") }/>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/wall-panel.js") } defer></script>
+		</head>
+		<body
+			data-base={ basePathFrom(ctx) }
+			data-loading={ i18n.Text(ctx, "wall.loading") }
+			data-connected={ i18n.Text(ctx, "wall.connected") }
+			data-disconnected={ i18n.Text(ctx, "wall.disconnected") }
+			data-unavailable={ i18n.Text(ctx, "wall.unavailable") }
+			data-stale={ i18n.Text(ctx, "wall.stale") }
+			data-session={ i18n.Text(ctx, "wall.session") }
+			data-today={ i18n.Text(ctx, "wall.today") }
+			data-week={ i18n.Text(ctx, "wall.week") }
+			data-updated={ i18n.Text(ctx, "wall.updated") }
+			data-active={ i18n.Text(ctx, "wall.active") }
+			data-no-schedules={ i18n.Text(ctx, "wall.no_schedules") }
+			data-zone={ i18n.Text(ctx, "wall.zone") }
+			data-zone-error={ i18n.Text(ctx, "wall.zone_error") }
+			data-condition-clear={ i18n.Text(ctx, "wall.condition.clear") }
+			data-condition-partly-cloudy={ i18n.Text(ctx, "wall.condition.partly_cloudy") }
+			data-condition-cloudy={ i18n.Text(ctx, "wall.condition.cloudy") }
+			data-condition-fog={ i18n.Text(ctx, "wall.condition.fog") }
+			data-condition-drizzle={ i18n.Text(ctx, "wall.condition.drizzle") }
+			data-condition-rain={ i18n.Text(ctx, "wall.condition.rain") }
+			data-condition-snow={ i18n.Text(ctx, "wall.condition.snow") }
+			data-condition-thunderstorm={ i18n.Text(ctx, "wall.condition.thunderstorm") }
+			data-condition-unknown={ i18n.Text(ctx, "wall.condition.unknown") }
+			data-schedule-timezone={ i18n.Text(ctx, "wall.schedule_timezone") }
+			data-schedule-zone={ i18n.Text(ctx, "wall.schedule_zone") }
+		>
+			<header>
+				<div class="date-block">
+					<div class="date-day" id="dateDay"></div>
+					<div class="date-full" id="dateFull"></div>
+					<span class="kw-badge" id="dateKW"></span>
+				</div>
+				<div class="header-right">
+					<span class="panel-label" role="status"><span class="status-dot error" id="statusDot"></span><span id="statusText">{ i18n.Text(ctx, "wall.loading") }</span></span>
+					<span class="panel-label" id="locationLabel">—</span>
+					<span class="panel-label" id="timestampLabel">—</span>
+					<div class="wall-actions">
+						<a href={ appURL(ctx, "/") }>{ i18n.Text(ctx, "wall.home") }</a>
+						<form action={ appURL(ctx, "/language") } method="post">
+							<input type="hidden" name="csrf_token" value={ meta.Identity.CSRFToken }/>
+							<input type="hidden" name="return" value="/wall-panel"/>
+							if meta.Lang == i18n.German {
+								<button type="submit" name="lang" value="en">English</button>
+							} else {
+								<button type="submit" name="lang" value="de">Deutsch</button>
+							}
+						</form>
+						<form action={ appURL(ctx, "/auth/logout") } method="post">
+							<input type="hidden" name="csrf_token" value={ meta.Identity.CSRFToken }/>
+							<button type="submit">{ i18n.Text(ctx, "menu.signout") }</button>
+						</form>
+					</div>
+				</div>
+			</header>
+			<main>
+				<div class="clock-wrapper">
+					<div class="clock-time" id="clockTime"></div>
+					<div class="clock-seconds" id="clockSeconds"></div>
+				</div>
+				<a id="signIn" class="session-link" href={ appURL(ctx, "/auth/login?return=%2Fwall-panel") } hidden>{ i18n.Text(ctx, "error.signin.retry") }</a>
+			</main>
+			<footer id="panelData">
+				<section class="panel">
+					<div class="panel-accent-bar accent-blue"></div>
+					<h2 class="panel-label">{ i18n.Text(ctx, "wall.weather") }</h2>
+					<div class="weather-row"><div class="weather-icon" id="weatherIcon">—</div><div class="panel-main" id="weatherTemp">—</div></div>
+					<div class="panel-sub" id="weatherDesc">{ i18n.Text(ctx, "wall.loading") }</div>
+					<div class="divider"></div>
+					<div class="panel-sub" id="weatherExtra">—</div>
+					<div class="rain-inline" id="rainInline"></div>
+				</section>
+				<section class="panel">
+					<div class="panel-accent-bar accent-orange"></div>
+					<h2 class="panel-label">{ i18n.Text(ctx, "wall.hourly") }</h2>
+					<div class="hourly-strip" id="hourlyStrip">{ i18n.Text(ctx, "wall.loading") }</div>
+				</section>
+				<section class="panel">
+					<div class="panel-accent-bar accent-green"></div>
+					<h2 class="panel-label">{ i18n.Text(ctx, "wall.daily") }</h2>
+					<div class="daily-list" id="dailyList">{ i18n.Text(ctx, "wall.loading") }</div>
+				</section>
+				<section class="panel">
+					<div class="panel-accent-bar accent-green"></div>
+					<h2 class="panel-label">{ i18n.Text(ctx, "wall.irrigation") }</h2>
+					<h3 class="irr-section-label">{ i18n.Text(ctx, "wall.zones") }</h3>
+					<div class="zone-list" id="zoneList">{ i18n.Text(ctx, "wall.loading") }</div>
+					<h3 class="irr-section-label">{ i18n.Text(ctx, "wall.schedules") }</h3>
+					<p class="panel-sub" id="scheduleNote">{ i18n.Text(ctx, "wall.schedule_timezone") }</p>
+					<div class="schedule-list" id="scheduleList">{ i18n.Text(ctx, "wall.loading") }</div>
+					<div class="panel-sub" id="irrStatus"></div>
+					<div class="panel-sub" id="zoneError" role="alert"></div>
+				</section>
+			</footer>
+		</body>
+	</html>
+}

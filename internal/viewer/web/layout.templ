@@ -69,7 +69,9 @@ templ Layout(meta PageMeta) {
 }
 
 templ groupLink(group NavGroup, current string) {
-	if current != "" {
+	if group.Path() == "/wall-panel" {
+		<a class="tb-group" href={ appURL(ctx, group.Path()) } hx-boost="false">{ i18n.Text(ctx, group.LabelKey()) }</a>
+	} else if current != "" {
 		<a class="tb-group" href={ appURL(ctx, group.Path()) } aria-current={ current }>{ i18n.Text(ctx, group.LabelKey()) }</a>
 	} else {
 		<a class="tb-group" href={ appURL(ctx, group.Path()) }>{ i18n.Text(ctx, group.LabelKey()) }</a>
@@ -81,7 +83,9 @@ templ subnav(group NavGroup, current *Page) {
 	<nav class="subnav" aria-label={ i18n.Text(ctx, "nav.section") + ": " + i18n.Text(ctx, group.LabelKey()) }>
 		<div class="shell-in subnav-in">
 			for _, p := range group.Pages {
-				if p.Key == current.Key {
+				if p.Key == "wallpanel" {
+					<a class="subnav-item" href={ appURL(ctx, p.Path) } hx-boost="false">{ i18n.Text(ctx, p.TitleKey()) }</a>
+				} else if p.Key == current.Key {
 					<a class="subnav-item" href={ appURL(ctx, p.Path) } aria-current="page">{ i18n.Text(ctx, p.TitleKey()) }</a>
 				} else {
 					<a class="subnav-item" href={ appURL(ctx, p.Path) }>{ i18n.Text(ctx, p.TitleKey()) }</a>

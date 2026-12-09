@@ -60,12 +60,12 @@ hat die Irrigation-Spezifikation Vorrang.
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
-| 4 | Geschuetzte REST- und WebSocket-Anbindung (in Arbeit, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
+| 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
 | 6 | Dashboard und Wetter | 4, 5 |
 | 7 | Planung und Administration | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
-| 9 | Wall-Panel im neuen Viewer | 3, 4 |
+| 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
 | 10 | Images, Compose und Deployment | 2 bis 4; endgueltiger Release nach 6 bis 9 |
 | 11 | Gesamtabnahme und Einfuehrung von Stufe 1 | 1 bis 10 |
 | 12 | Service-Accounts und Schliessen von Port 8030 | Stufe 1 und Migration der Maschinenzugriffe |
@@ -193,7 +193,7 @@ Schritt 4 (#51). S01, S04 und S05 werden insgesamt in Schritt 11 abgenommen.
 
 ### 4.4 REST- und WebSocket-Anbindung
 
-**Stand: in Arbeit (#51).** Festlegungen O-23 bis O-25, vom Product Owner am 2026-12-09 bestaetigt, in
+**Stand: abgeschlossen 2026-12-09 (#51).** Festlegungen O-23 bis O-25, vom Product Owner am 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Einzelheiten in [VIEWER.md](VIEWER.md#backend-anbindung). REST unter
 `BASE_PATH/api/` und WebSocket unter `BASE_PATH/ws` werden nur mit Sitzung,
@@ -309,6 +309,16 @@ Admin-Berechtigung nutzbar ist.
 [Hilfe und API-Dokumentation 6.3](WEB-GUI-SPEZIFIKATION.md#63-hilfe-und-interaktive-api-dokumentation).
 
 ### 4.9 Wall-Panel integrieren
+
+**Stand: in Arbeit (#52).** Festlegungen O-26 bis O-28, vom Product Owner am 2026-12-09 bestaetigt, in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
+Einzelheiten in [VIEWER.md](VIEWER.md#wall-panel). Die eigenstaendige
+Ansicht ist unter `BASE_PATH/wall-panel` integriert und automatisch
+getestet (Go-Handler, Sprachen, Rollen; Skript mit `node --test` fuer
+Wiederaufnahme, Sitzungsende und Zeitplaene). `GET /api/scheduler/timezones`
+ist fuer den Viewer freigegeben; naechste Zeitplaene werden in der
+Zeitzone des Zeitplaners berechnet. Offen bis zum Abschluss: Abnahme W02
+in Safari auf einem echten iPad und W03 im Dauerbetrieb.
 
 - Bestehendes Erscheinungsbild und rein lesenden Umfang erhalten;
   normale Keycloak-Anmeldung und die bestehenden GUI-Rollen verwenden.

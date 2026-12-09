@@ -61,6 +61,8 @@ func TestAPIPermissionAllowlist(t *testing.T) {
 		{http.MethodGet, "/api/runs/7", false, true},
 		{http.MethodDelete, "/api/runs/7", false, false},
 		{http.MethodGet, "/api/runs/007", false, false},
+		{http.MethodGet, "/api/scheduler/timezones", false, true},
+		{http.MethodPost, "/api/scheduler/timezones", false, false},
 		{http.MethodGet, "/api/settings/config/extra", false, false},
 		{http.MethodGet, "/api/settings/config/", false, false},
 		{http.MethodGet, "/api/zones/0", false, false},
