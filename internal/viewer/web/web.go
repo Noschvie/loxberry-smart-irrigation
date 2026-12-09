@@ -8,8 +8,7 @@
 // Plan step 2 (docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md, 4.2) provides the
 // skeleton: routes in the root and below the base path, /healthz, the app
 // shell with navigation, user menu, theme and language, embedded assets and
-// localized error pages. The views themselves are placeholders until their
-// plan step.
+// localized error pages. Views are added in their respective plan steps.
 package web
 
 import (
@@ -175,6 +174,10 @@ func (h *handler) view(p Page) http.HandlerFunc {
 		id := identityFrom(r.Context())
 		if p.AdminOnly && !id.IsAdmin() {
 			h.renderError(w, r, http.StatusForbidden, "error.forbidden", id)
+			return
+		}
+		if p.Key == "wallpanel" {
+			h.render(w, r, http.StatusOK, WallPanel(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
 		}
 		h.render(w, r, http.StatusOK, PlaceholderPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p))

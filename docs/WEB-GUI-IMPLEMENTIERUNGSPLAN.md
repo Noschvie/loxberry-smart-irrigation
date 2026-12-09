@@ -310,6 +310,11 @@ Admin-Berechtigung nutzbar ist.
 
 ### 4.9 Wall-Panel integrieren
 
+**Stand: in Arbeit.** Die eigenstaendige Ansicht ist im Viewer integriert;
+die Safari-Abnahme auf einem echten iPad und die Gesamtabnahme stehen noch
+aus. Naechste Zeitplaene sind als Naeherung in Browserzeit gekennzeichnet,
+da der optionale Zeitzonen-Endpunkt noch nicht freigegeben ist.
+
 - Bestehendes Erscheinungsbild und rein lesenden Umfang erhalten;
   normale Keycloak-Anmeldung und die bestehenden GUI-Rollen verwenden.
 - REST und WebSocket auf den geschuetzten Viewer-Einstieg und `BASE_PATH`

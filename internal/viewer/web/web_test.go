@@ -150,6 +150,9 @@ func TestShellForAdmin(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, fixed{admin})
 		for _, p := range pages {
+			if p.Key == "wallpanel" {
+				continue
+			}
 			res := get(t, h, base+p.Path)
 			if res.code != http.StatusOK {
 				t.Fatalf("%s%s: %d", base, p.Path, res.code)

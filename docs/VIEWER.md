@@ -55,12 +55,17 @@ WebSocket-Anbindung, #51)**:
   Dateisystem); die CI baut es fuer `linux/amd64` und `linux/arm64` und prueft
   Start, Konfigurationsfehler und Healthcheck.
 
-Die Ansichten selbst sind weiterhin Platzhalter, die ihren Planschritt
-nennen. Sie nutzen die Backend-Anbindung ab Schritt 6; die Darstellung der
-Live-Daten und die Wiederaufnahme nach Verbindungsabbruch werden dort und in
-Schritt 11 abgenommen.
+Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
+unter `BASE_PATH/wall-panel` integriert. Es verwendet die Viewer-REST- und
+WebSocket-Eingaenge und synchronisiert sich nach Verbindungsabbruch oder
+Ruhezustand erneut. Ein Sitzungsende verbirgt die Daten und verlangt eine
+erneute Anmeldung. Die angezeigten naechsten Zeitplaene sind als Naeherung
+in Browserzeit gekennzeichnet: Die Zeitzone des Schedulers ist unbekannt,
+solange der optionale Zeitzonen-Endpunkt nicht fuer den Viewer freigegeben ist.
+Die Abnahme auf einem echten iPad steht noch aus. Die uebrigen Fachansichten
+sind weiterhin Platzhalter.
 
-Noch nicht enthalten: vollstaendiges Design (5), Fachansichten (6 bis 9),
+Noch nicht enthalten: vollstaendiges Design (5), Fachansichten (6 bis 8),
 Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
 (10, O-17).
 
@@ -210,6 +215,7 @@ internen Backend-Port; die neue GUI benoetigt ihn nicht.
 ```sh
 go generate ./internal/viewer/...   # templ-Dateien neu erzeugen (Ergebnis einchecken)
 go test ./cmd/viewer ./internal/viewer/...
+node --test test/viewer/wall-panel.test.js
 go build -o viewer ./cmd/viewer
 
 IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/home \
