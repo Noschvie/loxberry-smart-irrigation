@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Package actuator switches zone valves: Loxone over HTTP, Tasmota over MQTT
 // with device feedback and generic MQTT (plan 5.4, BE-02, E-03). Every

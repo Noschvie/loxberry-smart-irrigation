@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Noschvie
+# Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 """Prepare the probe run of the Go backend (plan 5.9).
 
 Makes a consistent copy of the productive database and configuration for a

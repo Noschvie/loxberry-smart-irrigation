@@ -212,14 +212,14 @@ jobs:
             org.opencontainers.image.title=loxberry-smart-irrigation
             org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT (Go backend irrigationd)
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.licenses=MIT
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.version=${{ matrix.version }}
             org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
           annotations: |
             index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             index:org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT (Go backend irrigationd)
-            index:org.opencontainers.image.licenses=MIT
+            index:org.opencontainers.image.licenses=AGPL-3.0-or-later
       - name: Check the pushed image
         if: github.event_name != 'pull_request'
         env:

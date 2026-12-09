@@ -1,9 +1,15 @@
-# 🌱 Smart Irrigation System
+# 🌱 Smart Irrigation Service
 
-Modern web-based irrigation control for Loxone with MQTT integration, weather control and automatic scheduling.
+Web-based irrigation control for Loxone, Tasmota and MQTT with weather control and automatic scheduling.
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
-![Node.js](https://img.shields.io/badge/Node.js-14%2B-brightgreen)
+The backend is written in Go (`cmd/irrigationd`) and published as a multi-arch
+container image (`linux/amd64`, `linux/arm64`). The former Node.js backend
+(3.0.0) is frozen and only kept as the reference of the API conformance tests;
+see [docs/GO-BACKEND.md](docs/GO-BACKEND.md) and
+[docs/UMSTELLUNG.md](docs/UMSTELLUNG.md).
+
+![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)
+![Go](https://img.shields.io/badge/Go-1.27-00ADD8)
 
 ## Features
 
@@ -21,16 +27,17 @@ Modern web-based irrigation control for Loxone with MQTT integration, weather co
 
 ## Requirements
 
-- Loxone Miniserver (Gen1/Gen2/Go)
-- Network access to Miniserver
+- Docker with Compose
+- Loxone Miniserver (Gen1/Gen2/Go), Tasmota devices or a generic MQTT broker
 
 ## Quick Installation
 
-### 3. Create Configuration
+### 1. Create Configuration
 
 ```bash
-cp config/config.example.json config/config.json
-nano config/config.json
+mkdir -p volumes/data volumes/config
+cp config/config.example.json volumes/config/config.json
+nano volumes/config/config.json
 ```
 
 Adjust:
@@ -39,11 +46,26 @@ Adjust:
 - Required for automatic irrigation: weather provider, location, rain threshold and minimum temperature
 - Optional: MQTT broker details
 
-### 4. Initialize Database
+### 2. Start the service
+
+```bash
+sudo chown -R 10001:10001 volumes/data volumes/config
+docker compose up -d
+```
+
+`docker-compose.yml` starts the image
+`ghcr.io/noschvie/loxberry-smart-irrigation:latest`. To pin a release, set
+`IRRIGATION_IMAGE_TAG` in a `.env` next to it, e.g.
+`IRRIGATION_IMAGE_TAG=2026.12.09`. Releases are date versions
+(`vYYYY.MM.DD`), see [docs/RELEASE.md](docs/RELEASE.md). Operating parameters
+are environment variables `IRRIGATION_*`, see
+[docs/GO-BACKEND.md](docs/GO-BACKEND.md).
+
+### 3. Initialize Database
 
 The database will be created automatically on first start.
 
-### 6. Run Setup Wizard
+### 4. Run Setup Wizard
 
 Open in the browser:
 
@@ -270,22 +292,17 @@ Upload the required files to the Tasmota device's file system and ensure the cor
 ### Repository Structure
 
 ```
-smartirrigation/
-├── bin/
-│   └── server.js           # Main server
-├── config/
-│   ├── config.json         # Your configuration (not in Git)
-│   └── config.example.json # Example configuration
-├── data/
-│   └── irrigation.db       # SQLite database (not in Git)
-├── webfrontend/html/
-│   ├── index.html          # Main app
-│   ├── setup.html          # Setup wizard
-│   ├── logs.html           # Log viewer
-│   └── help.html           # Documentation
-├── backups/                # Backup directory
-├── package.json
-└── README.md
+cmd/irrigationd/      Go backend (entry point, wiring)
+internal/             Go packages (api, control, scheduler, weather, mqtt, store, ...)
+webfrontend/          Web GUI, wall panel and OpenAPI specification (embedded)
+config/               Example configuration
+test/conformance/     API conformance tests (Go backend and Node reference)
+test/devicesim/       Device simulator (Loxone, Tasmota, MQTT, weather services)
+tools/                Database anonymisation and probe-run tools
+deploy/probe/         Probe-run setup
+docs/                 Plans, specifications and operations (German)
+src/                  Frozen Node.js backend 3.0.0 (test reference only)
+Tasmota/              Berry scripts for the Tasmota controller
 ```
 
 ### Contribution
@@ -297,7 +314,7 @@ smartirrigation/
 
 ## Support
 
-- **GitHub Issues:** https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation/issues
+- **GitHub Issues:** https://github.com/Noschvie/loxberry-smart-irrigation/issues
 - **Documentation:** See `/help.html` in web app
 
 ## Changelog
@@ -306,27 +323,13 @@ See [CHANGELOG.md](./CHANGELOG.md) for detailed history of all versions and feat
 
 ## License
 
-MIT License
+Copyright (c) 2026 Noschvie
 
-Copyright (c) 2025 LB Community
+Smart Irrigation Service is licensed under the GNU Affero General Public
+License v3.0 or later (`AGPL-3.0-or-later`), see [LICENSE](./LICENSE).
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Releases up to 3.0.0 (Node.js backend) were published under the MIT License,
+"Copyright (c) 2025 LB Community"; those releases stay under MIT.
 
 ## Credits
 

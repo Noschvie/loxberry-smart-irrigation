@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// SPDX-FileCopyrightText: 2026 Noschvie
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 /**
  * Update CHANGELOG.md for a release: move the "Unreleased" section to a dated version.
