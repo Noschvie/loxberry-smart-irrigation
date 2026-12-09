@@ -11,6 +11,8 @@ backend) used [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v2026.12.09] - 2026-12-09
+
 Erstes Release mit dem Go-Backend, als Datumsversion `vYYYY.MM.DD` (statt
 des frueher geplanten 4.0.0). Releases entstehen nur per Workflow aus
 `development`; der Workflow verschiebt diesen Abschnitt dabei unter die
