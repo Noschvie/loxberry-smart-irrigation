@@ -402,31 +402,6 @@ Standardbibliothek ersetzt `node-cron`. Alle Zeiten gelten in
 `IRRIGATION_TIMEZONE`, auch der Daily-Check (im Node-Backend ohne
 Zeitzonenoption).
 
-**Zeitzonen-Lesezugriff (BE-10, Schritt 5.8).**
-`GET /api/scheduler/timezones` liefert additiv
-`{"success":true,"weekly_schedules":"Europe/Vienna","daily_check":"Europe/Vienna"}`.
-Die beiden Felder kommen getrennt aus den tatsaechlich verwendeten
-Scheduler-Locations, nicht aus Browser-Lokalzeit oder einer erneuten
-Auswertung der Umgebung. Aktuell sind beide gemaess E-08 gleich; der
-Lesezugriff vereinheitlicht keine Zonen und aendert keine DST-Regel.
-Auch bei deaktivierten Auftraegen bleiben ihre Zeitzonen lesbar.
-Fehlt die Information oder ist keine IANA-Kennung ermittelbar (etwa nur
-`Local` oder ein unbenannter fester Offset), ist das jeweilige Feld `null`;
-kein Rueckfall auf UTC, Server- oder Browserzeit.
-
-`success` bestaetigt nur den Abruf, nicht einen Bewaesserungslauf.
-Es gibt keinen naechsten Lauf oder Laufstatus in dieser Antwort.
-Ein Client muss Uhrzeit und Wochentage in der jeweiligen Scheduler-Zone
-interpretieren; eine daraus abgeleitete Anzeige ist nur ein **geplanter
-Termin**, nie eine Ausfuehrungszusage. Eine IANA-Zone bleibt ueber Sommer
-und Winter dieselbe, ihr UTC-Offset nicht. Das eingefrorene Node-Backend
-liefert fuer diesen zusaetzlichen Endpunkt 404; das bedeutet fehlende
-Metadaten. Die bestehende alte GUI nutzt den neuen Endpunkt noch nicht.
-Vertrag: [API.md](API.md), [OpenAPI](../webfrontend/docs/openapi.yaml);
-Abdeckung: `TestSchedulerTimezones`, `TestDailyNextAcrossTimezones`,
-`TestAutomationsReload` (Lesezugriff aendert keine Jobs/Termine) und
-`TestServe` (Verdrahtung mit `IRRIGATION_TIMEZONE`).
-
 | Auftrag | Zeit | Wirkung |
 |---|---|---|
 | Zeitplan `schedule_<id>` | Uhrzeit und Wochentage des Zeitplans | startet die Sequenz als Lauf `schedule` (Historie `schedule`/`schedule_<id>`); nicht unter Wintersperre, nicht wenn das Wetter es verbietet |
@@ -453,6 +428,33 @@ Beispiel fuer `Europe/Vienna` im Jahr 2027:
 An allen anderen Tagen laeuft jeder Termin genau zur eingestellten Uhrzeit.
 Wer Umstellungsnaechte vermeiden will, legt Zeitplaene ausserhalb von
 02:00 bis 02:59 an.
+
+**Zeitzonen-Lesezugriff (BE-10, Schritt 5.8).**
+`GET /api/scheduler/timezones` liefert additiv
+`{"success":true,"weekly_schedules":"Europe/Vienna","daily_check":"Europe/Vienna"}`.
+Die beiden Felder kommen getrennt aus den tatsaechlich verwendeten
+Scheduler-Locations, nicht aus Browser-Lokalzeit oder einer erneuten
+Auswertung der Umgebung. Aktuell sind beide gemaess E-08 gleich; der
+Lesezugriff vereinheitlicht keine Zonen und aendert keine DST-Regel.
+Auch bei deaktivierten Auftraegen bleiben ihre Zeitzonen lesbar.
+Fehlt die Information oder ist keine IANA-Kennung ermittelbar (etwa nur
+`Local` oder ein unbenannter fester Offset), ist das jeweilige Feld `null`;
+kein Rueckfall auf UTC, Server- oder Browserzeit.
+
+`success` bestaetigt nur den Abruf, nicht einen Bewaesserungslauf.
+Es gibt keinen naechsten Lauf oder Laufstatus in dieser Antwort.
+Ein Client muss Uhrzeit und Wochentage in der jeweiligen Scheduler-Zone
+interpretieren; eine daraus abgeleitete Anzeige ist nur ein **geplanter
+Termin**, nie eine Ausfuehrungszusage. Eine IANA-Zone bleibt ueber Sommer
+und Winter dieselbe, ihr UTC-Offset nicht. Das eingefrorene Node-Backend
+liefert fuer diesen zusaetzlichen Endpunkt 404; das bedeutet fehlende
+Metadaten. Die bestehende alte GUI nutzt den neuen Endpunkt noch nicht.
+Vertrag: [API.md](API.md), [OpenAPI](../webfrontend/docs/openapi.yaml);
+Abdeckung: `TestSchedulerTimezones`, `TestDailyNextAcrossTimezones`,
+`TestAutomationsReload` (Lesezugriff aendert keine Jobs/Termine) und
+`TestServe` (Verdrahtung mit `IRRIGATION_TIMEZONE`); Konformitaet:
+`TestSchedulerTimezones` (Go: beide Felder `Europe/Vienna`; Node:
+erwartete Abweichung BE-10-SCHEDULER-TIMEZONES, 404).
 
 **Daily-Check.** Wintersperre: kein Lauf, Grund `Wintersperre aktiv`.
 Sonst Sequenzmodus (konfigurierte Sequenz als Lauf `daily_check`) oder

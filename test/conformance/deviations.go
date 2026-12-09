@@ -90,6 +90,12 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-10-SCHEDULER-TIMEZONES", Issue: "BE-10 (#10)",
+		Summary:  "GET /scheduler/timezones does not exist (404): the effective scheduler time zones are not readable",
+		Target:   "200 with weekly_schedules and daily_check as IANA identifiers (null if unknown)",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "NEW-01-TASMOTA-SUBSCRIBE", Issue: "new finding, no BE item yet",
 		Summary:  "Tasmota feedback topics are subscribed only for devices known at MQTT connect; a device added later gets no feedback until the MQTT connection restarts",
 		Target:   "feedback of a new Tasmota device is processed immediately",
