@@ -310,7 +310,7 @@ Admin-Berechtigung nutzbar ist.
 
 ### 4.9 Wall-Panel integrieren
 
-**Stand: in Arbeit (#52).** Festlegungen O-26 bis O-28 in
+**Stand: in Arbeit (#52).** Festlegungen O-26 bis O-28, vom Product Owner am 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Einzelheiten in [VIEWER.md](VIEWER.md#wall-panel). Die eigenstaendige
 Ansicht ist unter `BASE_PATH/wall-panel` integriert und automatisch

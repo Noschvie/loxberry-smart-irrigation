@@ -209,7 +209,7 @@ internen Backend-Port; die neue GUI benoetigt ihn nicht.
 
 ## Wall-Panel
 
-Schritt 9 (#52), Festlegungen O-26 bis O-28 in
+Schritt 9 (#52), vom Product Owner am 2026-12-09 bestaetigte Festlegungen O-26 bis O-28 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Gestaltung nach [6.4](WEB-GUI-SPEZIFIKATION.md#64-wall-panel).
 
