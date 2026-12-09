@@ -409,7 +409,16 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
 ### 5.8 Additive Erweiterungen
 
 - Prognosezeitraum und Verfuegbarkeit kennzeichnen, ohne das bestehende
-  Zahlenarray zu ersetzen (BE-09).
+  Zahlenarray zu ersetzen (BE-09). Umgesetzt (2026-12-09, vom Nutzer
+  freigegeben): `forecast.dailyPeriods` mit `start`, `end`, `kind`
+  (`rolling_24h`), `hours`, `available` und `rainProbability` (`null` ohne
+  Wert) je Wert von `daily`; `dailyForecast[].precipitationProbabilityMax`;
+  Open-Meteo fragt einen Tag mehr ab, damit alle vier Fenster voll sind;
+  OpenWeatherMap ruft mindestens drei Tage ab und bildet drei echte
+  Fenster, die Bestandswerte kommen weiter nur aus dem konfigurierten
+  Zeitraum. `daily` und die wetterbedingte Sperre bleiben unveraendert.
+  Einzelheiten und Begruendungen in [GO-BACKEND.md](GO-BACKEND.md),
+  "Regenwahrscheinlichkeiten im Detail".
 - Effektive Zeitzonen fuer Wochenzeitplaene und Daily-Check lesbar machen (BE-10).
 - Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
   bereitstellen, in SQLite gespeichert und nach WebSocket-Reconnect und

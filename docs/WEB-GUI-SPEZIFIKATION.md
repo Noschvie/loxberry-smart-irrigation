@@ -224,6 +224,16 @@ die Backendwerte sind nicht bei jedem Provider echte Kalendertagesprognosen.
 OpenWeatherMap liefert fuer die beiden letzten Werte Platzhalter `0`, keine
 nachgewiesene Regenwahrscheinlichkeit von 0 %. Siehe BE-09.
 
+Das Go-Backend liefert dazu `forecast.dailyPeriods` (BE-09): je Wert von
+`forecast.daily` ein Fenster mit `start`, `end`, `hours`, `available` und
+`rainProbability`. Der Viewer zeigt, wenn das Feld vorhanden ist, die Werte
+daraus: `available:false` bzw. `rainProbability:null` als "keine Angabe",
+nicht als 0 %; ein Fenster mit `hours` unter 24 als unvollstaendig. Die
+Beschriftung nennt rollierende 24 Stunden ab `start` (z. B. "naechste
+24 h", "24-48 h"), keine Kalendertage. Fuer Kalendertage steht
+`dailyForecast[].precipitationProbabilityMax` (nur Open-Meteo, sonst `null`)
+bereit. Ohne `dailyPeriods` (Node-Backend) gilt der Hinweis oben.
+
 Regenwarnung bei
 `forecast.rainAmountForecastMm >= weather.rain.thresholdMm`.
 Legacy-Fallbacks: `forecast.rainAmountNext24h` bzw.

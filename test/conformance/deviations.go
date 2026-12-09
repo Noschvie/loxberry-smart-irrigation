@@ -84,6 +84,12 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-09-DAILY-PERIODS", Issue: "BE-09 (#9)",
+		Summary:  "forecast.daily only: no period, coverage or availability; OpenWeatherMap placeholders 0 look like real 0 %",
+		Target:   "forecast.dailyPeriods with start, end, kind, hours, available and rainProbability (null without values); dailyForecast[].precipitationProbabilityMax",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "NEW-01-TASMOTA-SUBSCRIBE", Issue: "new finding, no BE item yet",
 		Summary:  "Tasmota feedback topics are subscribed only for devices known at MQTT connect; a device added later gets no feedback until the MQTT connection restarts",
 		Target:   "feedback of a new Tasmota device is processed immediately",

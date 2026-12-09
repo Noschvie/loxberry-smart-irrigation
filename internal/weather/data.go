@@ -11,6 +11,7 @@ package weather
 import (
 	"math"
 	"strconv"
+	"time"
 )
 
 // Providers.
@@ -46,12 +47,56 @@ type Current struct {
 
 // Forecast is the rain forecast; RainAmountForecastMm over the configured
 // number of days is the basis of the decision.
+//
+// Daily is the legacy array of rain probabilities: rolling 24-hour windows,
+// not calendar days, and a missing value is 0 (OpenWeatherMap: the maximum
+// of the whole fetched period followed by the placeholders 0, 0).
+// DailyPeriods (BE-09) describes the same windows with period, coverage and
+// availability; entry i belongs to Daily[i].
 type Forecast struct {
 	RainProbability      float64   `json:"rainProbability"`
 	WillRain             bool      `json:"willRain"`
 	RainAmountNext24h    float64   `json:"rainAmountNext24h"`
 	RainAmountForecastMm float64   `json:"rainAmountForecastMm"`
 	Daily                []float64 `json:"daily"`
+	DailyPeriods         []Period  `json:"dailyPeriods"`
+}
+
+// Period kinds.
+const (
+	// KindRolling24h is a window of 24 hours from its start, not a
+	// calendar day.
+	KindRolling24h = "rolling_24h"
+)
+
+// Period is one window of the rain probability forecast (BE-09). Start and
+// End are RFC 3339 times with offset, End exclusive. Hours counts the hours
+// of the window that the provider delivered a probability for (OpenWeatherMap:
+// 3 per entry). Without any value the window is not Available and
+// RainProbability is null; it is never reported as 0 %.
+type Period struct {
+	Start           string   `json:"start"`
+	End             string   `json:"end"`
+	Kind            string   `json:"kind"`
+	Hours           int      `json:"hours"`
+	Available       bool     `json:"available"`
+	RainProbability *float64 `json:"rainProbability"`
+}
+
+const periodLayout = "2006-01-02T15:04:05Z07:00"
+
+func newPeriod(start time.Time, hours int, maxProb float64, loc *time.Location) Period {
+	p := Period{
+		Start: start.In(loc).Format(periodLayout),
+		End:   start.Add(24 * time.Hour).In(loc).Format(periodLayout),
+		Kind:  KindRolling24h,
+		Hours: hours,
+	}
+	if hours > 0 {
+		v := roundJS(maxProb)
+		p.Available, p.RainProbability = true, &v
+	}
+	return p
 }
 
 // History is the rain of the past days (Open-Meteo).
@@ -81,6 +126,9 @@ type Day struct {
 	WindSpeedMax  float64 `json:"windSpeedMax"`
 	WeatherCode   int     `json:"weatherCode"`
 	Emoji         string  `json:"emoji"`
+	// PrecipitationProbabilityMax is the highest rain probability of the
+	// calendar day (BE-09); null if the provider has no value.
+	PrecipitationProbabilityMax *float64 `json:"precipitationProbabilityMax"`
 }
 
 // roundJS is JavaScript Math.round: halves round towards +Inf.

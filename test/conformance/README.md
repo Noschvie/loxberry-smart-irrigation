@@ -175,6 +175,7 @@ Zielverhalten.
 | BE-02-MQTT-NOT-CONNECTED | BE-02, E-03 | generische MQTT-Zone bei getrennter MQTT-Verbindung: nichts gesendet, 200 `success:true` | 502 `success:false`, Zone inaktiv |
 | BE-02-STOP-ALL-FAIL | BE-02 | Globalstopp bei Loxone-Fehler: 200 `success:true`, Fehler nicht gemeldet | 502 `success:false` mit `failed_zones` |
 | BE-02-WS-ZONE-ERROR | BE-02 | Schaltfehler erreichen WebSocket-Clients nicht | Ereignis `zone_error` mit Zone, Phase, Fehler und Lauf |
+| BE-09-DAILY-PERIODS | BE-09 | nur `forecast.daily`: kein Zeitraum, keine Abdeckung, keine Verfuegbarkeit; Platzhalter `0` von OpenWeatherMap sehen wie echte 0 % aus | `forecast.dailyPeriods` mit `start`, `end`, `kind`, `hours`, `available`, `rainProbability` (`null` ohne Werte); `dailyForecast[].precipitationProbabilityMax` |
 | BE-03-CREATE | BE-03 | `POST /zones` ignoriert `control_method`, legt `tasmota` ohne Topic an | Steuerungsart und Ziel werden gespeichert |
 | BE-03-INVALID | BE-03, E-05 | `POST /zones` ohne Namen: 500 mit SQLite-Fehlertext | 400 |
 | E-05-NO-METHOD | E-05 | `POST /zones` ohne Steuerungsart legt eine Zone an | 400 |

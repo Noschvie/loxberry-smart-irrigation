@@ -5,6 +5,7 @@ package weather
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +24,7 @@ type fakeProviders struct {
 	mu       sync.Mutex
 	fail     bool
 	requests []string
+	files    map[string][]byte // replaces a file of testdata
 }
 
 func (f *fakeProviders) handler(t *testing.T) http.Handler {
@@ -53,9 +55,14 @@ func (f *fakeProviders) handler(t *testing.T) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		b, err := os.ReadFile("testdata/" + file)
-		if err != nil {
-			t.Fatal(err)
+		f.mu.Lock()
+		b, ok := f.files[file]
+		f.mu.Unlock()
+		if !ok {
+			var err error
+			if b, err = os.ReadFile("testdata/" + file); err != nil {
+				t.Fatal(err)
+			}
 		}
 		_, _ = w.Write(b)
 	})
@@ -107,7 +114,8 @@ func TestOpenMeteoParse(t *testing.T) {
 	if d == nil {
 		t.Fatalf("no data: %+v", s.Status())
 	}
-	if !strings.Contains(fp.requests[0], "forecast_days=4") || !strings.Contains(fp.requests[0], "past_days=2") {
+	if !strings.Contains(fp.requests[0], "forecast_days=5") || !strings.Contains(fp.requests[0], "past_days=2") ||
+		!strings.Contains(fp.requests[0], "precipitation_probability_max") {
 		t.Errorf("request %s", fp.requests[0])
 	}
 	c := d.Current
@@ -156,7 +164,7 @@ func TestOpenMeteoForecastDays(t *testing.T) {
 	if d == nil {
 		t.Fatal("no data")
 	}
-	if !strings.Contains(fp.requests[0], "forecast_days=4") {
+	if !strings.Contains(fp.requests[0], "forecast_days=5") {
 		t.Errorf("request %s", fp.requests[0])
 	}
 	// Two days from now: the rain of today and tomorrow 03:00 (2.0 mm),
@@ -172,7 +180,7 @@ func TestOpenWeatherMapParse(t *testing.T) {
 	if d == nil {
 		t.Fatalf("no data: %+v", s.Status())
 	}
-	if !strings.Contains(fp.requests[1], "cnt=8") || !strings.Contains(fp.requests[1], "appid=secret-key") {
+	if !strings.Contains(fp.requests[1], "cnt=24") || !strings.Contains(fp.requests[1], "appid=secret-key") {
 		t.Errorf("forecast request %s", fp.requests[1])
 	}
 	c := d.Current
@@ -361,5 +369,211 @@ func TestTest(t *testing.T) {
 		if _, err := s.Test(ctx, w); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// --- BE-09: periods of the rain probabilities ---
+
+func fptr(v float64) *float64 { return &v }
+
+func checkPeriods(t *testing.T, got []Period, want []Period) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("dailyPeriods %+v, want %d entries", got, len(want))
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if w.Kind == "" {
+			w.Kind = KindRolling24h
+		}
+		same := g.Start == w.Start && g.End == w.End && g.Kind == w.Kind && g.Hours == w.Hours && g.Available == w.Available &&
+			(g.RainProbability == nil) == (w.RainProbability == nil) &&
+			(g.RainProbability == nil || *g.RainProbability == *w.RainProbability)
+		if !same {
+			t.Errorf("dailyPeriods[%d] = %s, want %s", i, periodString(g), periodString(w))
+		}
+	}
+}
+
+func periodString(p Period) string {
+	b, _ := json.Marshal(p)
+	return string(b)
+}
+
+func TestOpenMeteoDailyPeriods(t *testing.T) {
+	s, _, _, _ := newTestService(t, config(OpenMeteo))
+	d := s.Fetch(context.Background())
+	if d == nil {
+		t.Fatalf("no data: %+v", s.Status())
+	}
+	// From 12:00: three full windows, the fourth ends with the answer
+	// after 12 hours.
+	checkPeriods(t, d.Forecast.DailyPeriods, []Period{
+		{Start: "2026-06-10T12:00:00+02:00", End: "2026-06-11T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(70)},
+		{Start: "2026-06-11T12:00:00+02:00", End: "2026-06-12T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(40)},
+		{Start: "2026-06-12T12:00:00+02:00", End: "2026-06-13T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(5)},
+		{Start: "2026-06-13T12:00:00+02:00", End: "2026-06-14T12:00:00+02:00", Hours: 12, Available: true, RainProbability: fptr(5)},
+	})
+	days := *d.DailyForecast
+	var probs []any
+	for _, day := range days {
+		if day.PrecipitationProbabilityMax == nil {
+			probs = append(probs, nil)
+		} else {
+			probs = append(probs, *day.PrecipitationProbabilityMax)
+		}
+	}
+	if fmt.Sprint(probs) != "[70 40 <nil> 5]" {
+		t.Errorf("dailyForecast precipitationProbabilityMax %v", probs)
+	}
+	b, _ := json.Marshal(d)
+	for _, k := range []string{`"dailyPeriods":[{"start":"2026-06-10T12:00:00+02:00"`, `"precipitationProbabilityMax":null`} {
+		if !strings.Contains(string(b), k) {
+			t.Errorf("JSON lacks %s", k)
+		}
+	}
+}
+
+// openMeteoAnswer builds an Open-Meteo answer from local midnight of day
+// in steps of one hour (UTC), as with timezone=auto: the local times repeat
+// or skip an hour at a DST change. prob gives the probability of hour i
+// (nil: missing).
+func openMeteoAnswer(t *testing.T, day time.Time, hours int, prob func(i int) *float64) []byte {
+	t.Helper()
+	loc := day.Location()
+	times := make([]string, hours)
+	probs := make([]*float64, hours)
+	precip := make([]float64, hours)
+	for i := range hours {
+		times[i] = day.Add(time.Duration(i) * time.Hour).In(loc).Format("2006-01-02T15:04")
+		probs[i] = prob(i)
+	}
+	var dates []string
+	for d := day; d.Before(day.Add(time.Duration(hours) * time.Hour)); d = d.AddDate(0, 0, 1) {
+		dates = append(dates, d.Format("2006-01-02"))
+	}
+	_, off := day.Zone()
+	b, err := json.Marshal(map[string]any{
+		"timezone": loc.String(), "utc_offset_seconds": off,
+		"current": map[string]any{"weather_code": 1, "temperature_2m": 15, "relative_humidity_2m": 50, "wind_speed_10m": 3},
+		"hourly": map[string]any{"time": times, "precipitation": precip, "precipitation_probability": probs,
+			"weather_code": precip, "temperature_2m": precip, "relative_humidity_2m": precip, "wind_speed_10m": precip},
+		"daily": map[string]any{"time": dates},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestOpenMeteoPeriodWithoutValues(t *testing.T) {
+	s, fp, now, _ := newTestService(t, config(OpenMeteo))
+	loc := s.Location
+	day := time.Date(2026, 6, 8, 0, 0, 0, 0, loc)
+	*now = time.Date(2026, 6, 10, 12, 0, 0, 0, loc)
+	// No probabilities in the second window, and the answer ends with the
+	// third: the fourth window has no entries at all.
+	fp.files = map[string][]byte{"open-meteo.json": openMeteoAnswer(t, day, 48+12+24*3, func(i int) *float64 {
+		if i >= 84 && i < 108 {
+			return nil
+		}
+		return fptr(20)
+	})}
+	d := s.Fetch(context.Background())
+	if d == nil {
+		t.Fatalf("no data: %+v", s.Status())
+	}
+	checkPeriods(t, d.Forecast.DailyPeriods, []Period{
+		{Start: "2026-06-10T12:00:00+02:00", End: "2026-06-11T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(20)},
+		{Start: "2026-06-11T12:00:00+02:00", End: "2026-06-12T12:00:00+02:00"},
+		{Start: "2026-06-12T12:00:00+02:00", End: "2026-06-13T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(20)},
+		{Start: "2026-06-13T12:00:00+02:00", End: "2026-06-14T12:00:00+02:00"},
+	})
+	// The legacy array keeps 0 for a missing value.
+	if want := []float64{20, 0, 20, 0}; !equal(d.Forecast.Daily, want) {
+		t.Errorf("daily %v, want %v", d.Forecast.Daily, want)
+	}
+	b, _ := json.Marshal(d.Forecast.DailyPeriods[1])
+	if !strings.Contains(string(b), `"available":false,"rainProbability":null`) {
+		t.Errorf("JSON %s", b)
+	}
+}
+
+func TestOpenMeteoPeriodsAcrossDST(t *testing.T) {
+	s, fp, now, _ := newTestService(t, config(OpenMeteo))
+	loc := s.Location
+	// Summer time ends on 2026-10-25 at 03:00 local time.
+	day := time.Date(2026, 10, 22, 0, 0, 0, 0, loc)
+	*now = time.Date(2026, 10, 24, 12, 0, 0, 0, loc)
+	fp.files = map[string][]byte{"open-meteo.json": openMeteoAnswer(t, day, 7*24, func(i int) *float64 { return fptr(float64(i % 50)) })}
+	d := s.Fetch(context.Background())
+	if d == nil {
+		t.Fatalf("no data: %+v", s.Status())
+	}
+	p := d.Forecast.DailyPeriods
+	if len(p) != 4 || p[0].Start != "2026-10-24T12:00:00+02:00" || p[0].End != "2026-10-25T11:00:00+01:00" ||
+		p[1].Start != "2026-10-25T11:00:00+01:00" || p[0].Hours != 24 || p[3].Hours != 24 {
+		t.Errorf("dailyPeriods %+v", p)
+	}
+	for i := range p {
+		if !p[i].Available || *p[i].RainProbability != d.Forecast.Daily[i] {
+			t.Errorf("dailyPeriods[%d] %s, daily %v", i, periodString(p[i]), d.Forecast.Daily)
+		}
+	}
+}
+
+func TestOpenWeatherMapDailyPeriods(t *testing.T) {
+	s, _, _, _ := newTestService(t, config(OpenWeatherMap))
+	d := s.Fetch(context.Background())
+	if d == nil {
+		t.Fatalf("no data: %+v", s.Status())
+	}
+	// The recorded answer has 8 entries from 13:00 UTC: seven in the first
+	// window, the last one (10:00 UTC tomorrow) in the second, none in the
+	// third. The placeholders of the legacy array stay.
+	checkPeriods(t, d.Forecast.DailyPeriods, []Period{
+		{Start: "2026-06-10T12:00:00+02:00", End: "2026-06-11T12:00:00+02:00", Hours: 21, Available: true, RainProbability: fptr(65)},
+		{Start: "2026-06-11T12:00:00+02:00", End: "2026-06-12T12:00:00+02:00", Hours: 3, Available: true, RainProbability: fptr(10)},
+		{Start: "2026-06-12T12:00:00+02:00", End: "2026-06-13T12:00:00+02:00"},
+	})
+	if want := []float64{65, 0, 0}; !equal(d.Forecast.Daily, want) {
+		t.Errorf("daily %v, want %v", d.Forecast.Daily, want)
+	}
+}
+
+func TestOpenWeatherMapLegacyValuesUnchanged(t *testing.T) {
+	s, fp, _, _ := newTestService(t, config(OpenWeatherMap))
+	// 24 entries every three hours from 13:00 UTC: dry for the configured
+	// day, heavy rain after it.
+	start := time.Date(2026, 6, 10, 13, 0, 0, 0, time.UTC)
+	var list []map[string]any
+	for i := range 24 {
+		it := map[string]any{"dt": start.Add(time.Duration(3*i) * time.Hour).Unix(), "pop": 0.2,
+			"weather": []any{map[string]any{"id": 800, "main": "Clear"}}}
+		if i >= 8 {
+			it["pop"] = 0.9
+			it["rain"] = map[string]any{"3h": 5}
+			it["weather"] = []any{map[string]any{"id": 500, "main": "Rain"}}
+		}
+		list = append(list, it)
+	}
+	b, _ := json.Marshal(map[string]any{"list": list})
+	fp.files = map[string][]byte{"owm-forecast.json": b}
+	d := s.Fetch(context.Background())
+	if d == nil {
+		t.Fatalf("no data: %+v", s.Status())
+	}
+	f := d.Forecast
+	if f.RainProbability != 20 || f.WillRain || f.RainAmountNext24h != 0 || f.RainAmountForecastMm != 0 || !equal(f.Daily, []float64{20, 0, 0}) {
+		t.Errorf("legacy values use entries after the configured day: %+v", f)
+	}
+	checkPeriods(t, f.DailyPeriods, []Period{
+		{Start: "2026-06-10T12:00:00+02:00", End: "2026-06-11T12:00:00+02:00", Hours: 21, Available: true, RainProbability: fptr(20)},
+		{Start: "2026-06-11T12:00:00+02:00", End: "2026-06-12T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(90)},
+		{Start: "2026-06-12T12:00:00+02:00", End: "2026-06-13T12:00:00+02:00", Hours: 24, Available: true, RainProbability: fptr(90)},
+	})
+	if skip, detail := s.Check(context.Background()); !skip || !strings.Contains(detail, "Temperatur") {
+		// 3.5 °C < 5 °C; rain after the configured day does not count.
+		t.Errorf("Check = %v %q", skip, detail)
 	}
 }

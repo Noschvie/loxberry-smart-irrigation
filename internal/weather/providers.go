@@ -83,6 +83,7 @@ type omResponse struct {
 		TempMin       []*float64 `json:"temperature_2m_min"`
 		Precipitation []*float64 `json:"precipitation_sum"`
 		WindSpeedMax  []*float64 `json:"wind_speed_10m_max"`
+		RainProbMax   []*float64 `json:"precipitation_probability_max"`
 	} `json:"daily"`
 }
 
@@ -127,6 +128,20 @@ func maxFinite(s []*float64) float64 {
 	return m
 }
 
+// probWindow is the maximum of the present probabilities and their number.
+func probWindow(s []*float64) (float64, int) {
+	m, n := 0.0, 0
+	for _, v := range s {
+		if v != nil {
+			if n == 0 || *v > m {
+				m = *v
+			}
+			n++
+		}
+	}
+	return m, n
+}
+
 // location of the local times of the answer (timezone=auto).
 func (r omResponse) location(fallback *time.Location) *time.Location {
 	if r.Timezone != "" {
@@ -146,9 +161,12 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 	q.Set("longitude", jsNumber(st.Longitude))
 	q.Set("current", "weather_code,temperature_2m,relative_humidity_2m,wind_speed_10m")
 	q.Set("hourly", "weather_code,temperature_2m,relative_humidity_2m,wind_speed_10m,precipitation,precipitation_probability")
-	q.Set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max")
+	q.Set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,precipitation_probability_max")
 	q.Set("past_days", "2")
-	q.Set("forecast_days", fmt.Sprint(max(st.ForecastDays+1, 4)))
+	// One day more than the four rolling windows need, so that the fourth
+	// window has 24 hours at any time of day (BE-09). dailyForecast keeps
+	// the former number of days.
+	q.Set("forecast_days", fmt.Sprint(max(st.ForecastDays+1, 5)))
 	q.Set("timezone", "auto")
 	var r omResponse
 	if err := s.getJSON(ctx, s.OpenMeteoURL+"/v1/forecast?"+q.Encode(), requestTimeout, nil, &r); err != nil {
@@ -170,9 +188,16 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 	}
 
 	probs := r.Hourly.PrecipitationProbability
+	// The windows count hourly entries; Open-Meteo answers in steps of one
+	// hour, so 24 entries are 24 hours also across a DST change.
+	first, _ := time.ParseInLocation("2006-01-02T15:04", r.Hourly.Time[start], loc)
 	var rainDays [4]float64
+	periods := make([]Period, len(rainDays))
 	for d := range rainDays {
-		rainDays[d] = maxFinite(window(probs, start+24*d, start+24*(d+1)))
+		w := window(probs, start+24*d, start+24*(d+1))
+		rainDays[d] = maxFinite(w)
+		m, n := probWindow(w)
+		periods[d] = newPeriod(first.Add(time.Duration(24*d)*time.Hour), n, m, s.location())
 	}
 	precip := r.Hourly.Precipitation
 	next24 := sum(window(precip, start, start+24))
@@ -183,8 +208,9 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 
 	days := []Day{}
 	today := now.In(s.location()).Format("2006-01-02")
+	maxDays := max(st.ForecastDays+1, 4)
 	for i, date := range r.Daily.Time {
-		if date < today {
+		if date < today || len(days) == maxDays {
 			continue
 		}
 		wc, _ := at(r.Daily.WeatherCode, i)
@@ -192,6 +218,11 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 		tmax, _ := at(r.Daily.TempMax, i)
 		ps, _ := at(r.Daily.Precipitation, i)
 		wind, _ := at(r.Daily.WindSpeedMax, i)
+		var probMax *float64
+		if p, _ := at(r.Daily.RainProbMax, i); p != nil {
+			v := roundJS(*p)
+			probMax = &v
+		}
 		days = append(days, Day{
 			Date:          date,
 			TempMin:       round1(num(tmin)),
@@ -200,6 +231,8 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 			WindSpeedMax:  roundJS(num(wind)),
 			WeatherCode:   int(num(wc)),
 			Emoji:         wmo(int(num(wc))).icon,
+
+			PrecipitationProbabilityMax: probMax,
 		})
 	}
 
@@ -220,6 +253,7 @@ func (s *Service) fetchOpenMeteo(ctx context.Context, st Settings) (*Data, error
 			RainAmountNext24h:    round1(next24),
 			RainAmountForecastMm: sum(forecast),
 			Daily:                []float64{roundJS(rainDays[0]), roundJS(rainDays[1]), roundJS(rainDays[2]), roundJS(rainDays[3])},
+			DailyPeriods:         periods,
 		},
 		// As the Node backend: hours 24..47 and 0..47 of the answer, i.e.
 		// yesterday and the two past days (past_days=2).
@@ -294,7 +328,10 @@ func (s *Service) fetchOpenWeatherMap(ctx context.Context, st Settings) (*Data, 
 	if cur.Main.Temp == nil {
 		return nil, errors.New("Ungültige OpenWeatherMap-Antwort: aktuelle Temperatur fehlt")
 	}
-	q.Set("cnt", fmt.Sprint(min(st.ForecastDays*8, 40)))
+	// The legacy values use the entries of the configured days; at least
+	// three days are fetched for the three rolling windows (BE-09).
+	legacy := min(st.ForecastDays*8, 40)
+	q.Set("cnt", fmt.Sprint(max(legacy, 24)))
 	var fc owmForecast
 	if err := s.getJSON(ctx, s.OpenWeatherMapURL+"/data/2.5/forecast?"+q.Encode(), requestTimeout, nil, &fc); err != nil {
 		return nil, err
@@ -313,7 +350,7 @@ func (s *Service) fetchOpenWeatherMap(ctx context.Context, st Settings) (*Data, 
 	end := now.Add(time.Duration(st.ForecastDays) * 24 * time.Hour)
 	var maxProb, next24, total float64
 	willRain := false
-	for _, it := range fc.List {
+	for _, it := range fc.List[:min(legacy, len(fc.List))] {
 		if it.Pop != nil && *it.Pop != 0 {
 			maxProb = math.Max(maxProb, *it.Pop*100)
 		}
@@ -328,6 +365,27 @@ func (s *Service) fetchOpenWeatherMap(ctx context.Context, st Settings) (*Data, 
 				next24 += amount
 			}
 		}
+	}
+
+	// Three rolling windows from now; an entry belongs to the window of its
+	// time and stands for three hours.
+	start := now.Truncate(time.Second)
+	periods := make([]Period, 3)
+	for d := range periods {
+		from := start.Add(time.Duration(24*d) * time.Hour)
+		to := from.Add(24 * time.Hour)
+		m, n := 0.0, 0
+		for _, it := range fc.List {
+			t := time.UnixMilli(int64(*it.Dt * 1000))
+			if it.Pop == nil || t.Before(from) || !t.Before(to) {
+				continue
+			}
+			if n == 0 || *it.Pop*100 > m {
+				m = *it.Pop * 100
+			}
+			n++
+		}
+		periods[d] = newPeriod(from, min(3*n, 24), m, s.location())
 	}
 
 	c := Current{Temperature: *cur.Main.Temp, Humidity: num(cur.Main.Humidity), Icon: "❓",
@@ -354,6 +412,7 @@ func (s *Service) fetchOpenWeatherMap(ctx context.Context, st Settings) (*Data, 
 			RainAmountNext24h:    round1(next24),
 			RainAmountForecastMm: total,
 			Daily:                []float64{roundJS(maxProb), 0, 0},
+			DailyPeriods:         periods,
 		},
 		Location:  location,
 		Timestamp: isoTime(now),

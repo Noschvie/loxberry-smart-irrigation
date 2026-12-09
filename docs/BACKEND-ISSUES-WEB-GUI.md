@@ -302,6 +302,13 @@ Voraussetzung fuer die grundsaetzliche Portierung.
 
 **Beleg:** [weather.js](../src/services/weather.js).
 
+**Umsetzung im Go-Backend:** `forecast.dailyPeriods` beschreibt jeden Wert
+von `forecast.daily` mit Zeitraum, Abdeckung und Verfuegbarkeit; fehlende
+Werte sind `null`. Fuer Kalendertage gibt es
+`dailyForecast[].precipitationProbabilityMax`. `daily` behaelt seine
+Legacy-Semantik. Einzelheiten in [GO-BACKEND.md](GO-BACKEND.md),
+"Regenwahrscheinlichkeiten im Detail".
+
 ## BE-10: Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen
 
 **Problem:** Wochenzeitplaene verwenden `TZ` bzw. `Europe/Vienna`; der
