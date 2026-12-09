@@ -259,7 +259,7 @@ type run struct {
 	cancel      context.CancelFunc
 	status      RunStatus // guarded by Controller.mu
 	done        chan struct{}
-	started     bool // execution has taken over from preparation
+	started     bool // execution has taken over from preparation; guarded by Controller.mu
 	interrupted bool // active at backend shutdown
 }
 
@@ -984,7 +984,10 @@ func (c *Controller) waitStopped(ctx context.Context, runs []*run) error {
 		if r == nil {
 			continue
 		}
-		if !r.started {
+		c.mu.Lock()
+		preparing := !r.started
+		c.mu.Unlock()
+		if preparing {
 			c.finish(r)
 		}
 		select {

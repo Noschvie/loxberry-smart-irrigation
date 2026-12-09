@@ -9,15 +9,54 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Geplant als **4.0.0**, das erste Release mit dem Go-Backend. Noch nicht
+veroeffentlicht; Releases entstehen nur per Workflow aus `development`
+(siehe `docs/RELEASE.md`). Das Node-Backend bleibt auf dem Stand 3.0.0
+eingefroren und erhaelt keine Fixes mehr; alle Aenderungen unten betreffen
+das Go-Backend, sofern nicht anders angegeben.
+
 ### Changed
-- `docker-compose.yml` runs the Go backend (`ghcr.io/noschvie/loxberry-smart-irrigation`) on the directories of the Node installation; `docker-compose.node.yml` is the fallback to the frozen Node backend. Switch, probe run and fallback: `docs/UMSTELLUNG.md`.
+- ⚠️ **Backend in Go neu implementiert** (`cmd/irrigationd`, Schritte 3 bis 7 des Backend-Plans, PR #31 bis #35). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt nur noch das Go-Backend; Node-Images werden nicht mehr veroeffentlicht (`Dockerfile.node` dient nur als Testreferenz). Die REST-API laut `webfrontend/docs/openapi.yaml` und das SQLite-Schema bleiben kompatibel; alle bewussten Abweichungen stehen in `docs/GO-BACKEND.md`, Abschnitt "Abweichungen zum Node-Backend".
+- `docker-compose.yml` startet das Go-Backend auf den Verzeichnissen der Node-Installation; `docker-compose.node.yml` ist der Rueckfall auf das eingefrorene Node-Backend. Umstellung, Probelauf und Rueckfall: `docs/UMSTELLUNG.md` (PR #36).
+- Betriebsparameter nur noch ueber Umgebungsvariablen `IRRIGATION_*` (Adresse, Ports, Pfade, Zeitzone, Loglevel, Zeitlimits), Fachkonfiguration weiter in `config.json`.
+- Zeitplaene, Daily-Check, Saisonmonat und Logzeilen nutzen `IRRIGATION_TIMEZONE` (Standard `Europe/Vienna`, E-08) mit festgelegtem Verhalten bei Sommer-/Winterzeit; verpasste Termine werden nicht nachgeholt.
+- Ventilsteuerung: strenger Interlock (hoechstens ein offenes Ventil, neue Zone erst nach nachweislichem Aus), Einzelstopp einer Zone beendet den ganzen Ablauf (E-04), beim Programmende werden alle Ventile abgeschaltet.
+- Globalstopp bricht alle Ablaeufe ab, auch Daily-Check, Zeitplan und Feuchte-Automatik in der Vorbereitung; Starts waehrend eines laufenden Globalstopps ergeben 409 (BE-01, PR #37).
+- Schaltfehler beim Start/Stopp ergeben HTTP 502 mit `success:false`, die Zone bleibt inaktiv; unbestaetigte Tasmota-Befehle werden nicht als Erfolg gemeldet (BE-02, PR #38).
+- `POST /api/zones` verlangt Steuerungsart und Ziel, sonst 400 (BE-03, E-05); Zonen-, Sequenz- und Zeitplanwerte werden geprueft.
+- Saisonfaktor 0 % und unter 10 % giesst im Daily-Check-Einzelzonenmodus nicht mehr (BE-06, E-07); Feuchte-Automatik nur fuer aktivierte Zonen, nacheinander in einem Lauf.
+- `GET /api/logs` liefert einen Ringpuffer der letzten 2000 Logzeilen seit dem Start; Logging zusaetzlich ueber stdout fuer den zentralen Syslog-Dienst.
+- `POST /api/database/reset` nur mit `IRRIGATION_DATABASE_RESET=true`; Backup-Import prueft vorab und ist waehrend einer Bewaesserung gesperrt (409).
 
 ### Added
-- Handover test Node -> Go -> Node -> Go on a copy of the anonymised database (CI job `handover`).
-- `tools/prepare-probe.py`, `tools/compare-history.py` and `deploy/probe/compose.yaml` for the probe run of the Go backend.
+- Ventilzustand `valve_state` (`on`, `off`, `uncertain`) in Zonenliste und -detail und WebSocket-Event `zone_error` fuer Schaltfehler automatischer Ablaeufe (BE-02, PR #38).
+- Feuchtestatus `moisture_status` und `moisture_updated_at`: gemessene 0 % sind von fehlenden Messwerten unterscheidbar (BE-05).
+- Regenwahrscheinlichkeiten mit Zeitraum und Verfuegbarkeit: `forecast.dailyPeriods` und `dailyForecast[].precipitationProbabilityMax`, fehlende Werte als `null` statt 0 % (BE-09, PR #39).
+- `GET /api/scheduler/timezones` mit den effektiven IANA-Zeitzonen von Wochenzeitplaenen und Daily-Check (BE-10, PR #40).
+- Laufstatus und Ergebnis von Bewaesserungsablaeufen: `GET /api/runs` und `GET /api/runs/{id}` mit aktiven Laeufen und SQLite-Historie (30 Tage, hoechstens 500 abgeschlossene Laeufe); `run_id` in den Startantworten von Sequenzen und Zeitplaenen; beim Neustart noch aktive Laeufe enden als `interrupted` (BE-11, PR #41).
+- Daily-Check-Ergebnis mit `hint` je Zone und `run_id`.
+- API-Konformitaetstests gegen Node- und Go-Backend mit Geraetesimulator (Loxone, Tasmota, MQTT, Wetterdienste), OpenAPI-Pruefung, Zeittests und anonymisierter Bestandsdatenbank (`test/conformance`, `test/devicesim`, PR #24, #27, #30).
+- Uebergabetest Node -> Go -> Node -> Go auf einer Kopie der anonymisierten Datenbank (CI-Job `handover`).
+- Werkzeuge `tools/find-sensitive-data.py` und `tools/anonymize-db.py` fuer Datenbankkopien (PR #25, #26, #28) sowie `tools/prepare-probe.py`, `tools/compare-history.py` und `deploy/probe/compose.yaml` fuer den Probelauf des Go-Backends.
+- Release-, Wartungs- und Dependabot-Workflows nach pmss-Muster: Images `edge`, `sha` und `development` bei jedem Push, Release `vX.Y.Z` per manuellem Workflow (PR #29).
+
+### Fixed
+Nur im Go-Backend; das Node-Backend behaelt das alte Verhalten.
+- Speichern der Konfiguration meldet Schreibfehler statt Erfolg (BE-07).
+- MQTT-Konfiguration aus `POST /api/mqtt/config` bleibt ueber Neustarts erhalten (BE-04).
+- `POST /api/seasonal-factors/bulk` speichert atomar; ein ungueltiger Wert aendert keinen Monat (BE-08).
+- `GET /api/settings/control-methods` und `GET /api/zones/control-stats` antworten wie dokumentiert statt mit 500 bzw. 400.
+- Tasmota-Rueckmeldungen werden auch fuer nach dem MQTT-Verbindungsaufbau angelegte Geraete abonniert.
+
+### Removed
+- Workflows `docker-publish.yml` und `ci.yml` (Jest); ersetzt durch `release.yml` und `conformance.yml`.
+
+### Security
+- `gorilla/websocket` auf eine Version ohne GO-2026-6278 aktualisiert.
 
 ### Documentation
-- Added README documentation for the Tasmota Berry controller files, their peripheral roles, startup loading, and the ADS1115 MQTT device-topic configuration.
+- Web-GUI-Spezifikation und -Implementierungsplan, Backend-Issues BE-01 bis BE-12, Backend-Implementierungsplan mit Entscheidungen E-01 bis E-10, `docs/GO-BACKEND.md`, `docs/UMSTELLUNG.md`, `docs/RELEASE.md` und `docs/API-ABWEICHUNGEN.md`.
+- README-Dokumentation der Tasmota-Berry-Controller-Dateien, ihrer Peripherierollen, des Ladens beim Start und der ADS1115-MQTT-Geraetetopic-Konfiguration.
 
 ## [3.0.0] - 2026-10-08
 

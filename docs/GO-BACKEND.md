@@ -799,6 +799,8 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | `POST /api/mqtt/test` ohne `value` | sendet `undefined` | 400 |
 | `POST /api/tasmota/query-all` ohne MQTT | 200, keine Abfrage | 503 |
 | Verzeichnis ohne `index.html` | 404 | 404 (keine Auflistung) |
+| `GET /api/scheduler/timezones` | nicht vorhanden (404) | effektive IANA-Zeitzonen von Wochenzeitplaenen und Daily-Check (BE-10) |
+| Laufstatus `GET /api/runs`, `/api/runs/{id}` | nicht vorhanden (404); Sequenz- und Zeitplanstart ohne Lauf-ID | aktive Laeufe und Historie in SQLite (30 Tage, hoechstens 500 Abschluesse), `run_id` in Startantworten, beim Neustart `interrupted` (BE-11) |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.
