@@ -7,10 +7,15 @@ Die [Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md) bleibt fuer Funktionen,
 Schnittstellen, Gestaltung und Abnahme massgeblich. Dieser Plan fuehrt keine
 neuen Backend-Funktionen ein und ersetzt keine dort noch offene Entscheidung.
 
-Das bestehende Node-Backend bleibt fuer Bewaesserung, Datenbank, Zeitplaene,
-MQTT und Wetter zustaendig. Der neue Viewer wird als eigenes Docker-Image
-`smart-irrigation-viewer` fuer `linux/amd64` und `linux/arm64` ausgeliefert.
-Die GUI ist zunaechst deutsch; das eigenstaendige Wall-Panel behaelt sein
+Das Go-Backend (`cmd/irrigationd`, Image
+`ghcr.io/noschvie/smart-irrigation-service`) bleibt fuer Bewaesserung,
+Datenbank, Zeitplaene, MQTT und Wetter zustaendig; der Viewer laeuft direkt
+dagegen. Das Node-Backend ist eingefroren und dient nur noch als Rueckfall.
+Der neue Viewer (`cmd/viewer`) wird als eigenes Docker-Image
+`ghcr.io/noschvie/smart-irrigation-viewer` fuer `linux/amd64` und
+`linux/arm64` ausgeliefert, im selben Release-Workflow und mit derselben
+Datumsversion wie das Backend. Die GUI ist von Anfang an deutsch und
+englisch, Standard ist Deutsch; das eigenstaendige Wall-Panel behaelt sein
 Erscheinungsbild weitgehend und wird fuer das iPad optimiert.
 
 ```text
@@ -27,6 +32,8 @@ Keycloak und GUI-Rollen umgehen. Port 8030 darf nicht aus dem Internet
 erreichbar sein. In **Stufe 2** werden die Maschinenzugriffe auf geschuetzte
 Service-Accounts umgestellt und der direkte Backend-Port wird geschlossen.
 Alte GUI-Links werden manuell angepasst; Weiterleitungen sind nicht vorgesehen.
+Die vom Go-Backend auf Port 8030 weiter ausgelieferte alte GUI bleibt bis zur
+Abnahme des Viewers als Rueckfall erhalten und entfaellt mit Stufe 2.
 
 ## 2. Spezifikationen und Gestaltungsreferenzen
 
@@ -50,7 +57,7 @@ hat die Irrigation-Spezifikation Vorrang.
 
 | Schritt | Ergebnis | Voraussetzung |
 |---|---|---|
-| 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren | GUI-Spezifikation |
+| 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
 | 2 | Separates Go-Grundgeruest und Testumgebung | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
@@ -73,20 +80,24 @@ Gesamtabnahme.
 
 ### 4.1 Entscheidungen und Spezifikationsluecken klaeren
 
-- Navigation und mobile Shell (O-01), maximale Inhaltsbreite (O-02) sowie
-  Akzentfarbe (O-03) vor dem Bau der gemeinsamen UI festlegen.
-- Go-Renderingstrategie und Wiederverwendung einschliesslich Lizenzpruefung
-  (O-06) festlegen. `templ`/HTMX nach Viewer-Vorbild sind eine Moeglichkeit,
-  aber noch keine Entscheidung.
-- Empfehlungen aus Abschnitt 10 gemaess O-09 vor dem jeweils betroffenen
-  Schritt entscheiden, insbesondere Zeitplan-Aktivstatus,
-  Sequenzreihenfolge und Reconnect-Abgleich.
-- Die Berechtigungsgrenze fuer das Dashboard konkretisieren: Es benoetigt
-  Regen-Schwellenwert und Prognosehorizont, waehrend
-  `GET /api/settings/config` Admins vorbehalten ist. Ein moeglicher Ansatz
-  ist eine serverseitige, auf diese Dashboard-Werte beschraenkte Ausgabe;
-  die Gesamtkonfiguration bleibt geschuetzt. Die gewaehlte Loesung in der
-  Spezifikation festhalten, ohne den Backend-Vertrag zu aendern.
+Erledigt am 2026-12-09. Alle Entscheidungen O-01 bis O-14 sind in
+[Abschnitt 11.7 der GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
+festgehalten:
+
+- Navigation mit den Gruppen aus 11.2, Benutzermenue rechts oben mit
+  Darstellung, Sprache und Abmelden, mobil zunaechst die scrollbare
+  Navigationszeile (O-01); maximale Inhaltsbreite 1640 CSS-px (O-02);
+  Akzent `#3569c8`/`#82aaff` (O-03).
+- `templ` und HTMX nach Viewer-Vorbild; die Lizenzfrage entfaellt, weil
+  Smart Irrigation wie der Viewer unter AGPL-3.0-or-later steht (O-06).
+- Mehrsprachigkeit von Anfang an mit Deutsch und Englisch (O-08).
+- Alle Empfehlungen aus Abschnitt 10 uebernommen (O-09).
+- Dashboard-Werte fuer `irrigation-users`: Der Viewer gibt aus der
+  Konfiguration serverseitig nur Regen-Schwellwert und Prognosehorizont
+  weiter (O-11).
+- Additive Funktionen des Go-Backends (BE-02, BE-09 bis BE-12) gehoeren zur
+  ersten Umsetzung (O-12); alte GUI bis zur Abnahme als Rueckfall (O-13);
+  Viewer-Image im gemeinsamen Release (O-14).
 
 **Fertig, wenn:** Die fuer das Grundgeruest und den jeweiligen UI-Schritt
 noetigen Entscheidungen dokumentiert und offene Folgeentscheidungen erkennbar
@@ -167,8 +178,12 @@ Live-Daten werden mit Dashboard und Wall-Panel sowie in Schritt 11 abgenommen.
 - Responsive Regeln, Touch-Ziele, Tastaturbedienung, Fokus und Kontraste
   nach GUI-Spezifikation pruefen. Hell, Dunkel und Auto ohne Theme-Aufblitzen
   anbieten.
-- Oberflaechentexte auf Deutsch zentral pflegen; Englisch und
-  Sprachumschaltung sind nicht Teil der ersten Lieferung.
+- Benutzermenue rechts oben mit Darstellungs- und Sprachauswahl sowie
+  Abmelden nach Viewer-Vorbild umsetzen.
+- Mehrsprachigkeit einrichten: alle Oberflaechentexte in Sprachdateien mit
+  englischen Schluesseln, Deutsch und Englisch vollstaendig, Auswahl nach
+  `Accept-Language` mit Standard Deutsch; ein Test erkennt fehlende
+  Uebersetzungen und Texte ausserhalb der Sprachdateien.
 
 **Fertig, wenn:** Eine Beispielseite auf den Referenzgroessen und mit beiden
 Themes bedienbar ist und die Grundlagen von V01 bis V06 sowie S03 pruefbar
@@ -257,7 +272,8 @@ Admin-Berechtigung nutzbar ist.
 
 - Eigenes Viewer-Image und Publish-Pipeline fuer `linux/amd64` und
   `linux/arm64` erstellen; ein Versionstag verweist auf beide Varianten.
-  Die bestehende Pipeline fuer das Node-Backend ersetzt dies nicht.
+  Dazu den bestehenden Release-Workflow um das Viewer-Image erweitern, mit
+  derselben Datumsversion wie das Backend-Image.
 - Beide Plattformvarianten starten und grundlegende HTTP-/OIDC-Erreichbarkeit
   pruefen, gegebenenfalls mit QEMU; nach dem Push das Manifest pruefen.
   Secrets und umgebungsspezifische Zugangsdaten bleiben ausserhalb des Images.
@@ -281,9 +297,9 @@ Viewer-Deployment in Abschnitt 2 dieses Plans.
 ### 4.11 Gesamtabnahme und Einfuehrung
 
 - Kriterien A01 bis A26, V01 bis V09, D01 bis D03, S01 bis S06 und W01 bis W03
-  aus Abschnitt 12 der GUI-Spezifikation abdecken. R01 bis R04 gelten nach
-  bewusster Uebernahme der jeweiligen Empfehlung.
-- Das Zusammenspiel mit einem echten Keycloak und dem bestehenden Backend
+  aus Abschnitt 12 der GUI-Spezifikation abdecken. R01 bis R04 gelten ebenfalls,
+  weil alle Empfehlungen uebernommen sind (O-09).
+- Das Zusammenspiel mit einem echten Keycloak und dem Go-Backend
   pruefen: Rollen, Logout, abgelaufene Sitzung, HTTPS, Unterpfad, REST und
   WebSocket. Ablauf der 48 Stunden automatisiert mit kontrollierbarer Zeit
   pruefen, nicht durch zweitaegiges Warten.
@@ -330,9 +346,10 @@ Host veroeffentlicht ist.
 - Die bisherige Compose-Konfiguration veroeffentlicht Backend-REST und
   WebSocket auf dem Host. Die LAN-Begrenzung fuer 8030 und das Schliessen
   des direkten WS-Ports muessen beim Deployment ausdruecklich umgesetzt werden.
-- Die alte GUI kann ueber Port 8030 in Stufe 1 noch erreichbar sein. Wenn der
-  direkte WS-Port nicht mehr veroeffentlicht wird, funktioniert dort die
-  bisherige direkte WebSocket-Liveverbindung nicht mehr.
+- Die alte GUI bleibt ueber Port 8030 in Stufe 1 als Rueckfall erreichbar
+  (O-13) und umgeht dabei die Anmeldung. Wenn der direkte WS-Port nicht mehr
+  veroeffentlicht wird, funktioniert dort die bisherige direkte
+  WebSocket-Liveverbindung nicht mehr.
 - Die Viewer-Anmeldung schuetzt den weiterhin direkt erreichbaren LAN-Port
   nicht. Diese Ausnahme endet erst nach Migration der Service-Accounts.
 - Backend-Issues, insbesondere BE-01 und BE-02, werden durch ein neues

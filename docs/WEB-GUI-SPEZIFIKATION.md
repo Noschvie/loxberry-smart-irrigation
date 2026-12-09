@@ -22,7 +22,8 @@ Darstellungs- und Bedienregeln stehen in Abschnitt 11; Irrigation-Funktionen
 und Backend-Vertraege bleiben diejenigen dieses Dokuments. Viewer-spezifische
 Funktionen und Architektur werden nicht automatisch uebernommen.
 Explizit festgelegt sind die Docker-Auslieferung fuer AMD64 und ARM64, SSO
-ueber Keycloak/OIDC auch fuer das Wall-Panel, Deutsch als Frontendsprache und
+ueber Keycloak/OIDC auch fuer das Wall-Panel, Deutsch und Englisch als
+Frontendsprachen mit Deutsch als Standard und
 die iPad-Optimierung des Wall-Panels bei weitgehend erhaltenem Erscheinungsbild,
 ein eigenes GUI-Image sowie die Rollen `irrigation-users` und
 `irrigation-admins`. Die Einzelheiten stehen in 6.4 und 11.8 bis 11.10.
@@ -234,6 +235,12 @@ Operations-Endpunkt verbindlich.
 
 Beim Einstieg zuerst Konfiguration fuer Regen-Schwellwert und Prognosehorizont
 laden, danach Zonen und komplette Wetterdaten.
+
+`GET /api/settings/config` ist Admins vorbehalten (11.10). Der Viewer liest
+die Konfiguration deshalb serverseitig und gibt an `irrigation-users` nur
+Regen-Schwellwert und Prognosehorizont weiter; die Gesamtkonfiguration erreicht
+den Browser nur mit Admin-Rolle. Der Backend-Vertrag bleibt unveraendert
+(O-11).
 
 Anzuzeigen sind Standort, Temperatur, Beschreibung/Icon, Luftfeuchtigkeit,
 Wind, historische Regenmenge 24h/48h und die ersten drei Eintraege von
@@ -884,7 +891,10 @@ Die folgenden Punkte verhindern, dass Bestandsfehler als fachliche Zusicherung
 in die Go-Umsetzung gelangen. Empfehlungen aendern nur die neue GUI, nicht das
 Backend; ihre Uebernahme ist vor Umsetzung explizit festzuhalten. Als
 Gestaltungsvorgabe gekennzeichnete Punkte sind bereits fuer die neue GUI
-uebernommen.
+uebernommen. Am 2026-12-09 wurden auch alle als Empfehlung gekennzeichneten
+Punkte fuer die neue GUI uebernommen (O-09); sie gelten damit ebenfalls als
+Gestaltungsvorgabe. Als Backend-Grenze gekennzeichnete Punkte bleiben
+Grenzen.
 
 | Befund | Grenze bzw. Empfehlung |
 |---|---|
@@ -949,8 +959,14 @@ Vorrang vor Viewer-spezifischen Beispielen und Log-Funktionen.
 Die regulaeren Irrigation-Ansichten verwenden ein gemeinsames Seitengeruest:
 
 - Obere, am Fenster haftende Leiste mit Smart-Irrigation-Kennung, Navigation und
-  Zugang zur Darstellungsauswahl. Ab `45rem` ist die Leiste etwa 52 CSS-px hoch;
+  rechts aussen dem Benutzermenue. Ab `45rem` ist die Leiste etwa 52 CSS-px hoch;
   eine dauerhafte Sidebar ist nicht vorgesehen.
+- Benutzermenue wie beim Viewer (v0.6 S-4, A-5, T-4): Schaltflaeche mit
+  Initialen und Vorname; das Panel enthaelt Name und Rolle
+  (`irrigation-users` bzw. `irrigation-admins`), die Darstellungsauswahl
+  Hell/Dunkel/Auto (11.4), darunter die Sprachauswahl Deutsch/Englisch (11.4)
+  und als letzten Eintrag „Abmelden“. Es oeffnet ohne JavaScript und schliesst
+  mit Escape oder Klick ausserhalb (O-01).
 - Ein Hauptbereich mit Seitentitel und den jeweils benoetigten Inhalten sowie
   eine am unteren Fensterrand feststehende Statusleiste. Die
   Leistenhintergruende reichen ueber die Fensterbreite; die Breite und
@@ -972,7 +988,7 @@ Alle Bereiche aus Abschnitt 2 muessen ueber Navigation oder eindeutig
 erkennbare Links erreichbar sein. Da Irrigation mehr Bereiche als der Viewer
 hat, sind Gruppierung und gegebenenfalls eine Unter-Navigation erforderlich,
 statt die Viewer-Menuepunkte unveraendert zu kopieren. Die folgenden Gruppen
-sind ein **Vorschlag**, keine bereits beschlossene Routenstruktur:
+sind festgelegt (O-01):
 
 | Hauptgruppe | Erreichbare Inhalte |
 |---|---|
@@ -983,13 +999,13 @@ sind ein **Vorschlag**, keine bereits beschlossene Routenstruktur:
 | Hilfe | Hilfe, Swagger-UI und OpenAPI-Datei |
 
 Ab `45rem` bleibt die Hauptnavigation einzeilig, ohne seitliches Scrollen oder
-Umbruch. Unter `45rem` ist mindestens eine horizontal scrollbare
-Navigationszeile mit sichtbarem aktuellem Eintrag vorzusehen. Ein mobiler
-Header mit Navigations-Drawer und Darstellungsmenue entsprechend Viewer S-6a
-ist eine Empfehlung. Wird er uebernommen, darf er bei verfuegbarem JavaScript
-die Navigationszeile ersetzen; ohne JavaScript bleibt die Zeile mit allen
-Zielen nutzbar. Die endgueltigen Gruppen und die mobile Variante sind
-Entscheidung O-01.
+Umbruch. Unter `45rem` behaelt die obere Leiste Kennung und Benutzermenue in
+einer Zeile; die Navigation wandert in eine zweite, horizontal scrollbare
+Zeile mit sichtbarem aktuellem Eintrag (Viewer S-6), ohne JavaScript nutzbar.
+Das ist die mobile Variante der ersten Umsetzung (O-01). Ein mobiler Header
+mit Navigations-Drawer entsprechend Viewer S-6a kann spaeter folgen; er darf
+dann bei verfuegbarem JavaScript die Navigationszeile ersetzen, ohne
+JavaScript bleibt die Zeile mit allen Zielen nutzbar.
 
 ### 11.3 Responsive Layout und Geraete
 
@@ -1022,9 +1038,9 @@ Safe-Area-Abstaende sollen insbesondere auf Tablets und Telefonen beruecksichtig
 werden; fuer `min-height: 100dvh` ist ein `100vh`-Fallback vorzusehen.
 
 Der Viewer verwendet maximal 2400 CSS-px Inhaltsbreite, abweichend von
-TasmoFleet mit 1640 CSS-px, um Logzeilen mehr Raum zu geben. Der passende
-Hoechstwert fuer Irrigation ist Entscheidung O-02; seitliche Abstaende bleiben
-in jedem Fall flexibel.
+TasmoFleet mit 1640 CSS-px, um Logzeilen mehr Raum zu geben. Irrigation hat
+kaum lange Logzeilen und verwendet deshalb maximal 1640 CSS-px (O-02);
+seitliche Abstaende bleiben flexibel.
 
 ### 11.4 Design-Tokens, Themes und Barrierefreiheit
 
@@ -1043,9 +1059,10 @@ Commit und stimmen mit dessen TasmoFleet-v2-Grundfarben ueberein:
 | Umrandung von Bedienelementen | `#808a94` | `#68737f` |
 
 Ein blauer Akzent sowie semantische Statusfarben folgen der Viewer-Gestaltung.
-Der konkrete Akzentwert ist wegen einer Abweichung zwischen Viewer-Spezifikation
-und Viewer-CSS noch offen; siehe O-03. Farbe allein darf weder Zustand noch
-Bedeutung einer Aktion vermitteln.
+Der Akzent uebernimmt die Werte des Viewer-CSS, `#3569c8` (Hell) und
+`#82aaff` (Dunkel), damit beide Oberflaechen gleich aussehen (O-03); die
+Kontraste werden mit der konkreten Gestaltung nach V06 nachgewiesen. Farbe
+allein darf weder Zustand noch Bedeutung einer Aktion vermitteln.
 
 Referenz fuer die Typografie sind lokal bereitgestelltes Geist und Geist Mono
 mit Systemschrift-Fallback; Monospace eignet sich insbesondere fuer Logtexte
@@ -1099,13 +1116,18 @@ Weitere Gestaltungsvorgaben:
 Die Viewer-Kontrastdokumentation nennt einzelne Ausnahmen fuer Benutzermenue
 und aktives Theme-Segment. Sie sind keine pauschale Ausnahme fuer Irrigation;
 eine eventuelle Uebernahme muss mit der konkreten Gestaltung geprueft werden.
-Die Frontendsprache ist Deutsch, einschliesslich Anmeldungshinweisen,
-Bedienaktionen, Fehlern und Wall-Panel. Die Dokumentsprache wird entsprechend
-gekennzeichnet, etwa mit `lang="de"`. Englisch ist eine moegliche spaetere
-Erweiterung, kein Lieferumfang der ersten Umsetzung; ein Sprachumschalter ist
-dafuer nicht erforderlich. Oberflaechentexte sollen zentral gepflegt werden,
-damit spaetere Uebersetzungen moeglich bleiben. Vom Backend gelieferte Werte
-und Fehlermeldungen bleiben inhaltlich erhalten.
+Die GUI ist von Anfang an mehrsprachig und wird mit Deutsch und Englisch
+ausgeliefert (O-08). Das gilt fuer Navigation, Anmeldungshinweise,
+Bedienaktionen, Status- und Fehlermeldungen, die Hinweisseite ohne Rolle,
+`403`-Meldungen und das Wall-Panel. Alle
+Oberflaechentexte stehen in Sprachdateien mit englischen Schluesseln, nicht im
+Code; fehlt eine Uebersetzung, wird der deutsche Text verwendet. Die Sprache
+richtet sich nach `Accept-Language`, Standard ist Deutsch. Eine explizite Wahl
+im Benutzermenue (11.2) wird wie die Darstellung geraetelokal gespeichert und
+hat Vorrang. Die Dokumentsprache wird mit `lang="de"` bzw. `lang="en"`
+gekennzeichnet; Datums-, Zahl- und Wochentagsformate folgen der gewaehlten
+Sprache. Vom Backend gelieferte Werte und Fehlermeldungen bleiben inhaltlich
+erhalten und werden nicht uebersetzt. Die Dokumentation bleibt Deutsch.
 
 ### 11.5 Komponenten und fachliche Ansichten
 
@@ -1138,9 +1160,9 @@ asynchronem Sequenzstart und moeglichen Backend-Fehlern bleiben sichtbar.
 ### 11.6 Technische Grenzen der Uebernahme
 
 Der Viewer ist eine serverseitig gerenderte Go-Anwendung mit `templ`, HTMX und
-SSE und liest eine eigene Syslog-Datenbank. Das ist eine Referenz fuer dessen
-Implementierung, keine Festlegung fuer Irrigation. Die Wahl der Go-Rendering-
-und Client-Technik ist offen; Irrigation verwendet weiterhin die bestehenden
+SSE und liest eine eigene Syslog-Datenbank. Irrigation uebernimmt davon die
+serverseitige Darstellung mit `templ` und HTMX (O-06), nicht die
+Syslog-Datenhaltung; Irrigation verwendet weiterhin die bestehenden
 REST-Endpunkte und den WebSocket-Vertrag. Insbesondere sind weder ein direkter
 GUI-Zugriff auf die Irrigation-Datenbank noch ein eigener
 Bewaesserungs-Scheduler zulaessig.
@@ -1177,16 +1199,20 @@ Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 
 | ID | Entscheidung | Ausgangslage / Klaerungsbedarf |
 |---|---|---|
-| O-01 | Navigation und mobile Shell | Gruppen und Beschriftungen aus 11.2 bestaetigen oder aendern; mobile Mindestnavigation oder zusaetzlich Viewer-Drawer S-6a festlegen. Alle Core-Bereiche bleiben erreichbar. |
-| O-02 | Maximale Inhaltsbreite | Viewer-Wert 2400 CSS-px fuer lange Logzeilen oder beispielsweise TasmoFleet-Wert 1640 CSS-px fuer die Irrigation-Ansichten waehlen; flexibler Abstand bleibt erhalten. |
-| O-03 | Blaue Akzentfarbe | Das Viewer-CSS verwendet `#3569c8`/`#82aaff` fuer Hell/Dunkel. Viewer v0.6 S-10 verweist bei abweichenden Farben dagegen auf TasmoFleet v2 (`oklch(0.5 0.13 250)`/`oklch(0.7 0.12 250)`). Fuer visuelle Gleichheit mit dem aktuellen Viewer sind dessen CSS-Werte naheliegend; die Wahl und ihre Kontraste muessen festgelegt werden. |
+| O-01 | Navigation und mobile Shell | Festgelegt 2026-12-09: Gruppen Uebersicht, Planung, Einstellungen, System und Hilfe nach 11.2. Benutzermenue rechts oben wie im Viewer mit Darstellung, Sprache und Abmelden. Mobil zunaechst nur die horizontal scrollbare Navigationszeile (S-6); Drawer S-6a spaeter moeglich. |
+| O-02 | Maximale Inhaltsbreite | Festgelegt 2026-12-09: 1640 CSS-px wie TasmoFleet (11.3); flexible seitliche Abstaende bleiben. |
+| O-03 | Blaue Akzentfarbe | Festgelegt 2026-12-09: Werte des Viewer-CSS `#3569c8` (Hell) und `#82aaff` (Dunkel) fuer visuelle Gleichheit mit dem Viewer; Kontrastnachweis nach V06. |
 | O-04 | Deployment, Routen und WebSocket | Festgelegt: eigenes GUI-Image `smart-irrigation-viewer` fuer `linux/amd64` und `linux/arm64` vor dem Backend, mit same-origin-Weiterleitung von REST und WebSocket (11.8). Root- oder Unterpfadbetrieb per `BASE_PATH` wie beim Viewer (11.9). Alte GUI-Links werden manuell angepasst; keine Kompatibilitaet oder Weiterleitung erforderlich. |
 | O-05 | Zugriffsschutz | Festgelegt: SSO/OIDC gegen Keycloak wie beim Viewer, einschliesslich normaler Anmeldung am Wall-Panel. Sitzungen enden nach hoechstens 48 h; Abmeldung beendet auch die Keycloak-Sitzung. HTTPS und Anmelde-Ruecksprung wie beim Viewer (11.9). Rollen `irrigation-users` und `irrigation-admins` (11.10). Kein anonymer Kiosk-Zugang. |
-| O-06 | Go-Stack und Wiederverwendung | `templ`/HTMX nach Viewer-Vorbild oder andere Go-Renderingstrategie waehlen. Vor direkter Uebernahme von Code oder Assets Lizenzbedingungen pruefen: Viewer-eigener Code/CSS traegt AGPL-3.0-or-later, Smart Irrigation laut README MIT; Geist hat eine eigene OFL. |
+| O-06 | Go-Stack und Wiederverwendung | Festgelegt 2026-12-09: serverseitige Darstellung mit `templ` und HTMX nach Viewer-Vorbild, Programm `cmd/viewer` im Go-Modul dieses Repositorys (Backend-Plan E-01). Smart Irrigation steht wie der Viewer unter AGPL-3.0-or-later; uebernommener Viewer-Code und -CSS erhalten einen Herkunftsvermerk, fuer Geist wird die OFL-Datei mitgeliefert. |
 | O-07 | Wall-Panel | Festgelegt: bisheriges Erscheinungsbild weitgehend erhalten und fuer das iPad optimieren, eigenstaendig und rein lesend nach 6.4. Auch hier normale Keycloak-Anmeldung; keine Viewer-App-Shell erzwingen. |
-| O-08 | Sprache | Festgelegt: Frontend auf Deutsch. Englisch eventuell spaeter, nicht Teil der ersten Umsetzung. |
-| O-09 | Frontend-Empfehlungen | Die noch nicht uebernommenen Empfehlungen aus Abschnitt 10 einzeln entscheiden, insbesondere Nullwerte, Reconnect-Abgleich, Zeitplan-Aktivstatus und Sequenzreihenfolge. |
+| O-08 | Sprache | Festgelegt 2026-12-09 (ersetzt die Festlegung „nur Deutsch“ vom 2026-12-07): mehrsprachig von Anfang an mit Deutsch und Englisch, Sprachdateien mit englischen Schluesseln, Auswahl nach `Accept-Language` mit Standard Deutsch und Umschaltung im Benutzermenue (11.4). |
+| O-09 | Frontend-Empfehlungen | Festgelegt 2026-12-09: alle Empfehlungen aus Abschnitt 10 werden uebernommen, insbesondere gueltige Nullwerte, REST-Abgleich nach Reconnect, Erhalt des Zeitplan-Aktivstatus, Erhalt der Sequenzreihenfolge, Suche bis Tag +7, Erhalt ungespeicherter Zonennamen, Wetter-Zeitstempel, Begriff „Datenexport“ und neu formulierte Hilfetexte. |
 | O-10 | Direkte API-Nutzer | Festgelegt nach 11.8: Zunaechst bleibt der Backend-REST-Port (8030) ohne Anmeldung im LAN zugaenglich, aber nicht aus dem Internet. Spaeter erfolgt die Absicherung ueber Keycloak-Service-Accounts mit getrennten Rollen `irrigation-api-read` und `irrigation-api-write` (11.10); danach wird der Port nicht mehr veroeffentlicht. |
+| O-11 | Dashboard-Werte fuer `irrigation-users` | Festgelegt 2026-12-09: Der Viewer liest `GET /api/settings/config` serverseitig und gibt an `irrigation-users` nur Regen-Schwellwert und Prognosehorizont weiter (4.4); die Gesamtkonfiguration bleibt Admins vorbehalten, der Backend-Vertrag bleibt unveraendert. |
+| O-12 | Funktionen des Go-Backends | Festgelegt 2026-12-09: Der Viewer laeuft direkt gegen das Go-Backend. Dessen additive Funktionen gehoeren zur ersten Umsetzung: Laufstatus und Historie (`/api/runs`, BE-11), WebSocket `zone_error` (BE-02), Gruende der Wettersperre `restriction` (BE-12), gekennzeichnete Regenwahrscheinlichkeiten `dailyPeriods` (BE-09) und Zeitzonen (BE-10). Die Rueckfallregeln fuer fehlende Felder bleiben fuer den Rueckfall auf das eingefrorene Node-Backend bestehen. |
+| O-13 | Alte Web-GUI auf Port 8030 | Festgelegt 2026-12-09: Das Go-Backend liefert die alte GUI vorerst weiter aus; sie bleibt bis zur Abnahme des Viewers als Rueckfall erhalten und wird mit Stufe 2 (11.8) entfernt. Bis dahin gilt die LAN-Ausnahme auch fuer sie. |
+| O-14 | Image und Release | Festgelegt 2026-12-09: eigenes Image `ghcr.io/noschvie/smart-irrigation-viewer` aus diesem Repository, im selben Release-Workflow und mit derselben Datumsversion wie das Backend-Image `ghcr.io/noschvie/smart-irrigation-service` (11.8). |
 
 ### 11.8 Docker-Auslieferung fuer AMD64 und ARM64
 
@@ -1203,11 +1229,14 @@ Erreichbarkeit sind auf beiden Plattformen nachzuweisen, gegebenenfalls
 emuliert. Konfiguration erfolgt zur Laufzeit; keine Keycloak-Secrets oder
 umgebungsspezifischen Zugangsdaten ins Image einbauen.
 
-Die Go-GUI wird als **eigenes Image** ausgeliefert, getrennt vom bestehenden
-Node-Backend-Image. Gruende: Das Backend bleibt unveraendert, OIDC und
-Rollenpruefung liegen ausschliesslich in der GUI, beide Images haben
-unabhaengige Build- und Release-Zyklen, und die GUI wird zur einzigen extern
-veroeffentlichten Zugriffsschicht. Der direkte Backend-REST-Zugang im LAN ist
+Die Go-GUI wird als **eigenes Image** ausgeliefert, getrennt vom
+Go-Backend-Image `ghcr.io/noschvie/smart-irrigation-service`. Gruende: OIDC
+und Rollenpruefung liegen ausschliesslich in der GUI, das Backend bleibt ohne
+Anmeldelogik, und die GUI wird zur einzigen extern veroeffentlichten
+Zugriffsschicht. Beide Images entstehen aus diesem Repository im selben
+Release-Workflow und tragen dieselbe Datumsversion (Git-Tag
+`vYYYY.MM.DD[.N]`, Image-Tag ohne `v`); Viewer und Backend mit gleichem Tag
+gehoeren zusammen (O-14). Der direkte Backend-REST-Zugang im LAN ist
 die nachfolgend beschriebene Ausnahme in Stufe 1.
 
 Betriebsmodell:
@@ -1225,8 +1254,10 @@ Betriebsmodell:
 - Beide Images werden fuer `linux/amd64` und `linux/arm64` veroeffentlicht.
   Release-Hinweise der GUI nennen die kompatible Backend-Version; ein
   Beispiel-Compose mit beiden Diensten wird mitgeliefert.
-- Image-Name: `smart-irrigation-viewer` (bei GHCR beispielsweise
-  `ghcr.io/noschvie/smart-irrigation-viewer`).
+- Image-Name: `ghcr.io/noschvie/smart-irrigation-viewer`.
+- Das Go-Backend liefert die alte Web-GUI weiterhin unter `/` auf Port 8030
+  aus. Sie bleibt bis zur Abnahme des Viewers als Rueckfall erhalten und wird
+  mit Stufe 2 entfernt (O-13).
 
 Direkte REST-Aufrufe (README-Beispiele mit Port 8030, Automationen) werden
 in zwei Stufen behandelt:
@@ -1245,12 +1276,11 @@ in zwei Stufen behandelt:
    Zugriffsschicht ist so zu gestalten, dass die Bearer-Token-Pruefung ohne
    Umbau der Sitzungslogik ergaenzt werden kann.
 
-Die bestehende Docker-Publish-Pipeline baut das bisherige Node-Image bereits
-fuer beide Plattformen, startet vor dem Push jede Plattformvariante (arm64
-emuliert per QEMU) und prueft `/api/health`, `/api/zones` und `/wall-panel/`;
-nach dem Push wird das Manifest auf beide Plattformen geprueft. Das ist noch
-kein Auslieferungsnachweis fuer die neue Go-GUI; deren Image muss
-entsprechend geprueft werden.
+Der bestehende Release-Workflow baut das Go-Backend-Image fuer beide
+Plattformen. Das ist noch kein Auslieferungsnachweis fuer die neue Go-GUI;
+der Workflow wird um das Viewer-Image erweitert, das entsprechend geprueft
+werden muss (Start beider Plattformvarianten, HTTP-/OIDC-Erreichbarkeit,
+Manifest).
 
 ### 11.9 SSO/OIDC gegen Keycloak
 
@@ -1333,8 +1363,8 @@ Es gibt zwei Keycloak-Rollen: `irrigation-users` und `irrigation-admins`.
 Sie werden analog zum Viewer als Client-Rollen des Irrigation-Clients
 ausgewertet; die Client-ID ist Laufzeitkonfiguration. `irrigation-admins`
 umfasst alle Rechte von `irrigation-users`. Angemeldete Benutzer ohne eine
-der beiden Rollen erhalten keinen Datenzugriff, sondern eine deutsche
-Hinweisseite mit Abmeldemoeglichkeit. Rollenaenderungen wirken spaetestens
+der beiden Rollen erhalten keinen Datenzugriff, sondern eine
+Hinweisseite in der gewaehlten Sprache mit Abmeldemoeglichkeit. Rollenaenderungen wirken spaetestens
 mit der naechsten Anmeldung bzw. Sitzungserneuerung.
 
 Grundsatz der festgelegten Zuordnung:
@@ -1355,7 +1385,7 @@ Durchsetzung:
   und Pfad. Ausgeblendete Schaltflaechen allein sind kein Schutz.
 - Es gilt eine Positivliste: Backend-Endpunkte, die nicht im GUI-Core nach
   7.2 stehen, werden nicht weitergeleitet.
-- Verweigerte Aufrufe liefern `403` und eine deutsche Fehlermeldung; es
+- Verweigerte Aufrufe liefern `403` und eine Fehlermeldung in der gewaehlten Sprache; es
   erfolgt keine Weiterleitung an das Backend.
 - Navigation und Bedienelemente zeigen `irrigation-users` keine
   Admin-Funktionen an oder kennzeichnen sie eindeutig als nicht verfuegbar.
@@ -1435,7 +1465,7 @@ das Wall-Panel wird nach den gesonderten Kriterien W01 bis W03 beurteilt.
 | D03 | Getrennte Images und Backend-Zugang | GUI- und Backend-Image jeweils fuer `linux/amd64` und `linux/arm64`. Im Beispiel-Compose ist der Backend-WS-Port nicht veroeffentlicht; REST und WebSocket der GUI laufen same-origin ueber die GUI. Der Backend-REST-Port ist in Stufe 1 nur fuer das LAN vorgesehen und ausdruecklich als ungeschuetzt dokumentiert |
 | S01 | Keycloak-Anmeldung und Fehlerfall | Gueltige Anmeldung erzeugt serverseitige Sitzung; ungueltiger Callback oder OIDC-Konfiguration eroeffnet keinen anonymen Zugang |
 | S02 | Zugriffsschutz fuer GUI, REST und WebSocket | Unangemeldete Zugriffe ueber die GUI und direkte Backend-Umgehung sind ausgeschlossen, ausser dem in 11.8, Stufe 1, akzeptierten Backend-REST-Port im LAN; Abmeldung, CSRF und Sitzungsablauf entsprechen dem festgelegten Sitzungsmodell |
-| S03 | Deutsche Frontendsprache | Navigation, Formulare, Status- und Fehlerrueckmeldungen sowie Wall-Panel auf Deutsch; kein englischer Sprachumfang vorausgesetzt |
+| S03 | Frontendsprachen Deutsch und Englisch | Navigation, Formulare, Status- und Fehlerrueckmeldungen, Hinweisseiten sowie Wall-Panel vollstaendig in beiden Sprachen; ohne Wahl gilt `Accept-Language`, sonst Deutsch; die Wahl im Benutzermenue bleibt nach Navigation/Neuladen erhalten; keine Oberflaechentexte ausserhalb der Sprachdateien |
 | S04 | Rollen `irrigation-users` und `irrigation-admins` | Matrix aus 11.10 serverseitig durchgesetzt; Admin-Aufrufe als `irrigation-users` liefern `403` ohne Backend-Aufruf; ohne Rolle kein Datenzugriff; nicht freigegebene Backend-Endpunkte werden nicht weitergeleitet |
 | S05 | Sitzungsdauer 48 h | Sitzung endet spaetestens 48 h nach Anmeldung, auch am Wall-Panel; fehlgeschlagene Token-Erneuerung beendet sie vorzeitig; offene WebSocket-Verbindungen werden geschlossen; Abmeldung beendet auch die Keycloak-Sitzung |
 | S06 | HTTPS und Anmelde-Ruecksprung | Hinter TLS-Proxy im Root und unter `BASE_PATH` lauffaehig. Falsche `OIDC_CALLBACK_URL` oder fehlender Issuer verhindern den Start. Alle Aufrufe einschliesslich WebSocket bleiben unter `BASE_PATH`; das Cookie ist auf `BASE_PATH` beschraenkt; `/healthz` antwortet ohne Anmeldung |
@@ -1463,6 +1493,7 @@ oben genannten Smart-Irrigation-Stand.
 | Viewer-Basis, Tokens und Kontrast | [Viewer-Design v0.2](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/design/viewer-design-v0.2.md), [Viewer-CSS](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/app.css), [Kontrastbericht](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6-contrast-report.md) |
 | TasmoFleet-Referenz und Lizenzen | [Designsystem am Referenzcommit](https://github.com/hellwand/tasmofleet/blob/7431709b5f6ed5a50d322b8dbaf16072b4e7607e/docs/spec/design-system.md), [Viewer-Lizenz](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/LICENSE), [Geist-OFL](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/geist-OFL.txt), `README.md:307-322` |
 | Festgelegte Auslieferung, Sprache und Wall-Panel | Produktentscheidungen vom 2026-12-07: Docker fuer AMD64/ARM64, Keycloak/OIDC, Deutsch mit Englisch als spaeterer Option, weitgehend bisheriges Wall-Panel mit iPad-Optimierung und normaler Keycloak-Anmeldung; Rollen `irrigation-users`/`irrigation-admins` und eigenes GUI-Image; Backend-REST zunaechst im LAN, spaeter Keycloak-Service-Accounts mit getrennten Lese-/Schreibrollen; Sitzungsdauer 48 h; HTTPS/Callback wie Viewer ([Viewer-Deployment](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/deployment.md), [Viewer-Konfiguration](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/config/config.go)) |
+| Viewer-Entscheidungen vom 2026-12-09 | O-01 bis O-03, O-06, O-08 (Deutsch und Englisch statt nur Deutsch), O-09 und O-11 bis O-14 in 11.7; Benutzermenue nach [Viewer v0.6](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md) S-4, A-5 und T-4 |
 | Dashboard/REST/WebSocket | `webfrontend/html/index.html:522-965` |
 | Setup und Speichergrenzen | `webfrontend/html/setup.html:540-1085` |
 | Sequenzen und Editor | `webfrontend/html/sequences.html:434-714` |
