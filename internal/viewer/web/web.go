@@ -130,6 +130,14 @@ func (h *handler) requireAccess(next http.Handler) http.Handler {
 				target = "/"
 			}
 			loginURL := h.BasePath + "/auth/login?return=" + url.QueryEscape(target)
+			if r.Header.Get("HX-Request") == "true" {
+				// A boosted htmx request follows a 302 with fetch, which
+				// cannot reach Keycloak cross-origin. HX-Redirect makes htmx
+				// load the sign-in as a full page instead.
+				w.Header().Set("HX-Redirect", loginURL)
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
 			http.Redirect(w, r, loginURL, http.StatusFound)
 			return
 		case errors.Is(err, auth.ErrSignInUnavailable), errors.Is(err, auth.ErrNotSignedIn):

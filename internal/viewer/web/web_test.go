@@ -123,6 +123,14 @@ func TestAnonymousRequestsUseOIDCAndSignInErrorsAreLocalized(t *testing.T) {
 		t.Fatalf("anonymous redirect: %d %q", res.code, res.header.Get("Location"))
 	}
 
+	// Boosted htmx navigation cannot follow a redirect to Keycloak with
+	// fetch; it gets HX-Redirect and loads the sign-in as a full page.
+	res = get(t, h, "/irrigation/zones", "HX-Request", "true")
+	if res.code != http.StatusUnauthorized || res.header.Get("HX-Redirect") != "/irrigation/auth/login?return=%2Fzones" ||
+		res.header.Get("Location") != "" {
+		t.Fatalf("htmx redirect: %d %q %q", res.code, res.header.Get("HX-Redirect"), res.header.Get("Location"))
+	}
+
 	res = get(t, h, "/irrigation/auth/login")
 	if res.code != http.StatusNoContent {
 		t.Fatalf("login route: %d", res.code)

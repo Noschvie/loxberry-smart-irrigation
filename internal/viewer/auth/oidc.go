@@ -429,10 +429,11 @@ func (m *OIDCManager) Logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, logoutURL.String(), http.StatusSeeOther)
 }
 
-// FormActionOrigin is the trusted Keycloak origin used by the CSP form-action
-// directive for the RP-initiated logout redirect.
+// FormActionOrigin is the origin of Keycloak's end_session_endpoint. Browsers
+// apply the CSP form-action directive to the redirect that follows the
+// sign-out form, so this origin must be allowed there.
 func (m *OIDCManager) FormActionOrigin() string {
-	u, err := url.Parse(m.config.IssuerURL)
+	u, err := url.Parse(m.endSession)
 	if err != nil {
 		return ""
 	}
