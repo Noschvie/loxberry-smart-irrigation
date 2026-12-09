@@ -572,7 +572,9 @@ Stunden ist sie ausgesetzt, ohne abgeschlossene Einrichtung
 Zertifikate des Systems gelten (`SSL_CERT_FILE` fuer eigene CAs).
 Zeitraum und Verfuegbarkeit der Regenwahrscheinlichkeiten stehen in
 `forecast.dailyPeriods` (BE-09, Abschnitt "Regenwahrscheinlichkeiten im
-Detail").
+Detail"). Den Grund der Wetterentscheidung liefert
+`GET /api/weather/status` additiv in `restriction` (BE-12, Abschnitt
+"Gruende der Wettersperre").
 
 **MQTT.** Zusaetzlich zu Schritt 4:
 
@@ -657,6 +659,54 @@ Tests: `internal/weather` (Fenster, fehlende Werte, kurze Prognose,
 Zeitumstellung, OpenWeatherMap-Bestandswerte) und die API-Konformitaetstests
 `TestWeatherDailyPeriods` und `TestWeatherDailyPeriodsOpenWeatherMap`
 (Node: Abweichung `BE-09-DAILY-PERIODS`).
+
+### Gruende der Wettersperre (BE-12, Schritt 5.8)
+
+`GET /api/weather/status` behaelt alle bisherigen Felder mit ihrer
+Bedeutung und erhaelt additiv das Objekt `restriction`. Es erklaert, warum
+das Wetter die Automatik erlaubt, sperrt oder aussetzt, und widerspricht
+`automaticIrrigation` nie:
+
+| `reason` | `automaticIrrigation` | Bedeutung |
+|---|---|---|
+| `none` | `allowed` | aktuelle Daten, keine Wetterregel greift |
+| `rain` | `blocked` | `rainForecastMm` >= `rainThresholdMm` (Regen wird vor der Temperatur geprueft) |
+| `temperature` | `blocked` | `temperatureCelsius` < `minimumTemperatureCelsius`; gleich dem Minimum ist erlaubt |
+| `setup_incomplete` | `suspended` | Einrichtung nicht abgeschlossen (`initialized` false); hat Vorrang vor allen anderen Gruenden |
+| `no_data` | `suspended` | seit Start oder `clear-cache` kein erfolgreiches Update |
+| `stale_data` | `suspended` | letztes erfolgreiches Update mindestens zwei Stunden alt (ab `staleAfter`) |
+| `invalid_settings` | `suspended` | Regen-/Temperaturregeln ungueltig: Schwelle nicht endlich oder negativ, Prognosetage keine ganze Zahl 1..5, Minimum nicht endlich |
+| `invalid_data` | `suspended` | Regenmenge oder Temperatur der Wetterdaten nicht endlich |
+
+Die Werte sind stabile API; neue Gruende waeren eine Vertragsaenderung.
+
+| Feld | Bedeutung |
+|---|---|
+| `rainForecastMm`, `temperatureCelsius` | Werte der gecachten Daten, die die Regeln pruefen (`forecast.rainAmountForecastMm`, `current.temperature`); `null`, solange die Daten nicht aktuell sind (`weatherServiceAvailable` false) |
+| `rainThresholdMm`, `forecastDays`, `minimumTemperatureCelsius` | konfigurierte Regeln, auch wenn ungueltig; `null` nur, wenn keine endliche Zahl |
+| `staleAfter` | `lastSuccessfulUpdate` + zwei Stunden (ISO 8601, UTC); ab diesem Zeitpunkt gilt `stale_data`, wenn kein neueres Update gelingt; `null` ohne erfolgreiches Update |
+| `outageGraceMinutes` | die Zweistundenfrist in Minuten (120) |
+
+Die Gruende sind dieselben, die `Check` fuer Daily-Check und
+Feuchte-Automatik verwendet; das Verhalten der Automatik aendert sich
+nicht. Ein `invalid_data` war vorher bereits `suspended` und wird im Log
+wie bisher als ungueltige Wetterregel gemeldet.
+
+**Grenzen.** `restriction` beschreibt nur die Wetterregeln. Es ist keine
+Aussage ueber die Wintersperre, ueber einzelne Zonen (Feuchte, Saisonfaktor,
+Aktivierung) oder darueber, ob ein kuenftiger Lauf stattfindet oder gelingt.
+Die Wintersperre bleibt getrennt unter `GET /api/settings/winter-mode` und
+MQTT `<baseTopic>/status/winter-mode` erkennbar; sie aendert
+`GET /api/weather/status` nicht. Zwischen zwei Abrufen kann der Status
+veralten; die Automatik prueft das Wetter beim Lauf erneut.
+
+Tests: `internal/weather` (`TestStatusRestriction*`: Grenzwerte von Regen
+und Temperatur, ungueltige Regeln, Zweistundenfrist eine Sekunde davor und
+genau an der Grenze, Einrichtung, JSON-Form; `TestEvaluateBoundaries` fuer
+`invalid_data`), `internal/api` (`TestWeatherRoutes`, auch unveraenderter
+Status unter Wintersperre) und die API-Konformitaetstests
+`TestWeatherStatus` und `TestWeatherUnavailable` (Node: Abweichung
+`BE-12-WEATHER-REASON`).
 
 ## Routen in Schritt 6
 
@@ -801,6 +851,7 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | Verzeichnis ohne `index.html` | 404 | 404 (keine Auflistung) |
 | `GET /api/scheduler/timezones` | nicht vorhanden (404) | effektive IANA-Zeitzonen von Wochenzeitplaenen und Daily-Check (BE-10) |
 | Laufstatus `GET /api/runs`, `/api/runs/{id}` | nicht vorhanden (404); Sequenz- und Zeitplanstart ohne Lauf-ID | aktive Laeufe und Historie in SQLite (30 Tage, hoechstens 500 Abschluesse), `run_id` in Startantworten, beim Neustart `interrupted` (BE-11) |
+| `GET /api/weather/status` | kein Grund: Regen, Temperatur, ungueltige Regeln und fehlende/veraltete Daten nicht unterscheidbar | zusaetzlich `restriction` mit `reason`, Werten, Schwellen, `staleAfter` und `outageGraceMinutes` (BE-12) |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.

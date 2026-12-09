@@ -758,6 +758,58 @@ paths:
                   automaticIrrigation:
                     type: string
                     enum: [allowed, blocked, suspended]
+                  restriction:
+                    type: object
+                    description: |
+                      Grund der Wetterentscheidung (BE-12, nur Go-Backend;
+                      das Node-Backend liefert das Feld nicht). Additiv:
+                      die uebrigen Felder behalten ihre Bedeutung.
+                      reason none gehoert zu allowed, rain und temperature
+                      zu blocked, alle anderen zu suspended. Beschreibt nur
+                      die Wetterregeln: nicht die Wintersperre
+                      (GET /settings/winter-mode), keine einzelne Zone und
+                      nicht den Erfolg eines kuenftigen Laufs.
+                    required: [reason, rainForecastMm, temperatureCelsius, rainThresholdMm,
+                      forecastDays, minimumTemperatureCelsius, staleAfter, outageGraceMinutes]
+                    properties:
+                      reason:
+                        type: string
+                        enum: [none, rain, temperature, setup_incomplete, no_data, stale_data,
+                          invalid_settings, invalid_data]
+                        description: |
+                          Stabiler Grund. setup_incomplete hat Vorrang;
+                          no_data ohne erfolgreiches Update seit Start oder
+                          clear-cache; stale_data ab staleAfter;
+                          invalid_settings bei ungueltigen Regen-/Temperaturregeln;
+                          invalid_data bei nicht endlichen Wetterwerten.
+                      rainForecastMm:
+                        type: number
+                        nullable: true
+                        description: Regenmenge im Prognosezeitraum; null ohne aktuelle Daten
+                      temperatureCelsius:
+                        type: number
+                        nullable: true
+                        description: Aktuelle Temperatur; null ohne aktuelle Daten
+                      rainThresholdMm:
+                        type: number
+                        nullable: true
+                        description: Konfigurierte Regenschwelle (Sperre bei >=)
+                      forecastDays:
+                        type: number
+                        nullable: true
+                        description: Konfigurierter Prognosezeitraum in Tagen
+                      minimumTemperatureCelsius:
+                        type: number
+                        nullable: true
+                        description: Konfiguriertes Minimum (Sperre bei <)
+                      staleAfter:
+                        type: string
+                        format: date-time
+                        nullable: true
+                        description: lastSuccessfulUpdate plus zwei Stunden; ab dann stale_data
+                      outageGraceMinutes:
+                        type: integer
+                        example: 120
 
   /weather/test:
     post:

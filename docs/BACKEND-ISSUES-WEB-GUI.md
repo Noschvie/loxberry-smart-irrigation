@@ -396,6 +396,19 @@ Wetterstatus enthalten.
 **Alternative ohne Backend-Aenderung:** Den vorhandenen Status und den
 Wintersperren-Endpunkt getrennt anzeigen, ohne einen genaueren Grund zu behaupten.
 
+**Umsetzung im Go-Backend (Schritt 5.8):** `GET /api/weather/status`
+erhaelt additiv `restriction` mit stabilem `reason` (`none`, `rain`,
+`temperature`, `setup_incomplete`, `no_data`, `stale_data`,
+`invalid_settings`, `invalid_data`), den geprueften Werten
+(`rainForecastMm`, `temperatureCelsius`, nur bei aktuellen Daten), den
+konfigurierten Schwellen, `staleAfter` (letztes erfolgreiches Update plus
+zwei Stunden) und `outageGraceMinutes`. Bestehende Felder und ihre
+Bedeutung bleiben; der Grund widerspricht `automaticIrrigation` nie. Die
+Wintersperre bleibt getrennt (`GET /api/settings/winter-mode`) und aendert
+den Wetterstatus nicht. Vertrag, Grenzen und Tests:
+[GO-BACKEND.md](GO-BACKEND.md), "Gruende der Wettersperre"; Node-Abweichung
+`BE-12-WEATHER-REASON`. Die eingefrorene Node-Version bleibt unveraendert.
+
 **Beleg:** [weather.js](../src/services/weather.js),
 [weather.js (Route)](../src/routes/weather.js).
 

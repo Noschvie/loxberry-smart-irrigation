@@ -200,7 +200,8 @@ func (s *Service) ClearCache() {
 // Restriction is the result of the weather rules.
 type Restriction struct {
 	Allowed bool
-	// Reason if not allowed: invalid, rain or temperature.
+	// Reason if not allowed: invalid (settings), invalid_data, rain or
+	// temperature.
 	Reason         string
 	RainMm         float64
 	ThresholdMm    float64
@@ -208,15 +209,24 @@ type Restriction struct {
 	MinimumCelsius float64
 }
 
+func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
+// validRules reports whether the rain and temperature settings are usable.
+func validRules(w appconfig.Weather) bool {
+	threshold, days, minimum := w.Rain.ThresholdMm, w.Rain.ForecastDays, w.Temperature.MinimumCelsius
+	return finite(threshold) && threshold >= 0 && days == math.Trunc(days) && days >= 1 && days <= 5 && finite(minimum)
+}
+
 // Evaluate applies the rules: rain in the forecast >= threshold or a
 // temperature below the minimum blocks watering.
 func Evaluate(w appconfig.Weather, d *Data) Restriction {
-	threshold, days, minimum := w.Rain.ThresholdMm, w.Rain.ForecastDays, w.Temperature.MinimumCelsius
+	threshold, minimum := w.Rain.ThresholdMm, w.Temperature.MinimumCelsius
 	rain := d.Forecast.RainAmountForecastMm
-	finite := func(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
-	if !finite(threshold) || threshold < 0 || days != math.Trunc(days) || days < 1 || days > 5 ||
-		!finite(minimum) || !finite(rain) || !finite(d.Current.Temperature) {
+	if !validRules(w) {
 		return Restriction{Reason: "invalid"}
+	}
+	if !finite(rain) || !finite(d.Current.Temperature) {
+		return Restriction{Reason: "invalid_data"}
 	}
 	if rain >= threshold {
 		return Restriction{Reason: "rain", RainMm: rain, ThresholdMm: threshold}
@@ -237,6 +247,46 @@ type Status struct {
 	WeatherServiceAvailable    bool    `json:"weatherServiceAvailable"`
 	AutomaticIrrigationAllowed bool    `json:"automaticIrrigationAllowed"`
 	LastError                  *string `json:"lastError"`
+	// Restriction is additive (BE-12): why the weather allows, blocks or
+	// suspends the automations.
+	Restriction StatusRestriction `json:"restriction"`
+}
+
+// Reasons of StatusRestriction (BE-12). The values are stable API.
+const (
+	ReasonNone            = "none"             // automaticIrrigation allowed
+	ReasonRain            = "rain"             // blocked
+	ReasonTemperature     = "temperature"      // blocked
+	ReasonSetupIncomplete = "setup_incomplete" // suspended
+	ReasonNoData          = "no_data"          // suspended
+	ReasonStaleData       = "stale_data"       // suspended
+	ReasonInvalidSettings = "invalid_settings" // suspended
+	ReasonInvalidData     = "invalid_data"     // suspended
+)
+
+// StatusRestriction is the structured reason of the weather decision. It
+// covers only the weather rules: not the winter mode, not the conditions of
+// a single zone and not the outcome of a future run.
+type StatusRestriction struct {
+	Reason string `json:"reason"`
+	// Values of the cached data; null unless the data are current.
+	RainForecastMm     *float64 `json:"rainForecastMm"`
+	TemperatureCelsius *float64 `json:"temperatureCelsius"`
+	// Configured rules; null if not a finite number.
+	RainThresholdMm           *float64 `json:"rainThresholdMm"`
+	ForecastDays              *float64 `json:"forecastDays"`
+	MinimumTemperatureCelsius *float64 `json:"minimumTemperatureCelsius"`
+	// StaleAfter: from this time on without a newer successful update the
+	// data count as stale (last success + OutageGrace); null without one.
+	StaleAfter         *string `json:"staleAfter"`
+	OutageGraceMinutes int64   `json:"outageGraceMinutes"`
+}
+
+func finitePtr(f float64) *float64 {
+	if !finite(f) {
+		return nil
+	}
+	return &f
 }
 
 // Status returns the state of the weather service as the Node backend
@@ -287,13 +337,37 @@ func (s *Service) Status() Status {
 	switch {
 	case available && r.Allowed:
 		st.AutomaticIrrigation = "allowed"
-	case available && r.Reason != "invalid":
+	case available && (r.Reason == "rain" || r.Reason == "temperature"):
 		st.AutomaticIrrigation = "blocked"
+	}
+	rs := StatusRestriction{
+		RainThresholdMm:           finitePtr(cfg.Weather.Rain.ThresholdMm),
+		ForecastDays:              finitePtr(cfg.Weather.Rain.ForecastDays),
+		MinimumTemperatureCelsius: finitePtr(cfg.Weather.Temperature.MinimumCelsius),
+		OutageGraceMinutes:        int64(OutageGrace / time.Minute),
+	}
+	switch {
+	case !cfg.Initialized:
+		rs.Reason = ReasonSetupIncomplete
+	case s.cache == nil || s.lastSuccess.IsZero():
+		rs.Reason = ReasonNoData
+	case !available:
+		rs.Reason = ReasonStaleData
+	default:
+		rs.Reason = map[string]string{"": ReasonNone, "invalid": ReasonInvalidSettings, "invalid_data": ReasonInvalidData,
+			"rain": ReasonRain, "temperature": ReasonTemperature}[r.Reason]
+	}
+	if available {
+		rs.RainForecastMm = finitePtr(s.cache.Forecast.RainAmountForecastMm)
+		rs.TemperatureCelsius = finitePtr(s.cache.Current.Temperature)
 	}
 	if !s.lastSuccess.IsZero() {
 		v := isoTime(s.lastSuccess)
 		st.LastSuccessfulUpdate = &v
+		until := isoTime(s.lastSuccess.Add(OutageGrace))
+		rs.StaleAfter = &until
 	}
+	st.Restriction = rs
 	if s.lastError != "" {
 		v := s.lastError
 		st.LastError = &v
@@ -335,7 +409,7 @@ func (s *Service) Check(ctx context.Context) (skip bool, detail string) {
 	}
 	r := Evaluate(cfg.Weather, d)
 	switch r.Reason {
-	case "invalid":
+	case "invalid", "invalid_data":
 		log.Error("automatic irrigation suspended: weather restrictions are not configured with valid values")
 		return true, "Wetterregeln ungültig konfiguriert"
 	case "rain":

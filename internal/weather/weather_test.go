@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -246,6 +247,9 @@ func TestEvaluateBoundaries(t *testing.T) {
 		{"days not whole", func(w appconfig.Weather) appconfig.Weather { w.Rain.ForecastDays = 1.5; return w }, data(0, 20), "invalid"},
 		{"days above 5", func(w appconfig.Weather) appconfig.Weather { w.Rain.ForecastDays = 6; return w }, data(0, 20), "invalid"},
 		{"negative threshold", func(w appconfig.Weather) appconfig.Weather { w.Rain.ThresholdMm = -1; return w }, data(0, 20), "invalid"},
+		{"invalid settings before invalid data", func(w appconfig.Weather) appconfig.Weather { w.Rain.ForecastDays = 0; return w }, data(math.NaN(), 20), "invalid"},
+		{"rain not finite", nil, data(math.NaN(), 20), "invalid_data"},
+		{"temperature not finite", nil, data(0, math.Inf(-1)), "invalid_data"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -332,6 +336,130 @@ func TestCheck(t *testing.T) {
 	}
 	if st := s.Status(); st.Status != "unavailable" {
 		t.Errorf("status before setup %+v", st)
+	}
+}
+
+// --- BE-12: reasons of the weather decision ---
+
+func ptrEq(p *float64, want float64) bool { return p != nil && *p == want }
+
+// TestStatusRestrictionRules: the Open-Meteo answer has 2.0 mm rain in the
+// forecast and 21.4 °C.
+func TestStatusRestrictionRules(t *testing.T) {
+	tests := []struct {
+		name       string
+		mod        func(*appconfig.Config)
+		reason     string
+		automation string
+	}{
+		{"rain equal threshold", nil, ReasonRain, "blocked"},
+		{"rain below threshold", func(c *appconfig.Config) { c.Weather.Rain.ThresholdMm = 2.01 }, ReasonNone, "allowed"},
+		{"temperature equal minimum", func(c *appconfig.Config) {
+			c.Weather.Rain.ThresholdMm = 5
+			c.Weather.Temperature.MinimumCelsius = 21.4
+		}, ReasonNone, "allowed"},
+		{"temperature below minimum", func(c *appconfig.Config) {
+			c.Weather.Rain.ThresholdMm = 5
+			c.Weather.Temperature.MinimumCelsius = 21.5
+		}, ReasonTemperature, "blocked"},
+		{"rain before temperature", func(c *appconfig.Config) { c.Weather.Temperature.MinimumCelsius = 30 }, ReasonRain, "blocked"},
+		{"days not whole", func(c *appconfig.Config) { c.Weather.Rain.ForecastDays = 1.5 }, ReasonInvalidSettings, "suspended"},
+		{"negative threshold", func(c *appconfig.Config) { c.Weather.Rain.ThresholdMm = -1 }, ReasonInvalidSettings, "suspended"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config(OpenMeteo)
+			if tc.mod != nil {
+				tc.mod(&cfg)
+			}
+			s, _, _, _ := newTestService(t, cfg)
+			if s.Fetch(context.Background()) == nil {
+				t.Fatal("no data")
+			}
+			st := s.Status()
+			r := st.Restriction
+			if r.Reason != tc.reason || st.AutomaticIrrigation != tc.automation ||
+				st.AutomaticIrrigationAllowed != (tc.reason == ReasonNone) || !st.WeatherServiceAvailable {
+				t.Errorf("status %+v, want reason %s / %s", st, tc.reason, tc.automation)
+			}
+			if !ptrEq(r.RainForecastMm, 2) || !ptrEq(r.TemperatureCelsius, 21.4) ||
+				!ptrEq(r.RainThresholdMm, cfg.Weather.Rain.ThresholdMm) ||
+				!ptrEq(r.ForecastDays, cfg.Weather.Rain.ForecastDays) ||
+				!ptrEq(r.MinimumTemperatureCelsius, cfg.Weather.Temperature.MinimumCelsius) {
+				t.Errorf("values %+v", r)
+			}
+		})
+	}
+}
+
+func TestStatusRestrictionAvailability(t *testing.T) {
+	cfg := config(OpenMeteo)
+	cfg.Weather.Rain.ThresholdMm = 5 // allowed with current data
+	s, fp, now, _ := newTestService(t, cfg)
+	ctx := context.Background()
+
+	r := s.Status().Restriction
+	if r.Reason != ReasonNoData || r.StaleAfter != nil || r.RainForecastMm != nil || r.TemperatureCelsius != nil ||
+		!ptrEq(r.RainThresholdMm, 5) || r.OutageGraceMinutes != 120 {
+		t.Errorf("before first fetch %+v", r)
+	}
+	fp.mu.Lock()
+	fp.fail = true
+	fp.mu.Unlock()
+	s.Fetch(ctx)
+	if st := s.Status(); st.Restriction.Reason != ReasonNoData || st.LastError == nil || st.AutomaticIrrigation != "suspended" {
+		t.Errorf("failure without data %+v", st)
+	}
+	fp.mu.Lock()
+	fp.fail = false
+	fp.mu.Unlock()
+	if s.Fetch(ctx) == nil {
+		t.Fatal("no data")
+	}
+	st := s.Status()
+	if st.Restriction.Reason != ReasonNone || st.Restriction.StaleAfter == nil ||
+		*st.Restriction.StaleAfter != "2026-06-10T12:00:00.000Z" || st.AutomaticIrrigation != "allowed" {
+		t.Errorf("fresh %+v", st)
+	}
+
+	// The two-hour limit: one second before it the data are current.
+	*now = testNow.Add(OutageGrace - time.Second)
+	if st := s.Status(); st.Restriction.Reason != ReasonNone || !st.WeatherServiceAvailable {
+		t.Errorf("just before the limit %+v", st)
+	}
+	*now = testNow.Add(OutageGrace)
+	st = s.Status()
+	r = st.Restriction
+	if r.Reason != ReasonStaleData || st.WeatherServiceAvailable || st.AutomaticIrrigation != "suspended" ||
+		r.RainForecastMm != nil || r.TemperatureCelsius != nil || *r.StaleAfter != "2026-06-10T12:00:00.000Z" ||
+		*st.LastSuccessfulUpdate != "2026-06-10T10:00:00.000Z" {
+		t.Errorf("at the limit %+v", st)
+	}
+
+	s.ClearCache()
+	if r := s.Status().Restriction; r.Reason != ReasonNoData || r.StaleAfter != nil {
+		t.Errorf("after clear %+v", r)
+	}
+}
+
+func TestStatusRestrictionSetupIncomplete(t *testing.T) {
+	cfg := config(OpenMeteo)
+	cfg.Weather.Rain.ThresholdMm = 5
+	cfg.Initialized = false
+	s, _, _, _ := newTestService(t, cfg)
+	s.Fetch(context.Background())
+	st := s.Status()
+	if st.Restriction.Reason != ReasonSetupIncomplete || st.AutomaticIrrigation != "suspended" ||
+		st.Restriction.RainForecastMm != nil {
+		t.Errorf("status %+v", st)
+	}
+	b, _ := json.Marshal(st)
+	for _, k := range []string{`"restriction":{"reason":"setup_incomplete","rainForecastMm":null,"temperatureCelsius":null,` +
+		`"rainThresholdMm":5,"forecastDays":1,"minimumTemperatureCelsius":5,"staleAfter":"2026-06-10T12:00:00.000Z","outageGraceMinutes":120}`,
+		`"automaticIrrigation":"suspended"`} {
+		if !strings.Contains(string(b), k) {
+			t.Errorf("JSON %s lacks %s", b, k)
+		}
 	}
 }
 
