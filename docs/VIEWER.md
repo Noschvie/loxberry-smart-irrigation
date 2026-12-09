@@ -82,6 +82,63 @@ Die Namen entsprechen den Variablen des Syslog Viewers (`BASE_PATH`,
 `IRRIGATION_` (Entscheidung O-15 in Spezifikation 11.7). Backend-URLs werden in Schritt 4 verwendet, aber schon jetzt
 geprueft.
 
+## Anmeldung und Sitzungen
+
+Ablauf (Schritt 3, Festlegungen O-18 bis O-22 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)):
+
+1. Ein Aufruf ohne Sitzung wird nach `BASE_PATH/auth/login?return=<Seite>`
+   umgeleitet, von dort zu Keycloak (Authorization Code mit `state`, `nonce`
+   und PKCE S256). HTMX-Navigation erhaelt stattdessen `401` mit
+   `HX-Redirect`, damit die Anmeldung als ganze Seite laedt.
+2. Keycloak leitet zurueck auf `BASE_PATH/auth/callback`. Der Viewer prueft
+   `state` (auch gegen ein kurzlebiges Cookie des Browsers), tauscht den Code
+   mit dem Client-Secret, prueft Signatur, Issuer, Audience und `nonce` des
+   ID-Tokens und legt erst dann die Sitzung an. Danach geht es zurueck zur
+   urspruenglichen Seite (nur lokale Pfade, sonst Startseite).
+3. Bei jedem Seitenaufruf sucht der Viewer die Sitzung. Laeuft das
+   Access-Token in weniger als 30 Sekunden ab, erneuert er es per
+   Refresh-Token und uebernimmt die Rollen aus dem neuen ID-Token.
+   Scheitert die Erneuerung, ist die Sitzung beendet.
+4. Abmelden (`POST BASE_PATH/auth/logout` mit CSRF-Token) loescht die
+   Sitzung und leitet ueber den `end_session_endpoint` von Keycloak auf die
+   Startseite zurueck.
+
+Festlegungen im Ueberblick:
+
+| Punkt | Festlegung | Folge im Betrieb |
+|---|---|---|
+| Ablage (O-18) | Sitzungen und Tokens nur im Speicher; Cookie `irrigation_session` enthaelt eine Zufallskennung (`HttpOnly`, `SameSite=Lax`, `Secure` bei HTTPS, Pfad `BASE_PATH/`) | Neustart oder Update des Containers verlangt erneute Anmeldung; mit bestehender Keycloak-Sitzung geschieht das ohne Passworteingabe |
+| Dauer | hoechstens 48 Stunden ab Anmeldung, unabhaengig von Aktivitaet | danach Weiterleitung zur Anmeldung, auch am Wall-Panel |
+| Rollen (O-19) | nur Client-Rollen `resource_access.<CLIENT_ID>.roles` aus dem ID-Token; Scopes `openid profile` | Mapper fuer Client-Rollen braucht *Add to ID token*; Rollenaenderung wirkt mit der naechsten Erneuerung |
+| Erneuerung (O-20) | 30 Sekunden vor Ablauf des Access-Tokens, beim naechsten Seitenaufruf; ohne Refresh-Token oder neues ID-Token endet die Sitzung | Keycloak darf die Sitzung nicht frueher beenden (siehe unten) |
+| Anmeldeversuch (O-20) | gilt 10 Minuten; hoechstens 1024 gleichzeitig offen | danach Fehlerseite mit "Erneut anmelden" |
+| Fehlerseite (O-21) | `BASE_PATH/auth/error`, Status `401`, Deutsch/Englisch | keine Details im Browser; Keycloak-Fehler stehen im Keycloak-Log |
+| CSRF (O-22) | Token je Sitzung, Pflicht fuer Abmelden und fuer den Sprachwechsel angemeldeter Benutzer | spaetere Schreibaktionen (Schritt 4 ff.) verwenden dasselbe Token |
+| CSP (O-22) | `form-action 'self'` plus Ursprung des `end_session_endpoint` | Browser lassen die Abmelde-Weiterleitung zu Keycloak zu |
+
+Keycloak-Client einrichten (Realm aus `IRRIGATION_OIDC_ISSUER_URL`):
+
+- *Client authentication* an (vertraulicher Client), Standard-Flow an,
+  Client-ID = `IRRIGATION_OIDC_CLIENT_ID` (Standard `smart-irrigation`).
+- *Valid redirect URIs*: `https://<host><BASE_PATH>/auth/callback`;
+  *Valid post logout redirect URIs*: `https://<host><BASE_PATH>/`;
+  *Web origins*: `https://<host>`.
+- Client-Rollen `irrigation-users` und `irrigation-admins` anlegen und
+  vergeben; im Client-Scope `roles` beim Mapper *client roles* die Option
+  *Add to ID token* einschalten.
+- *SSO Session Idle* und *SSO Session Max* (Realm oder Client) auf mindestens
+  48 Stunden setzen, sonst endet die Sitzung mit der ersten gescheiterten
+  Erneuerung frueher.
+- Ist Keycloak aus dem Container unter einer anderen Adresse erreichbar als
+  aus dem Browser, `IRRIGATION_OIDC_INTERNAL_URL` setzen: Discovery,
+  Token-Austausch und Schluesselabruf gehen dann dorthin, geprueft wird
+  weiterhin gegen den externen Issuer.
+
+Noch offen fuer Schritt 4: offene WebSocket-Verbindungen beim Sitzungsende
+schliessen (bisher gibt es keine) und REST/WebSocket ueber dieselbe Sitzung
+schuetzen.
+
 ## Entwicklung
 
 ```sh

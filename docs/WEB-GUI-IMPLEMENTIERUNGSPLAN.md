@@ -59,7 +59,7 @@ hat die Irrigation-Spezifikation Vorrang.
 |---|---|---|
 | 1 | Offene Entscheidungen und Berechtigungsgrenzen klaeren (erledigt 2026-12-09) | GUI-Spezifikation |
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
-| 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, [VIEWER.md](VIEWER.md)) | 2 |
+| 3 | Keycloak-Sitzungen und GUI-Rollen (in Arbeit, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
 | 6 | Dashboard und Wetter | 4, 5 |
@@ -140,22 +140,19 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
   i18n und Rollen von Anfang an mitgetestet werden.
 - O-17: Image `Dockerfile.viewer` wird in der CI gebaut und geprueft, aber
   erst in Schritt 10 veroeffentlicht (Release-Workflow, Compose-Profil).
-- Simulierte Keycloak-Gegenstelle folgt mit Schritt 3, simuliertes Backend
-  mit Schritt 4; bis dahin ersetzen die Handler-Tests die Anmeldung durch
-  eine feste Identitaet.
+- Simulierte Keycloak-Gegenstelle mit Schritt 3 (#50, in den OIDC-Tests),
+  simuliertes Backend mit Schritt 4; die Handler-Tests ersetzen die
+  Anmeldung weiterhin durch eine feste Identitaet.
 
 **Referenzen:** [Technische Grenzen 11.6](WEB-GUI-SPEZIFIKATION.md#116-technische-grenzen-der-uebernahme),
 [HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak).
 
 ### 4.3 Keycloak, Sitzungen und GUI-Rollen
 
-**Stand: Abgeschlossen am 2026-12-09.** Der Viewer nutzt den Authorization-
-Code-Flow mit vertraulichem Client, Discovery, `state`, `nonce`, PKCE und
-validiertem ID-Token. Sitzungen und Tokens bleiben serverseitig, laufen
-spaetestens nach 48 Stunden ab und erneuern Access-Tokens bei Bedarf.
-Rollenlose Konten erhalten keinen Datenzugriff; authentifizierte
-Schreibaktionen und Logout sind CSRF-geschuetzt. Details und Betriebsgrenzen
-stehen in [VIEWER.md](VIEWER.md).
+**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
+Details und Keycloak-Einrichtung in
+[VIEWER.md](VIEWER.md#anmeldung-und-sitzungen).
 
 - OIDC Authorization Code mit vertraulichem Client, Callback-Pruefung,
   `state`, `nonce`, Tokenvalidierung und serverseitiger Sitzung umsetzen.
@@ -171,18 +168,24 @@ stehen in [VIEWER.md](VIEWER.md).
 - Ablauf, Abmeldung und Rollenwechsel mit kontrollierbarer Testzeit pruefen;
   bestehende WebSocket-Verbindungen muessen bei Sitzungsende geschlossen werden.
 
-**Umgesetzt:** Der Viewer nutzt den Authorization Code Flow mit vertraulichem
-Client, Callback-Pruefung, `state`, `nonce`, Tokenvalidierung und
-serverseitiger Sitzung. Rollenlose Konten erhalten keinen Datenzugriff.
-Sitzungen laufen nach hoechstens 48 Stunden ab; Token werden bei Bedarf
-erneuert und fehlgeschlagene Erneuerung beendet die Sitzung. Sichere Cookies,
-CSRF fuer authentifizierte Schreibaktionen und RP-initiated Logout sind
-eingebunden.
+**Umgesetzt (#50):** Authorization-Code-Flow mit vertraulichem Client,
+Discovery beim Start, `state`, `nonce`, PKCE (S256) und geprueftem ID-Token
+(Signatur, Issuer, Audience). Sitzungen und Tokens bleiben im Speicher des
+Viewers, enden spaetestens 48 Stunden nach der Anmeldung und erneuern das
+Access-Token serverseitig; eine fehlgeschlagene Erneuerung beendet die
+Sitzung. Rollenlose Konten erhalten nur die Hinweisseite mit Abmelden.
+Abmelden und Sprachwechsel angemeldeter Benutzer sind CSRF-geschuetzt, die
+Abmeldung beendet auch die Keycloak-Sitzung (RP-initiated Logout).
 
-**Abgenommen:** Der OIDC-Testserver prueft Anmeldung, Rollenwechsel bei
-Token-Erneuerung, CSRF, RP-Logout, Callback-Fehler und das absolute
-48-Stunden-Limit. Die Durchsetzung fuer REST und WebSocket folgt in Schritt 4;
-S01, S04 und S05 werden insgesamt in Schritt 11 abgenommen.
+**Geprueft:** Die Unit-Tests mit simulierter Keycloak-Gegenstelle und
+steuerbarer Uhr decken Anmeldung, Rollenwechsel bei Token-Erneuerung, CSRF,
+RP-Logout, Callback-Fehler (falscher `state`, falsche `nonce`), fehlgeschlagene
+Erneuerung und das absolute 48-Stunden-Limit ab; die CI startet das Image
+gegen eine Discovery-Attrappe und erwartet fuer anonyme Aufrufe die
+Weiterleitung zur Anmeldung. Offen fuer Schritt 4: Schliessen offener
+WebSocket-Verbindungen bei Sitzungsende (es gibt noch keine) und die
+Durchsetzung fuer REST und WebSocket. S01, S04 und S05 werden insgesamt in
+Schritt 11 abgenommen.
 
 **Referenzen:** [SSO/OIDC 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
 [Rollen 11.10](WEB-GUI-SPEZIFIKATION.md#1110-rollen-und-berechtigungen),
