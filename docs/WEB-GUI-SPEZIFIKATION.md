@@ -711,6 +711,7 @@ zusaetzlich gelieferten Felder.
 | `GET /api/weather/current` | ohne | `current`, `history?`, `location`, `timestamp`, `provider` |
 | `GET /api/weather/forecast` | ohne | `forecast`, `dailyForecast?`, `forecastHourly?`, Metadaten |
 | `GET /api/weather/forecast-hourly` | ohne | `forecastHourly`, `current`, Metadaten; sonst ggf. 503 |
+| `GET /api/weather/status` | ohne | Wetterregel-Status und ggf. `restriction` (BE-12) |
 | `POST /api/weather/refresh` | ohne | `success`, `message`, `data` |
 | `GET /api/logs?lines=N` | Query-Zahl | `success`, `source:"file"`, `logs:string[]`, `count` |
 | `GET /api/config/ws-port` | ohne | `{"wsPort":3001}`; Port ist dynamisch |

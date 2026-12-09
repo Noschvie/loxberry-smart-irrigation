@@ -194,6 +194,12 @@ Schritt 11 abgenommen.
 
 ### 4.4 REST- und WebSocket-Anbindung
 
+**REST-Teil umgesetzt:** Der Viewer leitet Requests unter `/api/` nur nach
+Anmeldung, Rollenpruefung pro Methode und Pfad sowie CSRF-Pruefung fuer
+Schreibzugriffe weiter. Nicht freigegebene Aufrufe erreichen das Backend
+nicht. Die WebSocket-Anbindung und die fachliche Abnahme dieses Schritts sind
+noch offen.
+
 - Backend-REST ueber den Viewer unter derselben Origin anbinden.
   Die Positivliste aus Abschnitt 7.2 und die Berechtigungen je Methode und
   Pfad serverseitig durchsetzen; verweigerte Aufrufe nicht weiterleiten.

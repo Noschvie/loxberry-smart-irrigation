@@ -8,8 +8,8 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 ## Stand
 
-Umgesetzt sind **Schritt 2 (Grundgeruest) und Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen)**:
+Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
+Sitzungen und Rollen) sowie die geschuetzte REST-Weiterleitung aus Schritt 4**:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -31,6 +31,14 @@ Sitzungen und Rollen)**:
   Admin-Seiten (Setup, MQTT/Sensoren, Systemlogs, API-Dokumentation) sind
   fuer `irrigation-users` ausgeblendet und liefern `403`; ohne eine der
   beiden Rollen gibt es nur eine Hinweisseite.
+- REST-Aufrufe unter `/api/` werden nur nach Anmeldung, Rollenpruefung pro
+  Methode und Pfad sowie CSRF-Pruefung fuer Schreibzugriffe weitergeleitet.
+  Die Positivliste entspricht GUI-Core 7.2; nicht freigegebene Methoden und
+  Pfade erreichen das Backend nicht. Fuer angemeldete Schreibzugriffe muss
+  der Browser den Sitzungs-CSRF-Wert als `X-CSRF-Token` mitsenden.
+  Sitzungs-Cookies, Authorization- und CSRF-Header werden nicht ans Backend
+  weitergereicht; Backend-`Set-Cookie`-Header werden nicht an den Browser
+  ausgegeben.
 - Keycloak Authorization-Code-Flow mit vertraulichem Client, `state`,
   `nonce`, PKCE, Signatur-/Issuer-/Audience-Pruefung und Client-Rollen aus
   `resource_access`. Ohne Sitzung werden geschuetzte Seiten zur Anmeldung
@@ -52,13 +60,12 @@ Sitzungen und Rollen)**:
   Start, Konfigurationsfehler und Healthcheck.
 
 Die Ansichten selbst sind weiterhin Platzhalter, die ihren Planschritt
-nennen. Eine erfolgreiche Anmeldung schaltet noch keine Backend-Anbindung
-frei; diese folgt mit Schritt 4.
+nennen. Es gibt noch keine fachlichen GUI-Aufrufe; die geschuetzte REST-Route
+kann fuer Integrationstests und die folgenden Oberflaechen verwendet werden.
 
-Noch nicht enthalten (spaetere Schritte): geschuetzte Weiterleitung von REST
-und WebSocket an das Backend (4), vollstaendiges Design (5), Fachansichten
-(6 bis 9), Veroeffentlichung des Images im Release-Workflow und Compose-Profil
-`viewer` (10, O-17).
+Noch nicht enthalten: WebSocket-Weiterleitung und -Sitzungsbindung (Schritt 4),
+vollstaendiges Design (5), Fachansichten (6 bis 9), Veroeffentlichung des
+Images im Release-Workflow und Compose-Profil `viewer` (10, O-17).
 
 ## Umgebungsvariablen
 
@@ -79,8 +86,8 @@ und WebSocket an das Backend (4), vollstaendiges Design (5), Fachansichten
 
 Die Namen entsprechen den Variablen des Syslog Viewers (`BASE_PATH`,
 `OIDC_*`), tragen aber wie alle Betriebsparameter des Projekts das Praefix
-`IRRIGATION_` (Entscheidung O-15 in Spezifikation 11.7). Backend-URLs werden in Schritt 4 verwendet, aber schon jetzt
-geprueft.
+`IRRIGATION_` (Entscheidung O-15 in Spezifikation 11.7). Die REST-Backend-URL
+muss eine Basis-URL ohne Zugangsdaten, Pfad, Query oder Fragment sein.
 
 ## Anmeldung und Sitzungen
 
