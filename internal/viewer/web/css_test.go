@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func appCSS(t *testing.T) string {
+	t.Helper()
+	b, err := staticFiles.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Every font size in app.css is a --fs-* token (11.4: sizes are kept as
+// central tokens), so a view cannot drift from the type scale.
+func TestCSSFontSizesUseTokens(t *testing.T) {
+	css := appCSS(t)
+	decl := regexp.MustCompile(`(?m)(?:^|[;{\s])(font-size|font)\s*:\s*([^;}]+)`)
+	for _, m := range decl.FindAllStringSubmatch(css, -1) {
+		prop, value := m[1], strings.TrimSpace(m[2])
+		if value == "inherit" {
+			continue
+		}
+		if prop == "font-size" && !regexp.MustCompile(`^var\(--fs-[a-z0-9-]+\)$`).MatchString(value) {
+			t.Errorf("font-size: %s is not a --fs-* token", value)
+		}
+		if prop == "font" && !strings.Contains(value, "var(--fs-") {
+			t.Errorf("font: %s has no --fs-* size", value)
+		}
+	}
+}
+
+// themeTokens reads the color custom properties of the light (:root) and
+// dark ([data-theme="dark"]) blocks.
+func themeTokens(t *testing.T) (light, dark map[string]string) {
+	t.Helper()
+	css := appCSS(t)
+	block := func(selector string) map[string]string {
+		start := strings.Index(css, selector+" {")
+		if start < 0 {
+			t.Fatalf("no %s block", selector)
+		}
+		end := strings.Index(css[start:], "\n}")
+		tokens := map[string]string{}
+		for _, m := range regexp.MustCompile(`--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b`).FindAllStringSubmatch(css[start:start+end], -1) {
+			tokens[m[1]] = strings.ToLower(m[2])
+		}
+		return tokens
+	}
+	light, dark = block(":root"), block(`[data-theme="dark"]`)
+	for k, v := range light {
+		if _, ok := dark[k]; !ok {
+			dark[k] = v // tokens without a dark value apply to both themes
+		}
+	}
+	return light, dark
+}
+
+func luminance(t *testing.T, hex string) float64 {
+	t.Helper()
+	var c [3]float64
+	for i := range c {
+		v, err := strconv.ParseUint(hex[1+2*i:3+2*i], 16, 8)
+		if err != nil {
+			t.Fatalf("color %s: %v", hex, err)
+		}
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			c[i] = s / 12.92
+		} else {
+			c[i] = math.Pow((s+0.055)/1.055, 2.4)
+		}
+	}
+	return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]
+}
+
+func contrast(t *testing.T, a, b string) float64 {
+	la, lb := luminance(t, a), luminance(t, b)
+	return (math.Max(la, lb) + 0.05) / (math.Min(la, lb) + 0.05)
+}
+
+// The color pairs of the shell and the shared components meet the minimum
+// contrast in both themes (11.4, V06): text 4.5:1, control borders, focus
+// ring and states shown only visually 3:1. Disabled controls are exempt.
+func TestCSSContrastInBothThemes(t *testing.T) {
+	text := [][2]string{
+		{"ink", "canvas"}, {"ink", "surface"}, {"ink", "surface-soft"}, {"ink", "surface-3"},
+		{"muted", "canvas"}, {"muted", "surface"}, {"muted", "surface-soft"},
+		{"subtle", "surface"}, {"subtle", "surface-soft"},
+		{"accent", "surface"}, {"accent", "canvas"}, {"accent", "surface-soft"},
+		{"on-accent", "accent"},                                                 // primary button
+		{"good", "good-soft"}, {"warning", "warning-soft"}, {"bad", "bad-soft"}, // badges, danger button
+		{"bad", "surface"}, {"bad", "surface-soft"}, // field errors
+	}
+	ui := [][2]string{
+		{"control-border", "surface"}, {"control-border", "surface-soft"}, // inputs, secondary buttons
+		{"accent", "canvas"}, {"accent", "surface"}, {"accent", "surface-soft"}, // focus ring
+		{"bad", "surface-soft"}, // danger button and invalid input border
+	}
+	light, dark := themeTokens(t)
+	for name, theme := range map[string]map[string]string{"light": light, "dark": dark} {
+		check := func(pairs [][2]string, min float64) {
+			for _, p := range pairs {
+				fg, bg := theme[p[0]], theme[p[1]]
+				if fg == "" || bg == "" {
+					t.Errorf("%s: token --%s or --%s missing", name, p[0], p[1])
+					continue
+				}
+				if r := contrast(t, fg, bg); r < min {
+					t.Errorf("%s: --%s on --%s is %.2f:1, want at least %.1f:1", name, p[0], p[1], r, min)
+				}
+			}
+		}
+		check(text, 4.5)
+		check(ui, 3)
+	}
+}
+
+// Below 75rem every control is at least 44 px high and inputs use 16 px
+// text (V03); buttons are never narrower than high.
+func TestCSSTouchTargets(t *testing.T) {
+	css := appCSS(t)
+	touch := css[strings.Index(css, "@media (max-width: 74.99rem)"):]
+	touch = touch[:strings.Index(touch, "\n}")]
+	for _, want := range []string{"--ctl: 44px", ".field input, .field select, .field textarea { font-size: var(--fs-input-touch); }"} {
+		if !strings.Contains(touch, want) {
+			t.Errorf("touch rules lack %q", want)
+		}
+	}
+	if !strings.Contains(css, "--fs-input-touch: 16px") {
+		t.Error("--fs-input-touch is not 16px")
+	}
+	button := css[strings.Index(css, ".button {"):]
+	button = button[:strings.Index(button, "}")]
+	for _, want := range []string{"min-width: var(--ctl)", "min-height: var(--ctl)"} {
+		if !strings.Contains(button, want) {
+			t.Errorf(".button lacks %q", want)
+		}
+	}
+}

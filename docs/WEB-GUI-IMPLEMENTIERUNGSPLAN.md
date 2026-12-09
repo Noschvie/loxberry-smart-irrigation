@@ -61,7 +61,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
-| 5 | Gemeinsames Design und UI-Grundkomponenten | 1, 2 |
+| 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
 | 6 | Dashboard und Wetter | 4, 5 |
 | 7 | Planung und Administration | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
@@ -248,13 +248,22 @@ Wall-Panel (Schritte 6 und 9) umgesetzt und in Schritt 11 abgenommen.
 Themes bedienbar ist und die Grundlagen von V01 bis V06 sowie S03 pruefbar
 sind. Die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
 
-**Umgesetzt:** Gemeinsame, responsive Schaltflaechen, Statusanzeigen,
-Formularfelder und ein nativer, tastaturbedienbarer Dialog sind in der
-datenfreien UI-Vorschau auf dem Dashboard dargestellt. Alle Vorschautexte
-liegen auf Deutsch und Englisch vor; die Beispiele loesen keine
-Backend-Aktionen aus. Die Themes und Touch-Zielgroessen werden durch die
-gemeinsamen Tokens und Shell-Regeln abgedeckt. Die visuelle Pruefung in den
-Referenzbrowsern und -groessen bleibt Teil der Gesamtabnahme in Schritt 11.
+**Umgesetzt (#53):** Wiederverwendbare `templ`-Komponenten fuer Schaltflaechen
+(primaer, sekundaer, kritisch), Statusanzeigen, Karten, beschriftete
+Eingabefelder mit zugeordnetem Hinweis und Fehler sowie modale Dialoge
+(`internal/viewer/web/components.templ`). Eine datenfreie Komponentenvorschau
+auf dem Dashboard-Platzhalter dient als Beispielseite (O-29); sie loest keine
+Backend-Aufrufe aus. Neue Tokens fuer Warnung, Abstaende, Radien und
+16-px-Eingaben auf Touch-Geraeten (O-30); Dialoge geben den Fokus an den
+Ausloeser zurueck (O-31). Alle Texte liegen auf Deutsch und Englisch vor.
+
+**Geprueft:** Komponententests (Markup, Beschriftung, `aria-describedby`,
+`aria-invalid`, Dialog ohne Schreibaufruf), Handler-Test der Vorschau fuer
+beide Rollen und Sprachen, CSS-Tests fuer Schriftgroessen nur aus Tokens,
+Kontraste beider Themes nach V06 und Touch-Ziele nach V03 sowie Node-Tests
+fuer Oeffnen und Fokus-Rueckgabe der Dialoge. Offen ist die visuelle Pruefung
+der Beispielseite auf den Referenzgroessen und in beiden Themes durch den
+Product Owner; die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
 
 **Referenzen:** [App-Shell 11.2](WEB-GUI-SPEZIFIKATION.md#112-app-shell-und-navigation),
 [Responsive Layout 11.3](WEB-GUI-SPEZIFIKATION.md#113-responsive-layout-und-geraete),

@@ -51,10 +51,16 @@
 			apply();
 			return;
 		}
-		const dialogTrigger = target.closest("[data-dialog-open]");
-		if (!dialogTrigger) return;
-		const dialog = document.getElementById(dialogTrigger.dataset.dialogOpen);
-		if (!(dialog instanceof HTMLDialogElement)) throw new Error("Dialog trigger has no matching dialog");
+		// Dialogs (11.4, V04): showModal keeps the focus inside, Escape and
+		// form method="dialog" close without a request; the focus goes back
+		// to the button that opened the dialog.
+		const trigger = target.closest("[data-dialog-open]");
+		if (!(trigger instanceof HTMLElement)) return;
+		const dialog = document.getElementById(trigger.dataset.dialogOpen);
+		if (!(dialog instanceof HTMLDialogElement) || dialog.open) return;
+		dialog.addEventListener("close", () => {
+			if (trigger.isConnected) trigger.focus();
+		}, { once: true });
 		dialog.showModal();
 	});
 })();

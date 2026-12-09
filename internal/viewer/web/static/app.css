@@ -46,7 +46,7 @@
 	--on-accent: #ffffff; /* text on an accent fill (primary button) */
 	--accent-soft: #edf3ff;
 	--accent-line: #d8e5ff;
-	--good: #216b4b;
+	--good: #216b4b; /* darker than TasmoFleet #27835d: 4.5:1 on --good-soft (V06) */
 	--good-soft: #eaf6ef;
 	--good-line: #b8dfc7;
 	--warning: #8a5a00;
@@ -66,7 +66,7 @@
 	--space-5: 20px;
 	--space-6: 24px;
 	/* Type tokens: values from the TasmoFleet design system (docs/spec/design-system.md, "Type").
-	 * Every font size in this file is one of these; typography_test.go enforces it. */
+	 * Every font size in this file is one of these; css_test.go enforces it. */
 	--font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
 	--fs-base: 14px; /* body */
@@ -81,6 +81,7 @@
 	--fs-badge: 11.5px; /* badges, counters */
 	--fs-title-sm: 16px; /* card that is the page's subject */
 	--fs-word: 18px; /* a word as a tile value */
+	--fs-input-touch: 16px; /* inputs below 75rem, no iOS zoom on focus */
 	/* Tester only: glyphs, not text. */
 	--fs-icon: 16px;
 	--fs-icon-lg: 20px;
@@ -140,7 +141,6 @@ body {
 
 a { color: inherit; text-decoration: none; }
 button { font: inherit; }
-
 
 
 /* Shell: TasmoFleet design v2 (responsive-web-gui-v0.5.md section 4.1),
@@ -339,6 +339,8 @@ html:has(.subnav) { --header-h: 94px; }
 	.seg button { height: 44px; }
 	.brand { margin: -11px 0; padding: 11px 0; }
 	.subnav-in { height: 44px; }
+	/* 16 px keeps iOS Safari from zooming into a focused input (V03). */
+	.field input, .field select, .field textarea { font-size: var(--fs-input-touch); }
 }
 
 /* Phone (S-6): brand and user menu on the first line, the pages in a second
@@ -386,15 +388,16 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .panel a { color: var(--accent); }
 
 .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); }
-.section-heading h2, .component-sample h3 { margin: 0 0 5px; font-size: var(--fs-h2-lg); font-weight: 600; }
+.section-heading h2, .card h3 { margin: 0 0 5px; font-size: var(--fs-h2-lg); font-weight: 600; }
 .section-heading .subtitle { max-width: 70ch; }
 .component-preview { padding: var(--space-5); }
 .component-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
-.component-sample { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
-.component-sample p { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--fs-body); }
+.card { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
+.card p { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--fs-body); }
 .button-row, .status-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .button {
 	display: inline-flex;
+	min-width: var(--ctl);
 	min-height: var(--ctl);
 	align-items: center;
 	justify-content: center;
@@ -432,6 +435,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .status-bad { border-color: var(--bad-line); background: var(--bad-soft); color: var(--bad); }
 .status-neutral { border-color: var(--line-strong); background: var(--surface-3); color: var(--ink); }
 .field { display: grid; gap: 5px; color: var(--ink); font-size: var(--fs-meta); font-weight: 500; }
+.field + .field { margin-top: var(--space-3); }
 .field input, .field select, .field textarea {
 	width: 100%;
 	min-height: var(--ctl);
@@ -444,6 +448,8 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 }
 .field input:disabled, .field select:disabled, .field textarea:disabled { color: var(--muted); cursor: not-allowed; }
 .field-hint { color: var(--muted); font-size: var(--fs-small); font-weight: 400; }
+.field-error { color: var(--bad); font-size: var(--fs-small); font-weight: 500; }
+.field input[aria-invalid="true"] { border-color: var(--bad); }
 .dialog {
 	width: min(32rem, calc(100vw - 2 * var(--page-pad)));
 	max-height: min(80vh, 42rem);

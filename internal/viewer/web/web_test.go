@@ -197,6 +197,10 @@ func TestDashboardShowsSafeComponentPreview(t *testing.T) {
 		}
 		for _, want := range []string{
 			`<button class="button button-primary" type="button" disabled>`,
+			`<button class="button button-danger" type="button" disabled>`,
+			`<span class="status status-warning">`,
+			`aria-invalid="true"`,
+			`data-dialog-open="design-preview-dialog"`,
 			`<dialog class="dialog" id="design-preview-dialog" aria-labelledby="design-preview-dialog-title">`,
 			`<form method="dialog" class="dialog-actions">`,
 		} {
@@ -204,6 +208,22 @@ func TestDashboardShowsSafeComponentPreview(t *testing.T) {
 				t.Errorf("dashboard (%s): missing safe component markup %q", tc.accept, want)
 			}
 		}
+		// The preview never reaches the backend: no HTMX request, no form
+		// that posts anywhere.
+		preview := res.body[strings.Index(res.body, `class="panel component-preview"`):]
+		preview = preview[:strings.Index(preview, "</section>")]
+		for _, unwanted := range []string{"hx-get", "hx-post", "hx-put", "hx-delete", "action=", `method="post"`} {
+			if strings.Contains(preview, unwanted) {
+				t.Errorf("dashboard (%s): preview contains %q", tc.accept, unwanted)
+			}
+		}
+	}
+	// Only the dashboard placeholder carries the preview (O-29), for both roles.
+	if res := get(t, newHandler("", fixed{user}), "/"); !strings.Contains(res.body, "component-preview") {
+		t.Error("dashboard for irrigation-users lacks the preview")
+	}
+	if res := get(t, newHandler("", fixed{admin}), "/setup"); strings.Contains(res.body, "component-preview") {
+		t.Error("preview shown outside the dashboard")
 	}
 }
 

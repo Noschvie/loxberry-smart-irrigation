@@ -23,6 +23,9 @@ templ PlaceholderPage(meta PageMeta, p Page) {
 	}
 }
 
+// ComponentPreview shows the shared components on the dashboard
+// placeholder until step 6 replaces it (O-29). It holds no data and
+// triggers no backend request.
 templ ComponentPreview() {
 	<section class="panel component-preview" aria-labelledby="component-preview-title">
 		<div class="section-heading">
@@ -32,51 +35,32 @@ templ ComponentPreview() {
 			</div>
 		</div>
 		<div class="component-grid">
-			<article class="component-sample">
-				<h3>{ i18n.Text(ctx, "design.buttons.title") }</h3>
-				<p>{ i18n.Text(ctx, "design.buttons.text") }</p>
+			@Card(i18n.Text(ctx, "design.buttons.title"), i18n.Text(ctx, "design.buttons.text")) {
 				<div class="button-row">
-					<button class="button button-primary" type="button" disabled>{ i18n.Text(ctx, "design.button.primary") }</button>
-					<button class="button button-secondary" type="button" disabled>{ i18n.Text(ctx, "design.button.secondary") }</button>
-					<button class="button button-danger" type="button" disabled>{ i18n.Text(ctx, "design.button.danger") }</button>
+					@Button(ButtonSpec{Variant: ButtonPrimary, Label: i18n.Text(ctx, "design.button.primary"), Disabled: true})
+					@Button(ButtonSpec{Variant: ButtonSecondary, Label: i18n.Text(ctx, "design.button.secondary"), Disabled: true})
+					@Button(ButtonSpec{Variant: ButtonDanger, Label: i18n.Text(ctx, "design.button.danger"), Disabled: true})
 				</div>
-			</article>
-			<article class="component-sample">
-				<h3>{ i18n.Text(ctx, "design.status.title") }</h3>
-				<p>{ i18n.Text(ctx, "design.status.text") }</p>
+			}
+			@Card(i18n.Text(ctx, "design.status.title"), i18n.Text(ctx, "design.status.text")) {
 				<div class="status-list">
-					<span class="status status-good">{ i18n.Text(ctx, "design.status.good") }</span>
-					<span class="status status-warning">{ i18n.Text(ctx, "design.status.warning") }</span>
-					<span class="status status-bad">{ i18n.Text(ctx, "design.status.bad") }</span>
-					<span class="status status-neutral">{ i18n.Text(ctx, "design.status.neutral") }</span>
+					@StatusBadge(StatusGood, i18n.Text(ctx, "design.status.good"))
+					@StatusBadge(StatusWarning, i18n.Text(ctx, "design.status.warning"))
+					@StatusBadge(StatusBad, i18n.Text(ctx, "design.status.bad"))
+					@StatusBadge(StatusNeutral, i18n.Text(ctx, "design.status.neutral"))
 				</div>
-			</article>
-			<article class="component-sample">
-				<h3>{ i18n.Text(ctx, "design.field.title") }</h3>
-				<p>{ i18n.Text(ctx, "design.field.text") }</p>
-				<label class="field">
-					<span>{ i18n.Text(ctx, "design.field.label") }</span>
-					<input type="text" disabled aria-describedby="design-field-hint"/>
-					<span class="field-hint" id="design-field-hint">{ i18n.Text(ctx, "design.field.hint") }</span>
-				</label>
-			</article>
-			<article class="component-sample">
-				<h3>{ i18n.Text(ctx, "design.dialog.title") }</h3>
-				<p>{ i18n.Text(ctx, "design.dialog.text") }</p>
-				<button class="button button-secondary" type="button" data-dialog-open="design-preview-dialog">
-					{ i18n.Text(ctx, "design.dialog.open") }
-				</button>
-			</article>
+			}
+			@Card(i18n.Text(ctx, "design.field.title"), i18n.Text(ctx, "design.field.text")) {
+				@TextField(FieldSpec{ID: "design-field", Label: i18n.Text(ctx, "design.field.label"), Hint: i18n.Text(ctx, "design.field.hint"), Disabled: true})
+				@TextField(FieldSpec{ID: "design-field-invalid", Label: i18n.Text(ctx, "design.field.label"), Value: "-5", Error: i18n.Text(ctx, "design.field.error"), Disabled: true})
+			}
+			@Card(i18n.Text(ctx, "design.dialog.title"), i18n.Text(ctx, "design.dialog.text")) {
+				@Button(ButtonSpec{Variant: ButtonSecondary, Label: i18n.Text(ctx, "design.dialog.open"), Attrs: DialogTrigger("design-preview-dialog")})
+			}
 		</div>
-		<dialog class="dialog" id="design-preview-dialog" aria-labelledby="design-preview-dialog-title">
-			<div class="dialog-content">
-				<h2 id="design-preview-dialog-title">{ i18n.Text(ctx, "design.dialog.title") }</h2>
-				<p>{ i18n.Text(ctx, "design.dialog.message") }</p>
-				<form method="dialog" class="dialog-actions">
-					<button class="button button-primary" type="submit">{ i18n.Text(ctx, "design.dialog.close") }</button>
-				</form>
-			</div>
-		</dialog>
+		@Dialog(DialogSpec{ID: "design-preview-dialog", Title: i18n.Text(ctx, "design.dialog.title"), CloseLabel: i18n.Text(ctx, "design.dialog.close")}) {
+			<p>{ i18n.Text(ctx, "design.dialog.message") }</p>
+		}
 	</section>
 }
 
