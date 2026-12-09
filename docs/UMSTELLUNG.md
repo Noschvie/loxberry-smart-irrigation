@@ -2,7 +2,7 @@
 
 Anleitung fuer Schritt 9 des
 [Backend-Implementierungsplans](BACKEND-IMPLEMENTIERUNGSPLAN.md) (Abschnitt
-5.9, Issue [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20)):
+5.9, Issue [#20](https://github.com/Noschvie/smart-irrigation-service/issues/20)):
 Probelauf, Umstellung, Rueckfall und Abnahme. Das Go-Backend selbst
 beschreibt [GO-BACKEND.md](GO-BACKEND.md).
 
@@ -16,7 +16,7 @@ im Parallelbetrieb an echter Hardware.
 | Phase | Wo | Ergebnis |
 |---|---|---|
 | 1. Automatische Pruefung | CI, jeder Pull Request | Konformitaetssuite gegen beide Backends, Umstellungstest Node -> Go -> Node -> Go auf der Bestandsdatenbank |
-| 2. Release | GitHub, Workflow `Release` | erstes Go-Release `vX.Y.Z` als Image `ghcr.io/noschvie/loxberry-smart-irrigation` (Freigabe durch den Betreiber) |
+| 2. Release | GitHub, Workflow `Release` | erstes Go-Release `vX.Y.Z` als Image `ghcr.io/noschvie/smart-irrigation-service` (Freigabe durch den Betreiber) |
 | 3. Probelauf | Testinstallation, mehrere Tage | Go-Backend mit Kopie der produktiven Daten gegen simulierte Geraete; Laeufe mit denen des produktiven Node-Backends verglichen |
 | 4. Umstellung | produktive Installation | Backup, Image-Tausch, Kontrolle |
 | 5. Bewaehrung | produktive Installation | Rueckfall jederzeit durch erneuten Image-Tausch; danach Schritt 10 (Node stilllegen) |

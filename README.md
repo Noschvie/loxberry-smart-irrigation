@@ -297,7 +297,7 @@ smartirrigation/
 
 ## Support
 
-- **GitHub Issues:** https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation/issues
+- **GitHub Issues:** https://github.com/Noschvie/smart-irrigation-service/issues
 - **Documentation:** See `/help.html` in web app
 
 ## Changelog
@@ -354,10 +354,10 @@ Developed by Noschvie
 ### Quick Start with Docker Compose
 ```bash
 # Clone repository
-git clone https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation.git
-cd loxberry-smart-irrigation
+git clone https://github.com/Noschvie/smart-irrigation-service.git
+cd smart-irrigation-service
 
-# Start the Go backend (image ghcr.io/noschvie/loxberry-smart-irrigation)
+# Start the Go backend (image ghcr.io/noschvie/smart-irrigation-service)
 docker compose up -d
 ```
 

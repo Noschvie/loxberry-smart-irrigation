@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/clock"
+	"github.com/Noschvie/smart-irrigation-service/internal/clock"
 )
 
 func vienna(t *testing.T) *time.Location {

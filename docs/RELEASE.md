@@ -6,7 +6,7 @@ API-Konformitaetstests.
 
 ## Images (`.github/workflows/release.yml`)
 
-| Ausloeser | Images in `ghcr.io/noschvie/loxberry-smart-irrigation` |
+| Ausloeser | Images in `ghcr.io/noschvie/smart-irrigation-service` |
 |---|---|
 | Push auf `development` | `edge`, `sha-<commit>`, `development` |
 | manueller Lauf mit `version` = `vX.Y.Z` | `vX.Y.Z`, `latest`; dazu Tag `vX.Y.Z`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
@@ -35,6 +35,18 @@ Release erstellen: Actions → Release → Run workflow, Branch `development`,
 Version `vX.Y.Z` eintragen. Der Lauf bricht vor dem Bauen ab, wenn die Version
 nicht `vX.Y.Z` lautet, der Tag schon existiert oder `main` kein Vorgaenger von
 `development` ist. `main` wird nie per Force-Push geaendert.
+
+## Image-Name
+
+Seit der Umbenennung des Repositorys in `smart-irrigation-service`
+(2026-12-09) heisst das Image `ghcr.io/noschvie/smart-irrigation-service`.
+GitHub benennt Container-Pakete beim Umbenennen nicht mit um: das alte Paket
+`ghcr.io/noschvie/loxberry-smart-irrigation` bleibt mit seinen bisherigen
+Images bestehen, erhaelt aber keine neuen mehr und kann nach der Umstellung
+aller Installationen geloescht werden. Das neue Paket entsteht beim ersten
+Push des Workflows; seine Sichtbarkeit (oeffentlich/privat) und die
+Verknuepfung mit dem Repository sind danach in den Paket-Einstellungen zu
+pruefen.
 
 ## Wartung
 

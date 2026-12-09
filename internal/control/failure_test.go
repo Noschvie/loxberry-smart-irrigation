@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator/actuatortest"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator/actuatortest"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // Tests of BE-02: failed valve commands reach the clients, status is only

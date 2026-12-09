@@ -9,8 +9,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // ErrSequenceNotFound: the sequence does not exist.

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/clock"
+	"github.com/Noschvie/smart-irrigation-service/internal/clock"
 )
 
 // MaxSleep is the longest single wait for a due time: the scheduler looks

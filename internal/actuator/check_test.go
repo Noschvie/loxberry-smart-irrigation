@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
 )
 
 func TestLoxoneURL(t *testing.T) {

@@ -73,7 +73,7 @@ Irrigation andere Anforderungen hat; sie sind in der rechten Spalte genannt.
 | Logging | `log/slog` mit JSON-Handler auf stdout, Log-Level per Umgebungsvariable; Geheimnisse nie loggen, sensible Typen implementieren `slog.LogValuer` | Festgelegt: zentrale Ablage im phylax-syslog-service, siehe 3.1 |
 | Fehler | Feste, dokumentierte Fehlercodes | Innerhalb der bestehenden Fehlerformen (`success:false`, `error`) |
 | Container | Multi-Stage-Build `golang:1.27-trixie` und `debian:trixie-slim`, `ca-certificates` und `tzdata` verpflichtend, `CGO_ENABLED=0`, Nicht-Root mit fester UID/GID, `HEALTHCHECK` ueber Unterkommando `healthcheck` | Root-Dateisystem read-only; Datenbank, Konfiguration, Exporte und gegebenenfalls Logs in einem beschreibbaren Volume |
-| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt das Go-Backend; Node-Images werden hier nicht mehr veroeffentlicht |
+| Release | Images nur aus GitHub Actions nach `ghcr.io`; Tests vor dem Push; `edge` und `sha-<commit>` vom Hauptzweig, `vX.Y.Z` mit GitHub-Release aus Tags; woechentlicher Rebuild; Pruefung des gepushten Images (beide Architekturen, Version, UID) | Festgelegt: Arbeitszweig ist `development`; Pull Requests gehen dorthin, `edge` und `sha-<commit>` entstehen aus `development`, Releases aus Tags. `main` erhaelt nur Releases: ein Workflow fuehrt `development` nach `main` und erzeugt Tag und Image `vX.Y.Z` (E-13). Das Image `ghcr.io/noschvie/smart-irrigation-service` enthaelt das Go-Backend; Node-Images werden hier nicht mehr veroeffentlicht |
 | Wartung | Dependabot fuer Go-Module, Actions, Docker-Images und Compose; Wartungs-Workflow prueft Go-Version und `govulncheck` | keine |
 | Tests | `go test -race -count=1 ./...` in jedem Lauf; Unit-Tests mit `httptest`-Gegenstellen; Integrationstests in einer Compose-Umgebung mit echtem Mosquitto vor dem Image-Build | Simulierte Loxone-, Tasmota- und Wetter-Gegenstellen statt Keycloak/DynSec |
 | API-Dokument | `api/openapi.yaml` im Repository; CI prueft Routen und aufgezeichnete Antworten gegen das Dokument | Bestehendes `webfrontend/docs/openapi.yaml` wird zum geprueften Dokument; Grundlage der API-Konformitaetstests (5.2) |
@@ -122,16 +122,16 @@ greift nicht direkt auf den phylax-syslog-service zu.
 
 | Schritt | Ergebnis | Voraussetzung | Issue | Status | Pull Request |
 |---|---|---|---|---|---|
-| 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) | erledigt | – |
-| 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) | erledigt | [#24](https://github.com/Noschvie/loxberry-smart-irrigation/pull/24) |
-| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) | erledigt | [#31](https://github.com/Noschvie/loxberry-smart-irrigation/pull/31) |
-| 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) | erledigt | [#32](https://github.com/Noschvie/loxberry-smart-irrigation/pull/32) |
-| 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
-| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
-| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | erledigt | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
-| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | erledigt | [#39](https://github.com/Noschvie/loxberry-smart-irrigation/pull/39), [#40](https://github.com/Noschvie/loxberry-smart-irrigation/pull/40), [#41](https://github.com/Noschvie/loxberry-smart-irrigation/pull/41), [#42](https://github.com/Noschvie/loxberry-smart-irrigation/pull/42) |
-| 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/loxberry-smart-irrigation/pull/36) |
-| 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
+| 1 | Entscheidungen zu Verhalten und Go-Stack | Backend-Issue-Liste | [#13](https://github.com/Noschvie/smart-irrigation-service/issues/13) | erledigt | – |
+| 2 | API-Konformitaetstests gegen das Node-Backend, simulierte Geraete, CI | 1 (teilweise) | [#14](https://github.com/Noschvie/smart-irrigation-service/issues/14) | erledigt | [#24](https://github.com/Noschvie/smart-irrigation-service/pull/24) |
+| 3 | Go-Grundgeruest, Konfiguration und Persistenz (BE-04, BE-07, BE-08) | 1, 2 | [#15](https://github.com/Noschvie/smart-irrigation-service/issues/15) | erledigt | [#31](https://github.com/Noschvie/smart-irrigation-service/pull/31) |
+| 4 | Ablaufsteuerung und Aktoren (BE-01, BE-02); vorgezogen: Zonenanlage mit Ziel (BE-03, E-05) und MQTT-Verbindung | 3 | [#16](https://github.com/Noschvie/smart-irrigation-service/issues/16) | erledigt | [#32](https://github.com/Noschvie/smart-irrigation-service/pull/32) |
+| 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/smart-irrigation-service/issues/17) | erledigt | [#33](https://github.com/Noschvie/smart-irrigation-service/pull/33) |
+| 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/smart-irrigation-service/issues/18) | erledigt | [#34](https://github.com/Noschvie/smart-irrigation-service/pull/34) |
+| 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/smart-irrigation-service/issues/19) | erledigt | [#35](https://github.com/Noschvie/smart-irrigation-service/pull/35) |
+| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | erledigt | [#39](https://github.com/Noschvie/smart-irrigation-service/pull/39), [#40](https://github.com/Noschvie/smart-irrigation-service/pull/40), [#41](https://github.com/Noschvie/smart-irrigation-service/pull/41), [#42](https://github.com/Noschvie/smart-irrigation-service/pull/42) |
+| 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/smart-irrigation-service/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/smart-irrigation-service/pull/36) |
+| 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/smart-irrigation-service/issues/21) | offen | – |
 
 Die Backend-Portierung kann parallel zum Viewer laufen, da beide nur ueber
 die bestehende API-Spezifikation gekoppelt sind. Der Viewer wird gegen das Node-Backend
@@ -449,7 +449,7 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Wintersperre bleibt getrennt. Grenzwerte und Zweistundenfrist sind
   getestet. Einzelheiten in [GO-BACKEND.md](GO-BACKEND.md), "Gruende der
   Wettersperre"; Node-Abweichung `BE-12-WEATHER-REASON`; PR
-  [#42](https://github.com/Noschvie/loxberry-smart-irrigation/pull/42).
+  [#42](https://github.com/Noschvie/smart-irrigation-service/pull/42).
   Damit sind alle BE-Items von Schritt 8 umgesetzt.
 - Entschieden (2026-12-09, im Review von #42 vom Nutzer angenommen), BE-12:
   1. Feldname `restriction` und die acht `reason`-Werte (`none`, `rain`,
@@ -562,32 +562,32 @@ Prioritaet `P0`/`P1`/`P2`, Art `bug` bzw. `enhancement`.
 
 | Issue | Titel | Labels | Planschritt |
 |---|---|---|---|
-| [#1](https://github.com/Noschvie/loxberry-smart-irrigation/issues/1) BE-01 | Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen | backend, go-port, P0, bug | 5.4 |
-| [#2](https://github.com/Noschvie/loxberry-smart-irrigation/issues/2) BE-02 | Fehler bei Ventilsteuerung und Interlock zuverlaessig melden | backend, go-port, P0, bug | 5.4 |
-| [#3](https://github.com/Noschvie/loxberry-smart-irrigation/issues/3) BE-03 | Zonen mit passender Steuerungsart und Zielzuordnung anlegen | backend, go-port, P1, bug | 5.5 |
-| [#4](https://github.com/Noschvie/loxberry-smart-irrigation/issues/4) BE-04 | MQTT-Konfiguration ueber Neustarts hinweg persistieren | backend, go-port, P1, bug | 5.3 |
-| [#5](https://github.com/Noschvie/loxberry-smart-irrigation/issues/5) BE-05 | Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden | backend, go-port, P1, bug | 5.5 |
-| [#6](https://github.com/Noschvie/loxberry-smart-irrigation/issues/6) BE-06 | Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen | backend, go-port, P1, bug | 5.5 |
-| [#7](https://github.com/Noschvie/loxberry-smart-irrigation/issues/7) BE-07 | Fehler beim Speichern der Anwendungskonfiguration melden | backend, go-port, P1, bug | 5.3 |
-| [#8](https://github.com/Noschvie/loxberry-smart-irrigation/issues/8) BE-08 | Saisonale Faktoren atomar als Ganzes speichern | backend, go-port, P2, bug | 5.3 |
-| [#9](https://github.com/Noschvie/loxberry-smart-irrigation/issues/9) BE-09 | Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen | backend, go-port, P2, enhancement | 5.8 |
-| [#10](https://github.com/Noschvie/loxberry-smart-irrigation/issues/10) BE-10 | Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen | backend, go-port, P2, enhancement | 5.6, 5.8 |
-| [#11](https://github.com/Noschvie/loxberry-smart-irrigation/issues/11) BE-11 | Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen | backend, go-port, P2, enhancement | 5.8 |
-| [#12](https://github.com/Noschvie/loxberry-smart-irrigation/issues/12) BE-12 | Gruende fuer wetterbedingte Automatik-Sperren bereitstellen | backend, go-port, P2, enhancement | 5.8 |
+| [#1](https://github.com/Noschvie/smart-irrigation-service/issues/1) BE-01 | Globalen Stopp fuer laufende Bewaesserungsablaeufe zuverlaessig machen | backend, go-port, P0, bug | 5.4 |
+| [#2](https://github.com/Noschvie/smart-irrigation-service/issues/2) BE-02 | Fehler bei Ventilsteuerung und Interlock zuverlaessig melden | backend, go-port, P0, bug | 5.4 |
+| [#3](https://github.com/Noschvie/smart-irrigation-service/issues/3) BE-03 | Zonen mit passender Steuerungsart und Zielzuordnung anlegen | backend, go-port, P1, bug | 5.5 |
+| [#4](https://github.com/Noschvie/smart-irrigation-service/issues/4) BE-04 | MQTT-Konfiguration ueber Neustarts hinweg persistieren | backend, go-port, P1, bug | 5.3 |
+| [#5](https://github.com/Noschvie/smart-irrigation-service/issues/5) BE-05 | Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden | backend, go-port, P1, bug | 5.5 |
+| [#6](https://github.com/Noschvie/smart-irrigation-service/issues/6) BE-06 | Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen | backend, go-port, P1, bug | 5.5 |
+| [#7](https://github.com/Noschvie/smart-irrigation-service/issues/7) BE-07 | Fehler beim Speichern der Anwendungskonfiguration melden | backend, go-port, P1, bug | 5.3 |
+| [#8](https://github.com/Noschvie/smart-irrigation-service/issues/8) BE-08 | Saisonale Faktoren atomar als Ganzes speichern | backend, go-port, P2, bug | 5.3 |
+| [#9](https://github.com/Noschvie/smart-irrigation-service/issues/9) BE-09 | Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen | backend, go-port, P2, enhancement | 5.8 |
+| [#10](https://github.com/Noschvie/smart-irrigation-service/issues/10) BE-10 | Effektive Scheduler-Zeitzonen fuer die GUI bereitstellen | backend, go-port, P2, enhancement | 5.6, 5.8 |
+| [#11](https://github.com/Noschvie/smart-irrigation-service/issues/11) BE-11 | Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen | backend, go-port, P2, enhancement | 5.8 |
+| [#12](https://github.com/Noschvie/smart-irrigation-service/issues/12) BE-12 | Gruende fuer wetterbedingte Automatik-Sperren bereitstellen | backend, go-port, P2, enhancement | 5.8 |
 
 Fuer die Planschritte gibt es eigene Issues mit Verweis auf die zugeordneten
 BE-Issues (Labels `backend`, `go-port`); Schritt 8 ist durch #9 bis #12
 abgedeckt:
 
-- [#13](https://github.com/Noschvie/loxberry-smart-irrigation/issues/13) Backend-Schritt 1
-- [#14](https://github.com/Noschvie/loxberry-smart-irrigation/issues/14) Backend-Schritt 2
-- [#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15) Backend-Schritt 3
-- [#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16) Backend-Schritt 4
-- [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) Backend-Schritt 5
-- [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) Backend-Schritt 6
-- [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) Backend-Schritt 7
-- [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) Backend-Schritt 9
-- [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) Backend-Schritt 10
+- [#13](https://github.com/Noschvie/smart-irrigation-service/issues/13) Backend-Schritt 1
+- [#14](https://github.com/Noschvie/smart-irrigation-service/issues/14) Backend-Schritt 2
+- [#15](https://github.com/Noschvie/smart-irrigation-service/issues/15) Backend-Schritt 3
+- [#16](https://github.com/Noschvie/smart-irrigation-service/issues/16) Backend-Schritt 4
+- [#17](https://github.com/Noschvie/smart-irrigation-service/issues/17) Backend-Schritt 5
+- [#18](https://github.com/Noschvie/smart-irrigation-service/issues/18) Backend-Schritt 6
+- [#19](https://github.com/Noschvie/smart-irrigation-service/issues/19) Backend-Schritt 7
+- [#20](https://github.com/Noschvie/smart-irrigation-service/issues/20) Backend-Schritt 9
+- [#21](https://github.com/Noschvie/smart-irrigation-service/issues/21) Backend-Schritt 10
 
 ## 8. Uebergangsrisiken
 

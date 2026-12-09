@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator/actuatortest"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/clock"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator/actuatortest"
+	"github.com/Noschvie/smart-irrigation-service/internal/clock"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 func TestRunsAPIRepeatedStartsAndReconnect(t *testing.T) {

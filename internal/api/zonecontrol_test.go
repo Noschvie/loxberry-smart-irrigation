@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator/actuatortest"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator/actuatortest"
 )
 
 func (e *env) createLoxoneZone(out string) int64 {

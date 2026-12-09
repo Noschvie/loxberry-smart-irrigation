@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 #
 # Image of the backend: the Go backend irrigationd (plan 5.3, pmss pattern),
-# published as ghcr.io/noschvie/loxberry-smart-irrigation. Go build
+# published as ghcr.io/noschvie/smart-irrigation-service. Go build
 # stage, Debian slim runtime. The build stage runs on the build platform and
 # cross-compiles, so a multi-arch build (linux/amd64, linux/arm64) needs
 # emulation only for the runtime stage.

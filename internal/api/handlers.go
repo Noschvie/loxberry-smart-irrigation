@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/logbuf"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // --- system ---

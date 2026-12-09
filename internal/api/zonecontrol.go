@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // Routes of plan step 4: starting and stopping zones through the run

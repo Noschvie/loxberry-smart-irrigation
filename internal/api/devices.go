@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
 )
 
 // mqttTest publishes a test moisture value on <base>/sensors/<sensor>/moisture.

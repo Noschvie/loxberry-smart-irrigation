@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/weather"
 )
 
 // weatherFake serves the recorded provider answers of package weather.

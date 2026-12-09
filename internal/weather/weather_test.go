@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
 )
 
 // now of the recorded answers in testdata: 2026-06-10 12:00 in Vienna.

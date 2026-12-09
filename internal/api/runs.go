@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
 )
 
 type runStepView struct {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
 )
 
 // LoxoneTimeout limits a request to the Miniserver.

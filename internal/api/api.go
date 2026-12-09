@@ -21,13 +21,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/logbuf"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/irrigation"
+	"github.com/Noschvie/smart-irrigation-service/internal/logbuf"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/weather"
 )
 
 // MQTT is the MQTT connection as far as the API needs it (package mqtt).

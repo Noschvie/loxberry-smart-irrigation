@@ -1,4 +1,4 @@
-module github.com/Noschvie/loxberry-smart-irrigation
+module github.com/Noschvie/smart-irrigation-service
 
 go 1.27.0
 
