@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+// PlaceholderPage stands for a view that a later plan step builds.
+templ PlaceholderPage(meta PageMeta, p Page) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div>
+				<h1>{ meta.Title }</h1>
+			</div>
+		</div>
+		<section class="panel">
+			<p>{ i18n.Text(ctx, "page.placeholder", p.Step) }</p>
+		</section>
+	}
+}
+
+// ErrorPage is a localized notice with a link to the start page.
+templ ErrorPage(meta PageMeta, title, text string) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div>
+				<h1>{ title }</h1>
+			</div>
+		</div>
+		<section class="panel" role="alert">
+			<p>{ text }</p>
+			if len(meta.Groups) > 0 {
+				<p><a href={ appURL(ctx, "/") }>{ i18n.Text(ctx, "error.back") }</a></p>
+			}
+		</section>
+	}
+}

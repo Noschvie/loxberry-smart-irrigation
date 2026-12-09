@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+// Layout is the app shell (docs/WEB-GUI-SPEZIFIKATION.md, 11.2): a sticky
+// header with brand, the navigation groups and the user menu, a second row
+// with the pages of the current group, the page in <main> and the status
+// bar. Below 45rem the groups move into a row that scrolls sideways (S-6).
+// Origin: layout.templ of the Phylax Syslog Viewer; every text comes from
+// the language files (i18n.Text).
+templ Layout(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang={ string(meta.Lang) } data-theme="light">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+			<meta name="color-scheme" content="light dark"/>
+			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"historyCacheSize":0}'/>
+			<title>{ meta.Title } · { i18n.Text(ctx, "app.name") }</title>
+			<link rel="preload" href={ appURL(ctx, "/static/geist-latin.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
+			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/app.css") }/>
+			// blocking on purpose: sets the theme before the first paint (V05)
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/theme.js") }></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
+		</head>
+		<body hx-boost="true">
+			// The first thing a keyboard reaches (V04, WCAG 2.4.1).
+			<a class="skip sr-only" href="#main">{ i18n.Text(ctx, "skip.main") }</a>
+			<div class="app-shell">
+				<header class="top">
+					<div class="tb">
+						<div class="shell-in tb-in">
+							<span class="tb-brand">
+								<a class="brand" href={ appURL(ctx, "/") } aria-label={ i18n.Text(ctx, "app.home") }>
+									<span class="brand-mark" aria-hidden="true">SI</span>
+									<span class="brand-name">{ i18n.Text(ctx, "app.name") }</span>
+								</a>
+							</span>
+							if len(meta.Groups) > 0 {
+								<nav class="tb-groups" aria-label={ i18n.Text(ctx, "nav.main") }>
+									for _, group := range meta.Groups {
+										@groupLink(group, meta.groupCurrent(group))
+									}
+								</nav>
+							}
+							<span class="tb-fill"></span>
+							@userMenu(meta)
+						</div>
+					</div>
+					if group, ok := meta.currentGroup(); ok && len(group.Pages) > 1 {
+						@subnav(group, meta.Current)
+					}
+				</header>
+				<main id="main" tabindex="-1" class="main-content">
+					<div class="page-body">
+						{ children... }
+					</div>
+				</main>
+				@statusBar(meta)
+			</div>
+		</body>
+	</html>
+}
+
+templ groupLink(group NavGroup, current string) {
+	if current != "" {
+		<a class="tb-group" href={ appURL(ctx, group.Path()) } aria-current={ current }>{ i18n.Text(ctx, group.LabelKey()) }</a>
+	} else {
+		<a class="tb-group" href={ appURL(ctx, group.Path()) }>{ i18n.Text(ctx, group.LabelKey()) }</a>
+	}
+}
+
+// subnav is the second row with the pages of the current group (11.2).
+templ subnav(group NavGroup, current *Page) {
+	<nav class="subnav" aria-label={ i18n.Text(ctx, "nav.section") + ": " + i18n.Text(ctx, group.LabelKey()) }>
+		<div class="shell-in subnav-in">
+			for _, p := range group.Pages {
+				if p.Key == current.Key {
+					<a class="subnav-item" href={ appURL(ctx, p.Path) } aria-current="page">{ i18n.Text(ctx, p.TitleKey()) }</a>
+				} else {
+					<a class="subnav-item" href={ appURL(ctx, p.Path) }>{ i18n.Text(ctx, p.TitleKey()) }</a>
+				}
+			}
+		</div>
+	</nav>
+}
+
+// userMenu is the menu at the right end of the top bar (11.2, O-01): a
+// <details> element, so it opens without JavaScript; app.js closes it on
+// Escape and on a click elsewhere. It holds name and role, the theme, the
+// language and, as the last entry, Sign out. Without sign-in it offers
+// theme and language only.
+templ userMenu(meta PageMeta) {
+	<details class="usermenu" data-menu>
+		if meta.Identity != nil {
+			<summary class="um-btn" aria-label={ i18n.Text(ctx, "menu.account", meta.Identity.DisplayName()) }>
+				<span class="avatar" aria-hidden="true">{ meta.Identity.Initials() }</span>
+				<span class="um-first">{ meta.Identity.FirstName() }</span>
+				<span class="um-caret" aria-hidden="true">▼</span>
+			</summary>
+		} else {
+			<summary class="um-btn um-plain">
+				<span>{ i18n.Text(ctx, "menu.theme") } · { i18n.Text(ctx, "menu.language") }</span>
+				<span class="um-caret" aria-hidden="true">▼</span>
+			</summary>
+		}
+		<div class="um-menu">
+			if meta.Identity != nil {
+				<div class="um-who">
+					<div class="um-name">{ meta.Identity.DisplayName() }</div>
+					if meta.roleLabel() != "" {
+						<div class="um-role">{ meta.roleLabel() }</div>
+					}
+				</div>
+			}
+			<div class="um-theme">
+				<span>{ i18n.Text(ctx, "menu.theme") }</span>
+				<div class="seg" role="group" aria-label={ i18n.Text(ctx, "menu.theme") }>
+					<button type="button" data-theme-choice="light" aria-pressed="false">{ i18n.Text(ctx, "menu.theme.light") }</button>
+					<button type="button" data-theme-choice="dark" aria-pressed="false">{ i18n.Text(ctx, "menu.theme.dark") }</button>
+					<button type="button" data-theme-choice="auto" aria-pressed="true">{ i18n.Text(ctx, "menu.theme.auto") }</button>
+				</div>
+			</div>
+			<p class="um-note" data-theme-note>{ i18n.Text(ctx, "menu.theme.note") }</p>
+			@languageSwitch(meta)
+			if meta.Identity != nil {
+				<div class="um-rule"></div>
+				<form method="post" action={ appURL(ctx, "/auth/logout") } hx-boost="false">
+					<input type="hidden" name="csrf_token" value={ meta.Identity.CSRFToken }/>
+					<button class="um-item" type="submit">{ i18n.Text(ctx, "menu.signout") }</button>
+				</form>
+			}
+		</div>
+	</details>
+}
+
+// languageSwitch posts the chosen language (O-08); the server stores it in
+// a cookie and returns to the page.
+templ languageSwitch(meta PageMeta) {
+	<div class="um-lang">
+		<span>{ i18n.Text(ctx, "menu.language") }</span>
+		<form method="post" action={ appURL(ctx, "/language") } hx-boost="false">
+			<input type="hidden" name="return" value={ meta.ReturnPath }/>
+			<div class="seg" role="group" aria-label={ i18n.Text(ctx, "menu.language") }>
+				for _, lang := range i18n.Languages {
+					<button type="submit" name="lang" value={ string(lang) } lang={ string(lang) } aria-pressed={ boolString(lang == meta.Lang) }>{ lang.Name() }</button>
+				}
+			</div>
+		</form>
+	</div>
+}
+
+// statusBar shows only what the viewer actually knows (11.2): so far its
+// version. Backend, WebSocket, weather and MQTT follow with steps 4 and 6.
+templ statusBar(meta PageMeta) {
+	<footer class="status-bar" aria-label={ i18n.Text(ctx, "status.bar") }>
+		<span class="status-version" title={ i18n.Text(ctx, "status.version") }>{ meta.Version }</span>
+	</footer>
+}

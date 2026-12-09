@@ -1213,6 +1213,9 @@ Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 | O-12 | Funktionen des Go-Backends | Festgelegt 2026-12-09: Der Viewer laeuft direkt gegen das Go-Backend. Dessen additive Funktionen gehoeren zur ersten Umsetzung: Laufstatus und Historie (`/api/runs`, BE-11), WebSocket `zone_error` (BE-02), Gruende der Wettersperre `restriction` (BE-12), gekennzeichnete Regenwahrscheinlichkeiten `dailyPeriods` (BE-09) und Zeitzonen (BE-10). Die Rueckfallregeln fuer fehlende Felder bleiben fuer den Rueckfall auf das eingefrorene Node-Backend bestehen. |
 | O-13 | Alte Web-GUI auf Port 8030 | Festgelegt 2026-12-09: Das Go-Backend liefert die alte GUI vorerst weiter aus; sie bleibt bis zur Abnahme des Viewers als Rueckfall erhalten und wird mit Stufe 2 (11.8) entfernt. Bis dahin gilt die LAN-Ausnahme auch fuer sie. |
 | O-14 | Image und Release | Festgelegt 2026-12-09: eigenes Image `ghcr.io/noschvie/smart-irrigation-viewer` aus diesem Repository, im selben Release-Workflow und mit derselben Datumsversion wie das Backend-Image `ghcr.io/noschvie/smart-irrigation-service` (11.8). |
+| O-15 | Namen der Umgebungsvariablen | Festgelegt 2026-12-09: Die Variablen des Viewers tragen wie alle Betriebsparameter des Projekts das Praefix `IRRIGATION_`: `IRRIGATION_BASE_PATH`, `IRRIGATION_OIDC_ISSUER_URL`, `IRRIGATION_OIDC_INTERNAL_URL`, `IRRIGATION_OIDC_CLIENT_ID`, `IRRIGATION_OIDC_CLIENT_SECRET`, `IRRIGATION_OIDC_CALLBACK_URL`, `IRRIGATION_OIDC_COOKIE_SECURE`; dazu `IRRIGATION_VIEWER_LISTEN_ADDR` (Standard `:8080`), `IRRIGATION_BACKEND_URL` und `IRRIGATION_BACKEND_WS_URL`. Die in 11.9 genannten Viewer-Namen ohne Praefix bezeichnen dieselben Werte. Uebersicht: [VIEWER.md](VIEWER.md#umgebungsvariablen). |
+| O-16 | Betrieb vor der Anmeldung | Festgelegt 2026-12-09: Solange die Keycloak-Anmeldung (Plan Schritt 3) nicht umgesetzt ist, gibt der Viewer keine Inhalte frei: jede Ansicht antwortet `503` mit Hinweis; nur `/healthz`, statische Dateien und die Sprachumschaltung sind erreichbar. Damit entsteht nie ein ungeschuetzter Zwischenstand. |
+| O-17 | Zeitpunkt der Image-Veroeffentlichung | Festgelegt 2026-12-09: Das Viewer-Image wird ab Plan Schritt 2 in der CI gebaut und geprueft, aber erst mit Schritt 10 in den Release-Workflow (O-14) und als Compose-Profil `viewer` aufgenommen, damit kein Image ohne Funktion veroeffentlicht wird. |
 
 ### 11.8 Docker-Auslieferung fuer AMD64 und ARM64
 
@@ -1321,7 +1324,8 @@ Startseite unter `BASE_PATH` zurueck.
   z. B. `/irrigation`, normalisiert ohne abschliessenden Schraegstrich. Der
   Proxy reicht den Pfad unveraendert durch. Alle Links, Assets, API- und
   WebSocket-Aufrufe liegen unterhalb von `BASE_PATH`.
-- Laufzeitvariablen wie beim Viewer:
+- Laufzeitvariablen wie beim Viewer, im Betrieb mit dem Praefix `IRRIGATION_`
+  (O-15, z. B. `IRRIGATION_OIDC_ISSUER_URL`, `IRRIGATION_BASE_PATH`):
   - `OIDC_ISSUER_URL`: Realm-URL aus Browsersicht;
   - optional `OIDC_INTERNAL_URL`: derselbe Realm aus dem Container erreichbar;
   - `OIDC_CLIENT_ID` und `OIDC_CLIENT_SECRET`: vertraulicher Client;

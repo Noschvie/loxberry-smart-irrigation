@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Noschvie/smart-irrigation-service/internal/viewer/auth"
+	"github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+)
+
+// fixed identifies every request as the same user (test double for the
+// Keycloak session of step 3).
+type fixed struct{ id *auth.Identity }
+
+func (f fixed) Identify(*http.Request) (*auth.Identity, error) { return f.id, nil }
+
+var (
+	admin = &auth.Identity{Name: "Anna Gruber", Username: "anna", Roles: []auth.Role{auth.RoleAdmin}, CSRFToken: "csrf-a"}
+	user  = &auth.Identity{Name: "Ben Huber", Username: "ben", Roles: []auth.Role{auth.RoleUser}, CSRFToken: "csrf-b"}
+	norol = &auth.Identity{Name: "Cleo", Username: "cleo", Roles: nil}
+)
+
+func newHandler(basePath string, a auth.Authenticator) http.Handler {
+	return NewHandler(Dependencies{
+		Auth:     a,
+		BasePath: basePath,
+		Version:  "2026.12.09",
+		Logger:   nil,
+		Now:      func() time.Time { return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC) },
+	})
+}
+
+type response struct {
+	code   int
+	header http.Header
+	body   string
+}
+
+func get(t *testing.T, h http.Handler, target string, headers ...string) response {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodGet, target, nil)
+	for i := 0; i+1 < len(headers); i += 2 {
+		r.Header.Set(headers[i], headers[i+1])
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	body, _ := io.ReadAll(w.Result().Body)
+	return response{w.Code, w.Result().Header, string(body)}
+}
+
+// Every route works in the root and below a base path (S06, plan 4.2).
+var basePaths = []string{"", "/irrigation"}
+
+func TestHealthzWithoutSignIn(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, auth.Pending{})
+		for _, target := range []string{"/healthz", base + "/healthz"} {
+			res := get(t, h, target)
+			if res.code != http.StatusOK {
+				t.Fatalf("%s (base %q): %d", target, base, res.code)
+			}
+			var body map[string]string
+			if err := json.Unmarshal([]byte(res.body), &body); err != nil || body["status"] != "ok" || body["version"] != "2026.12.09" {
+				t.Errorf("%s: body %s", target, res.body)
+			}
+			if len(body) != 2 {
+				t.Errorf("%s: healthz carries more than status and version: %s", target, res.body)
+			}
+		}
+	}
+}
+
+// Until step 3 nobody is identified: every view answers 503 with a notice,
+// without navigation and without content (fail closed, 11.9).
+func TestPendingReleasesNoContent(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, auth.Pending{})
+		for _, p := range pages {
+			res := get(t, h, base+p.Path)
+			if res.code != http.StatusServiceUnavailable {
+				t.Errorf("%s%s: %d, want 503", base, p.Path, res.code)
+			}
+			if !strings.Contains(res.body, "Anmeldung nicht verfügbar") || strings.Contains(res.body, `class="tb-groups"`) {
+				t.Errorf("%s%s: notice missing or navigation shown", base, p.Path)
+			}
+		}
+	}
+}
+
+func TestShellForAdmin(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, fixed{admin})
+		for _, p := range pages {
+			res := get(t, h, base+p.Path)
+			if res.code != http.StatusOK {
+				t.Fatalf("%s%s: %d", base, p.Path, res.code)
+			}
+			for _, want := range []string{
+				`<html lang="de"`,
+				`href="#main"`,
+				`<span class="um-first">Anna</span>`,
+				`irrigation-admins`,
+				`action="` + base + `/auth/logout"`,
+				`value="csrf-a"`,
+				`action="` + base + `/language"`,
+				`<input type="hidden" name="return" value="` + p.Path + `">`,
+				`href="` + base + `/static/app.css?v=2026.12.09"`,
+				`aria-current="page"`,
+				">Einstellungen</a>",
+			} {
+				if !strings.Contains(res.body, want) {
+					t.Errorf("%s%s: missing %s", base, p.Path, want)
+				}
+			}
+		}
+	}
+}
+
+// irrigation-users see no admin entries and get 403 on admin pages without
+// any of their content (11.10).
+func TestUserRole(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, fixed{user})
+		res := get(t, h, base+"/")
+		if res.code != http.StatusOK {
+			t.Fatalf("dashboard: %d", res.code)
+		}
+		for _, hidden := range []string{"Einstellungen", "/setup", "/mqtt", "/logs", "/api-docs"} {
+			if strings.Contains(res.body, hidden) {
+				t.Errorf("dashboard of irrigation-users shows %s", hidden)
+			}
+		}
+		if !strings.Contains(res.body, "irrigation-users") {
+			t.Error("role missing in the user menu")
+		}
+		for _, p := range pages {
+			res := get(t, h, base+p.Path)
+			want := http.StatusOK
+			if p.AdminOnly {
+				want = http.StatusForbidden
+			}
+			if res.code != want {
+				t.Errorf("%s as irrigation-users: %d, want %d", p.Path, res.code, want)
+			}
+			if p.AdminOnly && strings.Contains(res.body, "Schritt") {
+				t.Errorf("%s: 403 page shows the page content", p.Path)
+			}
+		}
+	}
+}
+
+func TestNoRole(t *testing.T) {
+	h := newHandler("", fixed{norol})
+	res := get(t, h, "/")
+	if res.code != http.StatusForbidden || !strings.Contains(res.body, "Kein Zugriff") {
+		t.Fatalf("no role: %d", res.code)
+	}
+	if strings.Contains(res.body, `class="tb-groups"`) {
+		t.Error("navigation shown without role")
+	}
+	if !strings.Contains(res.body, "Abmelden") {
+		t.Error("sign-out missing on the no-access page (11.10)")
+	}
+}
+
+func TestNavigationMarksCurrent(t *testing.T) {
+	h := newHandler("", fixed{admin})
+	res := get(t, h, "/schedules")
+	for _, want := range []string{
+		`<a class="tb-group" href="/sequences" aria-current="true">Planung</a>`,
+		`<a class="subnav-item" href="/schedules" aria-current="page">Zeitpläne</a>`,
+		`<a class="subnav-item" href="/sequences">Sequenzen</a>`,
+		`<a class="tb-group" href="/">Übersicht</a>`,
+	} {
+		if !strings.Contains(res.body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	res = get(t, h, "/")
+	if !strings.Contains(res.body, `<a class="tb-group" href="/" aria-current="page">Übersicht</a>`) {
+		t.Error("group link of the current page not marked as page")
+	}
+	// The help group of irrigation-users has one page: no second row.
+	res = get(t, newHandler("", fixed{user}), "/help")
+	if strings.Contains(res.body, `class="subnav"`) {
+		t.Error("second row for a group with one page")
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, fixed{admin})
+		res := get(t, h, base+"/no-such-page")
+		if res.code != http.StatusNotFound || !strings.Contains(res.body, "Seite nicht gefunden") {
+			t.Errorf("base %q: %d", base, res.code)
+		}
+	}
+	// Outside the base path there is nothing but /healthz.
+	h := newHandler("/irrigation", fixed{admin})
+	if res := get(t, h, "/rain"); res.code != http.StatusNotFound {
+		t.Errorf("/rain outside the base path: %d", res.code)
+	}
+	if res := get(t, h, "/irrigation"); res.code != http.StatusMovedPermanently || res.header.Get("Location") != "/irrigation/" {
+		t.Errorf("base path without slash: %d %s", res.code, res.header.Get("Location"))
+	}
+}
+
+func TestLanguageFromBrowser(t *testing.T) {
+	h := newHandler("", fixed{admin})
+	res := get(t, h, "/", "Accept-Language", "en-GB,en;q=0.9,de;q=0.5")
+	if !strings.Contains(res.body, `<html lang="en"`) || !strings.Contains(res.body, "Sign out") ||
+		!strings.Contains(res.body, ">Settings</a>") || res.header.Get("Content-Language") != "en" {
+		t.Error("English not chosen from Accept-Language")
+	}
+	if !strings.Contains(res.body, `value="en" lang="en" aria-pressed="true"`) {
+		t.Error("language switch does not mark English")
+	}
+	res = get(t, h, "/", "Accept-Language", "fr")
+	if !strings.Contains(res.body, `<html lang="de"`) {
+		t.Error("German is not the default")
+	}
+	res = get(t, h, "/", "Accept-Language", "de", "Cookie", i18n.CookieName+"=en")
+	if !strings.Contains(res.body, `<html lang="en"`) {
+		t.Error("the stored choice does not win over the browser")
+	}
+}
+
+func TestLanguageSwitch(t *testing.T) {
+	for _, base := range basePaths {
+		for _, tt := range []struct{ ret, want string }{
+			{"/schedules?x=1", base + "/schedules?x=1"},
+			{"//evil.example/", base + "/"},
+			{`/\evil.example`, base + "/"},
+			{"https://evil.example/", base + "/"},
+			{"", base + "/"},
+		} {
+			h := newHandler(base, auth.Pending{})
+			form := url.Values{"lang": {"en"}, "return": {tt.ret}}
+			r := httptest.NewRequest(http.MethodPost, base+"/language", strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusSeeOther || w.Header().Get("Location") != tt.want {
+				t.Errorf("base %q return %q: %d %s, want %s", base, tt.ret, w.Code, w.Header().Get("Location"), tt.want)
+			}
+			cookies := w.Result().Cookies()
+			if len(cookies) != 1 || cookies[0].Name != i18n.CookieName || cookies[0].Value != "en" ||
+				cookies[0].Path != base+"/" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteLaxMode {
+				t.Errorf("base %q: cookie %+v", base, cookies)
+			}
+		}
+	}
+	h := newHandler("", auth.Pending{})
+	r := httptest.NewRequest(http.MethodPost, "/language", strings.NewReader("lang=fr"))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("unknown language: %d", w.Code)
+	}
+}
+
+func TestStaticAndHeaders(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, auth.Pending{})
+		for _, file := range []string{"app.css", "app.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+			res := get(t, h, base+"/static/"+file+"?v=1")
+			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
+				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))
+			}
+		}
+		res := get(t, h, base+"/")
+		if csp := res.header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("CSP: %s", csp)
+		}
+		if res.header.Get("X-Content-Type-Options") != "nosniff" || res.header.Get("Cache-Control") != "no-store" {
+			t.Error("hardening headers missing")
+		}
+	}
+}
+
+// Names from Keycloak are escaped like all data (11.6).
+func TestEscaping(t *testing.T) {
+	evil := &auth.Identity{Name: `<script>alert(1)</script>`, Roles: []auth.Role{auth.RoleUser}}
+	res := get(t, newHandler("", fixed{evil}), "/")
+	if strings.Contains(res.body, "<script>alert") {
+		t.Error("display name not escaped")
+	}
+}
+
+func TestAssetVersion(t *testing.T) {
+	start := time.Unix(1_800_000_000, 0)
+	if assetVersion("2026.12.09", start) != "2026.12.09" {
+		t.Error("release version not used")
+	}
+	if v := assetVersion("dev", start); v == "dev" || v == "" {
+		t.Errorf("development build: %q", v)
+	}
+}

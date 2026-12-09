@@ -11,6 +11,9 @@ backend) used [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Grundgeruest des neuen Viewers `cmd/viewer` (Schritt 2 des Web-GUI-Plans, `docs/VIEWER.md`): Konfiguration ueber `IRRIGATION_*` mit Pruefung beim Start (ohne Keycloak-Konfiguration kein Start), Betrieb im Root und unter `IRRIGATION_BASE_PATH`, `/healthz`, App-Shell mit Navigationsgruppen und Benutzermenue (Darstellung, Sprache, Abmelden), Deutsch und Englisch mit Sprachdateien, Rollen `irrigation-users`/`irrigation-admins` als Grundlage, `Dockerfile.viewer` mit CI-Pruefung fuer amd64 und arm64. Noch ohne Anmeldung: bis Schritt 3 gibt der Viewer keine Inhalte frei; das Image wird noch nicht veroeffentlicht.
+
 ## [v2026.12.09] - 2026-12-09
 
 Erstes Release mit dem Go-Backend, als Datumsversion `vYYYY.MM.DD` (statt

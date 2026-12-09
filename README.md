@@ -293,6 +293,8 @@ Upload the required files to the Tasmota device's file system and ensure the cor
 
 ```
 cmd/irrigationd/      Go backend (entry point, wiring)
+cmd/viewer/           New web GUI (Smart Irrigation Viewer, in progress: docs/VIEWER.md)
+internal/viewer/      Packages of the viewer (config, i18n, auth, web)
 internal/             Go packages (api, control, scheduler, weather, mqtt, store, ...)
 webfrontend/          Web GUI, wall panel and OpenAPI specification (embedded)
 config/               Example configuration
