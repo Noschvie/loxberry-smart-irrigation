@@ -76,6 +76,12 @@ verfuegbaren Geraeterueckmeldungen zugesichert werden; siehe BE-02.
 auch den zugehoerigen Sequenz-/Daily-Check-Lauf abbrechen? Die Wintersperre ist
 derzeit eine separate Aktion und nicht automatisch ein globaler Stopp.
 
+**Umsetzung im Go-Backend:** Der Einzelstopp bricht den ganzen zugehoerigen
+Lauf ab (E-04); die Wintersperre bleibt eine eigene Einstellung. Verhalten je
+Lage, Bedeutung der Zaehler und zugehoerige Tests stehen in
+[GO-BACKEND.md](GO-BACKEND.md), Abschnitt Ablaufsteuerung, "Globalstopp im
+Detail".
+
 **Belege:** [operations.js](../src/routes/operations.js),
 [daily-check.js](../src/services/daily-check.js),
 [sequences.js](../src/services/sequences.js),

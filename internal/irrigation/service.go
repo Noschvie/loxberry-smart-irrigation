@@ -20,6 +20,8 @@ type Runner interface {
 	StartRun(spec control.RunSpec) (string, error)
 	// Wait waits until a run has finished and returns its status.
 	Wait(ctx context.Context, id string) (control.RunStatus, error)
+	// StopGeneration returns the stop generation for RunSpec.Generation.
+	StopGeneration() uint64
 }
 
 // Service starts sequences and the automations (daily check, schedules,
@@ -84,10 +86,12 @@ type SequenceRun struct {
 // Skipped steps are part of the run with their reason. The winter lock is
 // checked by the run control at every step.
 func (s *Service) StartSequence(ctx context.Context, id int64, t control.Trigger) (SequenceRun, error) {
-	return s.startSequence(ctx, id, control.KindSequence, t)
+	return s.startSequence(ctx, id, control.KindSequence, t, s.Runner.StopGeneration())
 }
 
-func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind, t control.Trigger) (SequenceRun, error) {
+// startSequence starts a sequence; gen is the stop generation read when
+// the preparation began (control.RunSpec.Generation).
+func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind, t control.Trigger, gen uint64) (SequenceRun, error) {
 	seq, found, err := s.Store.Sequence(ctx, id)
 	if err != nil {
 		return SequenceRun{}, err
@@ -113,6 +117,7 @@ func (s *Service) startSequence(ctx context.Context, id int64, kind control.Kind
 		Pause:      SequencePause,
 		Start:      t,
 		Stop:       t,
+		Generation: gen,
 	})
 	if err != nil {
 		return SequenceRun{}, err

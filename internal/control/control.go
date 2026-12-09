@@ -76,6 +76,12 @@ type RunSpec struct {
 	Pause time.Duration
 	// Start and Stop are the history triggers of switching on and off.
 	Start, Stop Trigger
+	// Generation, if not 0, is the stop generation (StopGeneration) read
+	// when the caller began to prepare the run, before slow checks such as
+	// the weather. If a global stop has happened since, the run does not
+	// start (ErrAborted): a stop also ends runs that were being prepared
+	// (BE-01). Later, independently prepared runs are not affected.
+	Generation uint64
 }
 
 // StepState is the state of one step.
@@ -217,6 +223,7 @@ type Controller struct {
 	runs     map[string]*run
 	finished []RunStatus
 	closed   bool
+	stopGen  uint64 // counts global stops; starts at 1
 	wg       sync.WaitGroup
 }
 
@@ -236,9 +243,18 @@ func New(o Options) *Controller {
 	}
 	return &Controller{
 		o: o, log: o.Logger, clk: o.Clock,
-		valves: map[int64]*valve{},
-		runs:   map[string]*run{},
+		valves:  map[int64]*valve{},
+		runs:    map[string]*run{},
+		stopGen: 1,
 	}
+}
+
+// StopGeneration returns the current stop generation; every global stop
+// (StopAll, Close) increments it. See RunSpec.Generation.
+func (c *Controller) StopGeneration() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopGen
 }
 
 // Recover takes the zones stored as active as valves of unknown state, so
@@ -303,6 +319,11 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 	if c.closed {
 		cancel()
 		return nil, ErrClosed
+	}
+	if spec.Generation != 0 && spec.Generation != c.stopGen {
+		cancel()
+		c.log.Info("run not started: global stop during its preparation", "kind", spec.Kind, "sequence", spec.SequenceID)
+		return nil, ErrAborted
 	}
 	c.runs[r.status.ID] = r
 	c.wg.Add(1)
@@ -705,11 +726,14 @@ type StopAllResult struct {
 	Failed []ZoneError
 }
 
-// StopAll aborts every run and switches off every valve that is not known
-// to be off, including zones stored as active (BE-01).
+// StopAll aborts every run, including runs still being prepared (see
+// RunSpec.Generation), and switches off every valve that is not known to
+// be off, including zones stored as active (BE-01). It does not disable
+// later runs: schedules and automations prepared after it start normally.
 func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, error) {
 	var res StopAllResult
 	c.mu.Lock()
+	c.stopGen++
 	for _, r := range c.runs {
 		if r.ctx.Err() == nil {
 			r.cancel()
