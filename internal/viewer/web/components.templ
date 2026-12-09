@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+// Button renders a button of the shared look (components.go).
+templ Button(b ButtonSpec) {
+	<button class={ b.class() } type={ b.buttonType() } disabled?={ b.Disabled } { b.Attrs... }>{ b.Label }</button>
+}
+
+// StatusBadge shows a state as text on a colored badge.
+templ StatusBadge(kind StatusKind, label string) {
+	<span class={ statusClass(kind) }>{ label }</span>
+}
+
+// Card is a bordered area with a heading and an optional lead text.
+templ Card(title, text string) {
+	<article class="card">
+		<h3>{ title }</h3>
+		if text != "" {
+			<p>{ text }</p>
+		}
+		{ children... }
+	</article>
+}
+
+// TextField renders a visible label, the input, its hint and its error.
+templ TextField(f FieldSpec) {
+	<div class="field">
+		<label for={ f.ID }>{ f.Label }</label>
+		<input
+			id={ f.ID }
+			if f.Name != "" {
+				name={ f.Name }
+			}
+			type={ f.inputType() }
+			value={ f.Value }
+			disabled?={ f.Disabled }
+			required?={ f.Required }
+			if f.Error != "" {
+				aria-invalid="true"
+			}
+			if f.describedBy() != "" {
+				aria-describedby={ f.describedBy() }
+			}
+		/>
+		if f.Hint != "" {
+			<span class="field-hint" id={ f.hintID() }>{ f.Hint }</span>
+		}
+		if f.Error != "" {
+			<span class="field-error" id={ f.errorID() }>{ f.Error }</span>
+		}
+	</div>
+}
+
+// Dialog is a native modal dialog. Escape and the close button close it
+// without a request (form method="dialog"); the children are its body.
+templ Dialog(d DialogSpec) {
+	<dialog class="dialog" id={ d.ID } aria-labelledby={ d.titleID() }>
+		<div class="dialog-content">
+			<h2 id={ d.titleID() }>{ d.Title }</h2>
+			{ children... }
+			<form method="dialog" class="dialog-actions">
+				@Button(ButtonSpec{Variant: ButtonPrimary, Label: d.CloseLabel, Submit: true})
+			</form>
+		</div>
+	</dialog>
+}

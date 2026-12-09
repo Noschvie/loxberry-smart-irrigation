@@ -39,16 +39,29 @@
 		const target = event.target;
 		if (!(target instanceof Element)) return;
 		const button = target.closest("[data-theme-choice]");
-		if (!button) return;
-		try {
-			if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
-			else localStorage.setItem(key, button.dataset.themeChoice);
-		} catch {
-			// storage unavailable: the choice lasts for this page only
-			root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+		if (button) {
+			try {
+				if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
+				else localStorage.setItem(key, button.dataset.themeChoice);
+			} catch {
+				// storage unavailable: the choice lasts for this page only
+				root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+				return;
+			}
+			apply();
 			return;
 		}
-		apply();
+		// Dialogs (11.4, V04): showModal keeps the focus inside, Escape and
+		// form method="dialog" close without a request; the focus goes back
+		// to the button that opened the dialog.
+		const trigger = target.closest("[data-dialog-open]");
+		if (!(trigger instanceof HTMLElement)) return;
+		const dialog = document.getElementById(trigger.dataset.dialogOpen);
+		if (!(dialog instanceof HTMLDialogElement) || dialog.open) return;
+		dialog.addEventListener("close", () => {
+			if (trigger.isConnected) trigger.focus();
+		}, { once: true });
+		dialog.showModal();
 	});
 })();
 
