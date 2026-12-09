@@ -6,10 +6,10 @@ name: Release
 #
 #   push to development      → edge, sha-<commit>, development
 #   manual run with version  → release vYYYY.MM.DD (or vYYYY.MM.DD.N for a
-#                              further release on the same day) of the
-#                              development head: image of the same name and
-#                              latest, git tag, main fast-forwarded,
-#                              GitHub release
+#                              further release on the same day): CHANGELOG
+#                              commit on development, then of that head:
+#                              image of the same name and latest, git tag,
+#                              main fast-forwarded, GitHub release
 #   pull request             → dry run without push (release files only)
 #   weekly / manual run      → rebuild of development (edge) and of the
 #                              newest release tag (same tag, new digest),
@@ -63,12 +63,20 @@ env:
 jobs:
   targets:
     runs-on: ubuntu-latest
+    permissions:
+      # A release commits the CHANGELOG to development.
+      contents: write
     outputs:
       matrix: ${{ steps.t.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # Only for a release: the CHANGELOG script (from phylax-syslog-service).
+      - uses: actions/setup-node@v7
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        with:
+          node-version: "26"
       - id: t
         name: What to build
         env:
@@ -110,10 +118,25 @@ jobs:
                 if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
                   echo "::error::Tag $VERSION exists already, use vYYYY.MM.DD.N"; exit 1
                 fi
-                sha=$(git rev-parse origin/development)
-                if ! git merge-base --is-ancestor origin/main "$sha"; then
-                  echo "::error::main is not an ancestor of development ($sha): a release cannot fast-forward main"; exit 1
+                if ! git merge-base --is-ancestor origin/main origin/development; then
+                  echo "::error::main is not an ancestor of development: a release cannot fast-forward main"; exit 1
                 fi
+                # Move "Unreleased" under the version heading and commit it to
+                # development; the release is built from that commit. A run
+                # repeated after failed tests finds the heading and goes on.
+                git switch -q -C development origin/development
+                if grep -q "^## \[$VERSION\] " CHANGELOG.md; then
+                  echo "CHANGELOG.md already has $VERSION"
+                else
+                  node scripts/update-changelog-for-release.js "$VERSION"
+                  git diff CHANGELOG.md
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git commit -q -m "chore: update CHANGELOG.md for $VERSION" CHANGELOG.md
+                  # No force: fails if development moved meanwhile.
+                  git push origin HEAD:refs/heads/development
+                fi
+                sha=$(git rev-parse HEAD)
                 items="{\"ref\":\"$sha\",\"version\":\"$VERSION\",\"release\":true,\"tags\":\"$IMAGE:$VERSION,$IMAGE:latest\"}"
               else
                 items=$(edge origin/development)

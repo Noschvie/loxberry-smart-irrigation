@@ -12,16 +12,16 @@ backend) used [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 Erstes Release mit dem Go-Backend, als Datumsversion `vYYYY.MM.DD` (statt
-des frueher geplanten 4.0.0). Noch nicht
-veroeffentlicht; Releases entstehen nur per Workflow aus `development`
-(siehe `docs/RELEASE.md`). Das Node-Backend bleibt auf dem Stand 3.0.0
-eingefroren und erhaelt keine Fixes mehr; alle Aenderungen unten betreffen
-das Go-Backend, sofern nicht anders angegeben.
+des frueher geplanten 4.0.0). Releases entstehen nur per Workflow aus
+`development`; der Workflow verschiebt diesen Abschnitt dabei unter die
+Versionsueberschrift (siehe `docs/RELEASE.md`). Das Node-Backend bleibt auf
+dem Stand 3.0.0 eingefroren und erhaelt keine Fixes mehr; alle Aenderungen
+dieses Releases betreffen das Go-Backend, sofern nicht anders angegeben.
 
 ### Changed
 - ⚠️ **Backend in Go neu implementiert** (`cmd/irrigationd`, Schritte 3 bis 7 des Backend-Plans, PR #31 bis #35). Das Image `ghcr.io/noschvie/loxberry-smart-irrigation` enthaelt nur noch das Go-Backend; Node-Images werden nicht mehr veroeffentlicht (`Dockerfile.node` dient nur als Testreferenz). Die REST-API laut `webfrontend/docs/openapi.yaml` und das SQLite-Schema bleiben kompatibel; alle bewussten Abweichungen stehen in `docs/GO-BACKEND.md`, Abschnitt "Abweichungen zum Node-Backend".
 - `docker-compose.yml` startet das Go-Backend auf den Verzeichnissen der Node-Installation; `docker-compose.node.yml` ist der Rueckfall auf das eingefrorene Node-Backend. Umstellung, Probelauf und Rueckfall: `docs/UMSTELLUNG.md` (PR #36).
-- Versionsschema: Releases als Datumsversion `vYYYY.MM.DD`, ein weiteres Release am selben Tag als `vYYYY.MM.DD.N` (wie phylax-syslog-service); gilt fuer Git-Tag, Image-Tag und `irrigationd version`. Der Release-Workflow prueft das Format und das Datum.
+- Versionsschema: Releases als Datumsversion `vYYYY.MM.DD`, ein weiteres Release am selben Tag als `vYYYY.MM.DD.N` (wie phylax-syslog-service); gilt fuer Git-Tag, Image-Tag und `irrigationd version`. Der Release-Workflow prueft das Format und das Datum und schreibt die Versionsueberschrift ins CHANGELOG (`scripts/update-changelog-for-release.js` aus phylax-syslog-service).
 - Betriebsparameter nur noch ueber Umgebungsvariablen `IRRIGATION_*` (Adresse, Ports, Pfade, Zeitzone, Loglevel, Zeitlimits), Fachkonfiguration weiter in `config.json`.
 - Zeitplaene, Daily-Check, Saisonmonat und Logzeilen nutzen `IRRIGATION_TIMEZONE` (Standard `Europe/Vienna`, E-08) mit festgelegtem Verhalten bei Sommer-/Winterzeit; verpasste Termine werden nicht nachgeholt.
 - Ventilsteuerung: strenger Interlock (hoechstens ein offenes Ventil, neue Zone erst nach nachweislichem Aus), Einzelstopp einer Zone beendet den ganzen Ablauf (E-04), beim Programmende werden alle Ventile abgeschaltet.

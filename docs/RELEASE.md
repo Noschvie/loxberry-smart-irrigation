@@ -9,7 +9,7 @@ API-Konformitaetstests.
 | Ausloeser | Images in `ghcr.io/noschvie/loxberry-smart-irrigation` |
 |---|---|
 | Push auf `development` | `edge`, `sha-<commit>`, `development` |
-| manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `vYYYY.MM.DD`, `latest`; dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
+| manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `vYYYY.MM.DD`, `latest`; vorher CHANGELOG-Commit auf `development`, dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
 | woechentlich (Montag) oder manueller Lauf ohne `version` | Neubau von `edge` und des neuesten Release-Tags (gleicher Tag, neuer Digest) |
 | Pull Request, der `release.yml` oder `Dockerfile` aendert | Probelauf ohne Push |
 
@@ -31,14 +31,38 @@ Geprueft wird jedes gepushte Image: beide Architekturen im Manifest, Version,
 Benutzer-ID 10001 und ein Start mit read-only Root-Dateisystem und leerem
 Volume, nach dem `GET /api/health` antwortet.
 
-Release erstellen: vorher in `CHANGELOG.md` den Abschnitt `[Unreleased]` in
-`[vYYYY.MM.DD] - YYYY-MM-DD` umbenennen (ueber einen Pull Request nach
-`development`, darueber einen neuen leeren `[Unreleased]`), dann Actions →
-Release → Run workflow, Branch `development`, Version eintragen. Der Lauf
-bricht vor dem Bauen ab, wenn die Version kein gueltiges Datum im Format
-`vYYYY.MM.DD` oder `vYYYY.MM.DD.N` ist, der Tag schon existiert oder `main`
-kein Vorgaenger von `development` ist. `main` wird nie per Force-Push
-geaendert.
+Release erstellen: Actions → Release → Run workflow, Branch `development`,
+Version eintragen (z. B. `v2026.12.09`). Der Lauf bricht vor dem Bauen ab,
+wenn die Version kein gueltiges Datum im Format `vYYYY.MM.DD` oder
+`vYYYY.MM.DD.N` ist, der Tag schon existiert oder `main` kein Vorgaenger von
+`development` ist. `main` wird nie per Force-Push geaendert.
+
+### CHANGELOG
+
+Neue Eintraege kommen waehrend der Entwicklung unter `## [Unreleased]`. Beim
+Release fuehrt der Workflow `scripts/update-changelog-for-release.js` aus
+(uebernommen aus phylax-syslog-service, angepasst an die Ueberschriften
+`## [...]` dieses CHANGELOGs):
+
+1. Unter `## [Unreleased]` entsteht die Ueberschrift
+   `## [vYYYY.MM.DD] - YYYY-MM-DD`; der bisherige Inhalt von `Unreleased`
+   gehoert damit zum Release, `Unreleased` ist wieder leer. Bei
+   `vYYYY.MM.DD.N` steht das Datum ohne Folgenummer, die Version mit.
+2. Der Workflow committet das als `chore: update CHANGELOG.md for <version>`
+   direkt auf `development` (ohne Force; schlaegt fehl, wenn `development`
+   sich inzwischen bewegt hat). Getestet, gebaut, getaggt und nach `main`
+   gebracht wird genau dieser Commit.
+3. Scheitern danach Tests oder Bau, bleibt der CHANGELOG-Commit stehen. Ein
+   erneuter Lauf mit derselben Version erkennt die vorhandene Ueberschrift
+   und macht ohne weiteren Commit weiter.
+
+Lokal ausprobieren: `node scripts/update-changelog-for-release.js v2026.12.09`
+(aendert `CHANGELOG.md`, danach mit `git checkout CHANGELOG.md` verwerfen).
+
+Voraussetzung: Ein Schutz von `development` muss Pushes von
+`github-actions[bot]` zulassen. Der Push mit `GITHUB_TOKEN` startet keinen
+weiteren Workflow, ein `edge`-Image entsteht fuer diesen Commit also erst
+beim naechsten Push oder woechentlichen Lauf.
 
 ## Versionsschema
 
