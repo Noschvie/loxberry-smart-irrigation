@@ -91,6 +91,7 @@ func run() error {
 		SignIn:       oidcManager,
 		BasePath:     cfg.BasePath,
 		BackendURL:   cfg.BackendURL,
+		BackendWSURL: cfg.BackendWSURL,
 		CookieSecure: cfg.OIDC.CookieSecure,
 		Version:      version,
 		Logger:       logger,

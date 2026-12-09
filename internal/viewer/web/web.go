@@ -48,6 +48,8 @@ type Dependencies struct {
 	BasePath string
 	// BackendURL is the internal REST base URL of the Go backend.
 	BackendURL string
+	// BackendWSURL is the internal WebSocket URL of the Go backend.
+	BackendWSURL string
 	// CookieSecure marks the viewer's cookies Secure (HTTPS only).
 	CookieSecure bool
 	Version      string
@@ -104,6 +106,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /language", h.language)
 	mux.Handle("/api", h.apiAccess(h.apiProxy))
 	mux.Handle("/api/", h.apiAccess(h.apiProxy))
+	mux.HandleFunc("GET /ws", h.websocketProxy)
 	if h.SignIn != nil {
 		mux.HandleFunc("GET /auth/login", noStore(h.SignIn.Login))
 		mux.HandleFunc("GET /auth/callback", noStore(h.SignIn.Callback))

@@ -116,8 +116,8 @@ func Load(lookup func(string) (string, bool)) (Config, error) {
 	if !validBackendURL(cfg.BackendURL) {
 		fail("%s must be an http(s) base URL without credentials, path, query or fragment", EnvBackendURL)
 	}
-	if !validURL(cfg.BackendWSURL, "ws", "wss") {
-		fail("%s must be a ws(s) URL, got %q", EnvBackendWSURL, cfg.BackendWSURL)
+	if !validBackendWSURL(cfg.BackendWSURL) {
+		fail("%s must be a ws(s) URL without credentials, query or fragment", EnvBackendWSURL)
 	}
 
 	level := get(EnvLogLevel, "info")
@@ -207,6 +207,14 @@ func validBackendURL(value string) bool {
 	return err == nil && validURL(value, "http", "https") && u.User == nil &&
 		!u.ForceQuery && u.RawQuery == "" && u.Fragment == "" &&
 		!strings.ContainsAny(value, "?#") && (u.Path == "" || u.Path == "/")
+}
+
+// validBackendWSURL accepts the backend's WebSocket URL; a path is allowed
+// because the viewer dials it as given.
+func validBackendWSURL(value string) bool {
+	u, err := url.Parse(value)
+	return err == nil && validURL(value, "ws", "wss") && u.User == nil &&
+		!u.ForceQuery && u.RawQuery == "" && u.Fragment == "" && !strings.ContainsAny(value, "?#")
 }
 
 func validOIDCURL(value string) bool {

@@ -95,6 +95,8 @@ func TestLoadErrors(t *testing.T) {
 		{"backend path", map[string]string{EnvBackendURL: "http://backend:3000/api"}, EnvBackendURL},
 		{"backend query", map[string]string{EnvBackendURL: "http://backend:3000?token=secret"}, EnvBackendURL},
 		{"backend ws url", map[string]string{EnvBackendWSURL: "http://backend:3001"}, EnvBackendWSURL},
+		{"backend ws credentials", map[string]string{EnvBackendWSURL: "ws://user:pass@backend:3001"}, EnvBackendWSURL},
+		{"backend ws query", map[string]string{EnvBackendWSURL: "ws://backend:3001/?token=secret"}, EnvBackendWSURL},
 		{"log level", map[string]string{EnvLogLevel: "loud"}, EnvLogLevel},
 		{"shutdown", map[string]string{EnvShutdownTimeout: "1h"}, EnvShutdownTimeout},
 		{"cookie secure", map[string]string{EnvOIDCCookieSecure: "maybe"}, EnvOIDCCookieSecure},

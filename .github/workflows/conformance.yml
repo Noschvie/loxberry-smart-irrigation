@@ -151,6 +151,9 @@ jobs:
           curl -fsS http://127.0.0.1:8080/irrigation/healthz
           # Anonymous views must start the Keycloak flow, never release content.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/irrigation/)" = 302
+          # Anonymous REST and WebSocket requests get 401 and never reach the backend.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/irrigation/api/zones)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:8080' http://127.0.0.1:8080/irrigation/ws)" = 401
           for i in $(seq 1 20); do
             status=$(docker inspect -f '{{.State.Health.Status}}' viewer)
             [ "$status" = healthy ] && break

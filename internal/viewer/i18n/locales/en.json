@@ -44,5 +44,13 @@
   "lang.de": "Deutsch",
   "lang.en": "English",
   "error.norole.title": "No access",
-  "error.norole.text": "Your account has neither the role irrigation-users nor irrigation-admins. Please contact your administrator."
+  "error.norole.text": "Your account has neither the role irrigation-users nor irrigation-admins. Please contact your administrator.",
+  "api.error.notallowed": "This request is not allowed through the viewer.",
+  "api.error.signedout": "Please sign in.",
+  "api.error.signin": "Sign-in is currently unavailable.",
+  "api.error.norole": "Your account has neither the irrigation-users nor the irrigation-admins role.",
+  "api.error.admin": "This action is reserved for the irrigation-admins role.",
+  "api.error.csrf": "The request is invalid or has expired. Please reload the page.",
+  "api.error.backend": "The irrigation backend is not reachable.",
+  "api.error.origin": "The connection does not come from this viewer."
 }

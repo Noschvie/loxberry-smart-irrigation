@@ -5,6 +5,7 @@
 package web
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -56,6 +57,10 @@ func TestAPIPermissionAllowlist(t *testing.T) {
 		{http.MethodPost, "/api/weather/refresh", false, true},
 		{http.MethodGet, "/api/logs", true, true},
 		{http.MethodGet, "/api/config/ws-port", false, true},
+		{http.MethodGet, "/api/runs", false, true},
+		{http.MethodGet, "/api/runs/7", false, true},
+		{http.MethodDelete, "/api/runs/7", false, false},
+		{http.MethodGet, "/api/runs/007", false, false},
 		{http.MethodGet, "/api/settings/config/extra", false, false},
 		{http.MethodGet, "/api/settings/config/", false, false},
 		{http.MethodGet, "/api/zones/0", false, false},
@@ -190,5 +195,28 @@ func TestAPIAuthenticationAuthorizationAndCSRF(t *testing.T) {
 	}
 	if backendCalls != 4 {
 		t.Fatalf("backend received %d calls, want 4 allowed requests", backendCalls)
+	}
+}
+
+func TestAPIErrorsAreLocalizedLikeBackendErrors(t *testing.T) {
+	h := NewHandler(Dependencies{Auth: fixed{user}, BackendURL: "http://backend:3000"})
+	for lang, want := range map[string]string{
+		"de": "Diese Aktion ist der Rolle irrigation-admins vorbehalten.",
+		"en": "This action is reserved for the irrigation-admins role.",
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/api/settings/config", nil)
+		request.Header.Set("Accept-Language", lang)
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, request)
+		var body struct {
+			Success *bool  `json:"success"`
+			Error   string `json:"error"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if response.Code != http.StatusForbidden || body.Success == nil || *body.Success || body.Error != want {
+			t.Errorf("%s: %d %s", lang, response.Code, response.Body.String())
+		}
 	}
 }

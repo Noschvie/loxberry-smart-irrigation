@@ -112,6 +112,14 @@ type Authenticator interface {
 	Identify(r *http.Request) (*Identity, error)
 }
 
+// SessionWatcher is implemented by authenticators whose sessions can end
+// while a long-lived connection such as a WebSocket is open.
+type SessionWatcher interface {
+	// SessionDone returns a channel that is closed when the session of r
+	// ends, or nil if r has no session.
+	SessionDone(r *http.Request) <-chan struct{}
+}
+
 // SignInHandlers are the browser-facing OIDC routes.
 type SignInHandlers interface {
 	Login(http.ResponseWriter, *http.Request)

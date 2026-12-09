@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/Noschvie/smart-irrigation-service/internal/viewer/auth"
+	"github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
 )
 
 const csrfHeader = "X-CSRF-Token"
@@ -47,7 +48,7 @@ func newRESTProxy(backendURL string, logger *slog.Logger) *httputil.ReverseProxy
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			logger.Error("backend REST request failed", "path", r.URL.Path, "error", err)
-			writeAPIError(w, http.StatusBadGateway, "backend unavailable", logger)
+			writeAPIError(w, r, http.StatusBadGateway, "api.error.backend", logger)
 		},
 	}
 	return proxy
@@ -57,46 +58,47 @@ func (h *handler) apiAccess(proxy http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		adminOnly, allowed := apiPermission(r.Method, r.URL)
 		if !allowed {
-			writeAPIError(w, http.StatusForbidden, "request is not allowed", h.Logger)
+			writeAPIError(w, r, http.StatusForbidden, "api.error.notallowed", h.Logger)
 			return
 		}
 
 		id, err := h.Auth.Identify(r)
 		switch {
 		case errors.Is(err, auth.ErrNotSignedIn):
-			writeAPIError(w, http.StatusUnauthorized, "authentication required", h.Logger)
+			writeAPIError(w, r, http.StatusUnauthorized, "api.error.signedout", h.Logger)
 			return
 		case errors.Is(err, auth.ErrSignInUnavailable):
-			writeAPIError(w, http.StatusServiceUnavailable, "sign-in unavailable", h.Logger)
+			writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
 			return
 		case err != nil:
 			h.Logger.Error("identifying user for backend REST request failed", "path", r.URL.Path, "error", err)
-			writeAPIError(w, http.StatusServiceUnavailable, "sign-in unavailable", h.Logger)
+			writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
 			return
 		case id == nil || !id.HasAccess():
-			writeAPIError(w, http.StatusForbidden, "GUI role required", h.Logger)
+			writeAPIError(w, r, http.StatusForbidden, "api.error.norole", h.Logger)
 			return
 		case adminOnly && !id.IsAdmin():
-			writeAPIError(w, http.StatusForbidden, "administrator role required", h.Logger)
+			writeAPIError(w, r, http.StatusForbidden, "api.error.admin", h.Logger)
 			return
 		}
 
 		if r.Method != http.MethodGet {
 			if id.CSRFToken == "" ||
 				subtle.ConstantTimeCompare([]byte(r.Header.Get(csrfHeader)), []byte(id.CSRFToken)) != 1 {
-				writeAPIError(w, http.StatusForbidden, "valid CSRF token required", h.Logger)
+				writeAPIError(w, r, http.StatusForbidden, "api.error.csrf", h.Logger)
 				return
 			}
 		}
 		if proxy == nil {
-			writeAPIError(w, http.StatusServiceUnavailable, "backend REST is not configured", h.Logger)
+			writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.backend", h.Logger)
 			return
 		}
 		proxy.ServeHTTP(w, r)
 	})
 }
 
-// apiPermission is the GUI-Core allowlist (specification 7.2 and 11.10).
+// apiPermission is the GUI-Core allowlist (specification 7.2 and 11.10)
+// plus the additive run endpoints of the Go backend (7.3, BE-11).
 // It only accepts canonical paths, exact methods and positive numeric IDs.
 func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool) {
 	if requestURL == nil || requestURL.RawPath != "" || requestURL.Path != requestURL.EscapedPath() {
@@ -140,6 +142,9 @@ func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool)
 		return false, method == http.MethodPost
 	case "/api/logs":
 		return true, method == http.MethodGet
+	case "/api/runs":
+		// Additive Go contract BE-11 (specification 7.3, O-12).
+		return false, method == http.MethodGet
 	}
 
 	parts := strings.Split(path, "/")
@@ -155,6 +160,9 @@ func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool)
 	if len(parts) == 5 && parts[1] == "api" && parts[2] == "sequences" &&
 		validID(parts[3]) && parts[4] == "start" {
 		return false, method == http.MethodPost
+	}
+	if len(parts) == 4 && parts[1] == "api" && parts[2] == "runs" && validID(parts[3]) {
+		return false, method == http.MethodGet
 	}
 	if len(parts) == 4 && parts[1] == "api" && parts[2] == "schedules" && validID(parts[3]) {
 		return true, method == http.MethodPut || method == http.MethodDelete
@@ -175,11 +183,15 @@ func validID(value string) bool {
 	return err == nil && id > 0 && strconv.FormatUint(id, 10) == value
 }
 
-func writeAPIError(w http.ResponseWriter, status int, message string, logger *slog.Logger) {
+// writeAPIError answers like the backend ({"success":false,"error":...})
+// with a message in the language of the request (11.10). key names the
+// text in the language files.
+func writeAPIError(w http.ResponseWriter, r *http.Request, status int, key string, logger *slog.Logger) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
+	body := map[string]any{"success": false, "error": i18n.Text(r.Context(), key)}
+	if err := json.NewEncoder(w).Encode(body); err != nil {
 		logger.Error("writing API error response failed", "error", err)
 	}
 }

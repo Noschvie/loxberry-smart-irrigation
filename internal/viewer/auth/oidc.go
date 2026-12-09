@@ -91,6 +91,9 @@ type session struct {
 	idToken   string
 	subject   string
 	expiresAt time.Time
+	// done is closed when the session ends (logout, expiry, failed
+	// refresh), so open WebSocket connections can be closed (11.9).
+	done chan struct{}
 }
 
 type pendingLogin struct {
@@ -244,9 +247,31 @@ func (m *OIDCManager) Identify(r *http.Request) (*Identity, error) {
 func (m *OIDCManager) removeSession(id string, expected *session) {
 	m.mu.Lock()
 	if m.sessions[id] == expected {
-		delete(m.sessions, id)
+		m.deleteSessionLocked(id, expected)
 	}
 	m.mu.Unlock()
+}
+
+// deleteSessionLocked removes a session and signals its end. m.mu must be
+// held; every session is deleted exactly once, so done is closed once.
+func (m *OIDCManager) deleteSessionLocked(id string, s *session) {
+	delete(m.sessions, id)
+	close(s.done)
+}
+
+// SessionDone returns a channel that is closed when the session of r ends,
+// or nil if r has no session.
+func (m *OIDCManager) SessionDone(r *http.Request) <-chan struct{} {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || cookie.Value == "" {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sessions[cookie.Value]; s != nil {
+		return s.done
+	}
+	return nil
 }
 
 // Login starts a state-, nonce- and PKCE-bound authorization request.
@@ -280,7 +305,7 @@ func (m *OIDCManager) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	for id, session := range m.sessions {
 		if !now.Before(session.expiresAt) {
-			delete(m.sessions, id)
+			m.deleteSessionLocked(id, session)
 		}
 	}
 	if len(m.pending) >= maxPendingLogins {
@@ -371,7 +396,7 @@ func (m *OIDCManager) Callback(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	m.sessions[sessionID] = &session{
 		identity: identity, token: token, idToken: rawIDToken, subject: idToken.Subject,
-		expiresAt: m.now().Add(sessionLifetime),
+		expiresAt: m.now().Add(sessionLifetime), done: make(chan struct{}),
 	}
 	m.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{
