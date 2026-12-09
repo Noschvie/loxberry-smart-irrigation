@@ -162,8 +162,89 @@ Feuchte-Automatik, Zeitplan) hat eine eindeutige Lauf-ID, einen eigenen
 dazwischen. Alle Wartezeiten laufen ueber die Uhr-Schnittstelle und sind
 abbrechbar. Ein Lauf schaltet am Ende eines Schritts nur das Ventil ab, das
 er noch besitzt; alte Timer koennen spaetere Laeufe deshalb nicht stoppen.
-Abgeschlossene Laeufe bleiben (50 Stueck) im Speicher; die Ablage in SQLite
-(E-09) und die Abfrage per API folgen mit BE-11.
+Laufstatus und Fortschritt liegen in SQLite; aktive Laeufe und eine begrenzte
+Historie sind per API abrufbar (BE-11, E-09; siehe unten).
+
+### Laufstatus und Ergebnis (BE-11, Schritt 5.8)
+
+`GET /api/runs` liefert `{"success":true,"runs":[...]}`, neueste Annahme
+zuerst (bei gleicher Zeit nach ID). `GET /api/runs/{id}` liefert
+`{"success":true,"run":{...}}`, fuer unbekannte oder abgelaufene IDs
+HTTP 404 mit `success:false` und `error`. Datenbankfehler ergeben HTTP 500,
+nicht eine scheinbar erfolgreiche leere Liste. Ohne Eintraege ist `runs:[]`.
+Die Startantworten von `POST /api/sequences/{id}/start` und
+`POST /api/schedules/{id}/run` erhalten nur das additive Feld `run_id`;
+`success`, Meldung, Zaehler und Statuscodes bleiben erhalten.
+`success:true` beim Start bedeutet weiterhin nur Annahme.
+
+Jeder Start hat eine eigene opake `id`, auch wiederholte Starts derselben
+Sequenz. Der Snapshot enthaelt `kind` (`manual`, `sequence`, `daily_check`,
+`moisture`, `schedule`), gegebenenfalls `sequence_id`, `trigger_type` und
+`trigger_source`, `started_at` (Annahme inklusive Vorbereitung),
+`finished_at` (bis zum Ende `null`), `state`, `steps` sowie
+`current_zone_id`/`current_step` (nullbasierter Index; ohne laufenden Schritt
+`null`, auch in Pausen). Zeiten sind RFC3339. Die aktuelle Zone bezeichnet
+den bearbeiteten Schritt, nicht einen bestaetigten Ventilzustand.
+
+| Zustand | Bedeutung |
+|---|---|
+| `accepted` | Angenommen, gegebenenfalls noch in Vorbereitung |
+| `running` | Schritte werden ausgefuehrt oder Pause zwischen Schritten |
+| `completed` | Alle vorgesehenen Schritte erledigt oder geplant uebersprungen |
+| `aborted` | Einzel-/Globalstopp oder Ventiluebernahme durch spaeteren Start |
+| `partially_failed` | Mindestens ein Schritt erledigt, andere fehlgeschlagen |
+| `failed` | Vorbereitung fehlgeschlagen oder kein Schritt erfolgreich |
+| `interrupted` | Beim Shutdown/Neustart noch aktiv; keine Fortsetzung |
+
+Schritte enthalten `zone_id`, `duration_seconds` (geplante angepasste Dauer,
+keine Ist-Laufzeit), `state` (`pending`, `running`, `done`, `failed`,
+`skipped`, `interrupted`, `aborted`), `start_feedback`, `stop_feedback`,
+`device_confirmed` und soweit vorhanden `error` (auch Ueberspringgrund).
+Feedback ist leer, solange es nicht vorliegt, `none` ohne vorgesehenen
+Rueckkanal, `confirmed` bei Bestaetigung, `unconfirmed` bei ausgebliebener
+Bestaetigung. OFF-Feedback beschreibt das regulaere Schrittende, nicht
+einen spaeteren/externalen Stopp.
+
+**Ablaufabschluss ist kein physischer Erfolgsnachweis.** `completed`/`done`
+beschreiben die Software-Ausfuehrung. `device_confirmed:true` am Schritt
+setzt `done` und bestaetigtes ON **und** OFF voraus; am Lauf zusaetzlich
+`completed`, mindestens einen ausgefuehrten Schritt und diese Bestaetigungen
+fuer alle ausgefuehrten Schritte. Ohne Rueckkanal, bei unbestaetigtem
+Tasmota-ON oder ausschliesslich uebersprungenen Schritten bleibt es `false`.
+Auch Geraetebestaetigungen belegen keinen gemessenen Wasserfluss.
+Ventilzustand bleibt separat in `/api/zones` (`valve_state`).
+
+Daily-Checks werden bereits vor Winter-/Wetterpruefung als `accepted`
+registriert, auch wenn am Ende nichts zu bewaessern ist. Dieselbe ID geht
+an den Schrittlauf und den bisherigen MQTT-Ergebnisbericht. Soweit vorhanden
+stehen `reason` und der vollstaendige Daily-Check-Bericht unter `result`
+(einschliesslich uebersprungener Zonen). Dessen Bestandsfelder
+`zonesWatered`/`zonesSkipped` sind keine Geraetebestaetigungen.
+
+**Aufbewahrung und Neustart.** Die additive Tabelle `irrigation_runs`
+(Migration 3) speichert Statuswechsel und Schrittergebnisse als Snapshot,
+unabhaengig vom Fortbestand einer Zone/Sequenz. Aktive Laeufe werden nicht
+verdraengt. Abgeschlossene Laeufe bleiben **30 x 24 Stunden ab Abschluss,
+hoechstens 500 Eintraege insgesamt**; beide Grenzen gelten gleichzeitig,
+auch nach Neustart. Bereinigung erfolgt bei Schreib-/Lesezugriff und beim
+Start. Das betrifft auch einzelne Detailabrufe. Der In-Memory-Cache dient
+nur internen Warteaufrufen, nicht als Quelle der API-Historie.
+Beim Shutdown aktive Laeufe enden `interrupted`. Nach einem unkontrollierten
+Ende noch aktive SQLite-Eintraege werden beim Start mit Abschlusszeit und
+Neustartgrund auf `interrupted` gesetzt; offene Schritte ebenso.
+Es gibt keine Wiederaufnahme und keinen neuen Ventilstart aus diesen Daten.
+Die bestehende Abschaltung aller Ventile beim Shutdown bleibt bestehen.
+
+Der Viewer kann `/api/runs` pollen und nach jedem WebSocket-Reconnect
+erneut laden, ohne verpasste Events rekonstruieren zu muessen. Kein neues
+WebSocket-Event ist erforderlich; `zone_update`, `moisture_update` und
+`zone_error` bleiben unveraendert. Das eingefrorene Node-Backend wird nicht
+angepasst und antwortet auf die neuen Endpunkte mit 404
+(Konformitaetsabweichung `BE-11-RUNS`). Tests: `internal/store/runs_test.go`,
+`internal/control/runs_test.go`, `internal/api/runs_test.go`,
+Daily-Check-Tests und `test/conformance/runs_test.go`.
+
+### Bestehende Schaltregeln
 
 **Interlock.** Es ist hoechstens ein Ventil offen. Vor jedem Start wird jedes
 andere Ventil abgeschaltet, das nicht nachweislich aus ist. Scheitert das
@@ -718,6 +799,8 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | `POST /api/mqtt/test` ohne `value` | sendet `undefined` | 400 |
 | `POST /api/tasmota/query-all` ohne MQTT | 200, keine Abfrage | 503 |
 | Verzeichnis ohne `index.html` | 404 | 404 (keine Auflistung) |
+| `GET /api/scheduler/timezones` | nicht vorhanden (404) | effektive IANA-Zeitzonen von Wochenzeitplaenen und Daily-Check (BE-10) |
+| Laufstatus `GET /api/runs`, `/api/runs/{id}` | nicht vorhanden (404); Sequenz- und Zeitplanstart ohne Lauf-ID | aktive Laeufe und Historie in SQLite (30 Tage, hoechstens 500 Abschluesse), `run_id` in Startantworten, beim Neustart `interrupted` (BE-11) |
 
 Beibehalten wird auch, dass das Speichern eines Saisonfaktors dessen
 Beschreibung leert.

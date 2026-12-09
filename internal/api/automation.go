@@ -247,6 +247,7 @@ func (s *server) startSequence(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"message": fmt.Sprintf("Sequenz \"%s\" gestartet", run.Sequence.Name),
 		"zones":   len(run.Sequence.Steps),
+		"run_id":  run.RunID,
 	})
 }
 
@@ -426,5 +427,6 @@ func (s *server) runSchedule(w http.ResponseWriter, r *http.Request) {
 		"sequence":       run.Sequence.Name,
 		"zones_count":    len(run.Sequence.Steps),
 		"total_duration": total,
+		"run_id":         run.RunID,
 	})
 }

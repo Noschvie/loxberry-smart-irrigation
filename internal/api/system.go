@@ -30,7 +30,7 @@ func (s *server) busy() bool {
 		return true
 	}
 	for _, r := range s.Control.Runs() {
-		if r.State == control.RunRunning {
+		if r.State == control.RunRunning || r.State == control.RunAccepted {
 			return true
 		}
 	}

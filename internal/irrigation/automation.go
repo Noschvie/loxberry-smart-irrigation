@@ -180,7 +180,26 @@ func (s *Service) DailyCheck(ctx context.Context) DailyCheckResult {
 		ZonesWatered: []DailyCheckZone{},
 		ZonesSkipped: []DailyCheckZone{},
 	}
-	err := s.dailyCheck(ctx, &res, s.Runner.StopGeneration())
+	gen := s.Runner.StopGeneration()
+	t := control.Trigger{Type: "daily_check", Source: "automatic"}
+	id, err := s.Runner.AcceptRun(control.RunSpec{Kind: control.KindDailyCheck, Start: t, Stop: t, Generation: gen})
+	if err != nil {
+		res.Reason = "Fehler: " + err.Error()
+		log.Error("accept daily check failed", "error", err)
+		return res
+	}
+	res.RunID = id
+	defer func() {
+		report, marshalErr := json.Marshal(res)
+		if marshalErr != nil {
+			log.Error("encode daily check report", "run", id, "error", marshalErr)
+			if err == nil {
+				err = marshalErr
+			}
+		}
+		s.Runner.FinishCheck(id, err, res.Reason, report)
+	}()
+	err = s.dailyCheck(ctx, &res, gen)
 	if err != nil {
 		if ctx.Err() != nil {
 			log.Warn("daily check interrupted by shutdown", "error", err)
@@ -268,8 +287,8 @@ func (s *Service) dailyCheckSequence(ctx context.Context, res *DailyCheckResult,
 		res.Reason = weather.SkipReason
 		return nil
 	}
-	run, err := s.startSequence(ctx, id, control.KindDailyCheck,
-		control.Trigger{Type: "daily_check", Source: "automatic_sequence"}, gen)
+	run, err := s.startSequenceRun(ctx, id, control.KindDailyCheck,
+		control.Trigger{Type: "daily_check", Source: "automatic_sequence"}, gen, res.RunID)
 	if err != nil {
 		return err
 	}
@@ -348,7 +367,7 @@ func (s *Service) dailyCheckZones(ctx context.Context, res *DailyCheckResult, ge
 	var st control.RunStatus
 	if len(plan.Steps) > 0 {
 		t := control.Trigger{Type: "daily_check", Source: "automatic_zones"}
-		id, err := s.Runner.StartRun(control.RunSpec{Kind: control.KindDailyCheck, Steps: plan.Steps,
+		id, err := s.Runner.StartRun(control.RunSpec{RunID: res.RunID, Kind: control.KindDailyCheck, Steps: plan.Steps,
 			Pause: DailyCheckPause, Start: t, Stop: t, Generation: gen})
 		if errors.Is(err, control.ErrAborted) {
 			for _, r := range plan.Results {

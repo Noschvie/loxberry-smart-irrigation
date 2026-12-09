@@ -726,6 +726,48 @@ Zusaetzliche Backend-Felder tolerieren. `sequence_zones` in Zeitplaenen bleibt
 ein String; `zones` in der Sequenzliste ist dagegen bereits dekodiert.
 Fehlende Providerdaten nicht zu neuen Pflichtfeldern machen.
 
+#### Additiver Go-Lesevertrag fuer Laeufe (BE-11)
+
+`GET /api/runs` liefert `{"success":true,"runs":[...]}` mit allen aktiven
+Laeufen und den neuesten maximal 500 Abschluessen der letzten 30 Tage,
+nach Annahmezeit absteigend (bei Gleichstand ID). Beide Grenzen gelten
+auch nach Neustart. `GET /api/runs/{id}` liefert
+`{"success":true,"run":{...}}`; unbekannte/abgelaufene ID: 404,
+Datenbankfehler: 500, jeweils mit `success:false` und `error`.
+Leere Liste ist `[]`, kein Fehler. Node bietet diese Endpunkte nicht (404).
+
+Sequenz- und manuelle Zeitplanstartantworten behalten ihre Felder und
+erhalten im Go-Backend additiv `run_id`. Jeder Start derselben Sequenz ist
+ein eigener Lauf. Der GUI-Client kann diese ID sofort zum Nachladen nutzen.
+`success:true` beim Start ist nur die Annahme, kein Ausfuehrungsnachweis.
+
+Ein Lauf enthaelt `id`, `kind`, optional `sequence_id`, `trigger_type`,
+`trigger_source`, `state`, `started_at` (Annahme mit Vorbereitung),
+`finished_at` (RFC3339 oder `null`), `current_zone_id`/`current_step`
+(nullbasierter Index in `steps`, sonst `null`) und `steps`.
+`state` ist `accepted`, `running`, `completed`, `aborted`,
+`partially_failed`, `failed` oder `interrupted` (Shutdown/Neustart, keine
+Fortsetzung). Die aktuelle Zone ist kein bestaetigtes offenes Ventil.
+Schritte enthalten `zone_id`, `duration_seconds` (geplant),
+`state` (`pending`, `running`, `done`, `failed`, `skipped`, `interrupted`,
+`aborted`), `start_feedback`/`stop_feedback` (`""`, `none`, `confirmed`,
+`unconfirmed`), `device_confirmed` und gegebenenfalls `error`.
+
+`completed`/`done` sind Software-Zustaende. `device_confirmed:true` setzt
+beim Schritt `done` und bestaetigtes ON und OFF voraus, beim Lauf
+zusaetzlich `completed` und diese Bestaetigungen fuer jeden ausgefuehrten
+Schritt (mindestens einen). Ohne Rueckkanal oder bei nur uebersprungenen
+Schritten ist es `false`; auch Bestaetigungen belegen keinen Wasserfluss.
+`valve_state` der Zone bleibt der getrennte Geraetezustand.
+Daily-Checks erhalten ihre ID bereits vor der Wetterpruefung und speichern
+soweit vorhanden `reason`/`result` (bisheriger Bericht mit uebersprungenen
+Zonen); `zonesWatered` im Bericht ist kein physischer Erfolgsnachweis.
+
+Fuer Fortschritt pollen und nach WebSocket-Reconnect `/api/runs` neu laden.
+Die bestehenden `zone_update`-/`moisture_update`-Events bleiben unveraendert
+und werden nicht durch diesen Snapshot ersetzt. Vollstaendige Semantik:
+[GO-BACKEND.md](GO-BACKEND.md), "Laufstatus und Ergebnis".
+
 ## 8. Live-Daten und Aktualisierungszyklen
 
 ### 8.1 WebSocket-Vertrag

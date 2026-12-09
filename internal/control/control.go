@@ -28,7 +28,7 @@ package control
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -69,6 +69,8 @@ type Step struct {
 
 // RunSpec describes a run.
 type RunSpec struct {
+	// RunID resumes preparation registered by AcceptRun (daily check).
+	RunID      string
 	Kind       Kind
 	SequenceID int64 // 0 if the run is not a sequence
 	Steps      []Step
@@ -100,11 +102,12 @@ const (
 
 // StepStatus is the state of one step of a run.
 type StepStatus struct {
-	ZoneID   int64
-	Duration time.Duration
-	State    StepState
-	Feedback string // none, confirmed or unconfirmed after switching on
-	Error    string
+	ZoneID       int64
+	Duration     time.Duration
+	State        StepState
+	Feedback     string // none, confirmed or unconfirmed after switching on
+	StopFeedback string // separate acknowledgement of switching off
+	Error        string
 }
 
 // RunState is the state of a run.
@@ -112,10 +115,13 @@ type RunState string
 
 // States of a run.
 const (
-	RunRunning   RunState = "running"
-	RunCompleted RunState = "completed"
-	RunAborted   RunState = "aborted"
-	RunFailed    RunState = "failed" // no step ran (unless every step was planned as skipped)
+	RunAccepted        RunState = "accepted"
+	RunRunning         RunState = "running"
+	RunCompleted       RunState = "completed"
+	RunAborted         RunState = "aborted"
+	RunFailed          RunState = "failed" // no step ran (unless every step was planned as skipped)
+	RunPartiallyFailed RunState = "partially_failed"
+	RunInterrupted     RunState = "interrupted" // backend shutdown/restart; never resumed
 )
 
 // RunStatus is a snapshot of a run.
@@ -127,6 +133,9 @@ type RunStatus struct {
 	StartedAt  time.Time
 	FinishedAt time.Time // zero while running
 	Steps      []StepStatus
+	Trigger    Trigger
+	Reason     string
+	Result     json.RawMessage `json:",omitempty"` // daily-check report, separate from execution/device state
 }
 
 // Errors of the controller.
@@ -217,7 +226,8 @@ type Options struct {
 	OnFailure func(Failure)
 	// SwitchTimeout limits one valve command (default 15s).
 	SwitchTimeout time.Duration
-	// KeepFinished is the number of finished runs kept for Runs (default 50).
+	// KeepFinished bounds the in-memory Wait cache (default 500).
+	// The persistent API history always uses store's 30-day/500 limits.
 	KeepFinished int
 }
 
@@ -244,11 +254,13 @@ func (v *valve) releaseOwner() {
 }
 
 type run struct {
-	spec   RunSpec
-	ctx    context.Context
-	cancel context.CancelFunc
-	status RunStatus // guarded by Controller.mu
-	done   chan struct{}
+	spec        RunSpec
+	ctx         context.Context
+	cancel      context.CancelFunc
+	status      RunStatus // guarded by Controller.mu
+	done        chan struct{}
+	started     bool // execution has taken over from preparation; guarded by Controller.mu
+	interrupted bool // active at backend shutdown
 }
 
 // Controller is the run control.
@@ -281,7 +293,7 @@ func New(o Options) *Controller {
 		o.SwitchTimeout = 15 * time.Second
 	}
 	if o.KeepFinished <= 0 {
-		o.KeepFinished = 50
+		o.KeepFinished = store.MaxFinishedRuns
 	}
 	return &Controller{
 		o: o, log: o.Logger, clk: o.Clock,
@@ -302,6 +314,28 @@ func (c *Controller) StopGeneration() uint64 {
 // Recover takes the zones stored as active as valves of unknown state, so
 // that interlock and stop-all switch them off after a restart.
 func (c *Controller) Recover(ctx context.Context) error {
+	records, err := c.o.Store.RunRecords(ctx, c.clk.Now())
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if record.FinishedAt != nil {
+			continue
+		}
+		var st RunStatus
+		if err := json.Unmarshal(record.Snapshot, &st); err != nil {
+			return fmt.Errorf("recover run %s: %w", record.ID, err)
+		}
+		st.State, st.FinishedAt, st.Reason = RunInterrupted, c.clk.Now(), "Backend-Neustart; nicht fortgesetzt"
+		for i := range st.Steps {
+			if s := &st.Steps[i]; s.State == StepPending || s.State == StepRunning {
+				s.State = StepInterrupted
+			}
+		}
+		if err := c.saveStatus(st); err != nil {
+			return err
+		}
+	}
 	zs, err := c.o.Store.ActiveZoneTargets(ctx)
 	if err != nil {
 		return err
@@ -329,13 +363,11 @@ func ToZone(zt store.ZoneTarget) actuator.Zone {
 }
 
 func newRunID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	return rand.Text()
 }
 
-func (c *Controller) newRun(spec RunSpec) (*run, error) {
-	if len(spec.Steps) == 0 {
+func (c *Controller) newRun(spec RunSpec, preparing bool) (*run, error) {
+	if len(spec.Steps) == 0 && spec.Kind != KindDailyCheck {
 		return nil, fmt.Errorf("%w: keine Schritte", ErrInvalidRun)
 	}
 	for _, s := range spec.Steps {
@@ -344,10 +376,11 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &run{spec: spec, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	r := &run{spec: spec, ctx: ctx, cancel: cancel, done: make(chan struct{}), started: !preparing}
 	r.status = RunStatus{
 		ID: newRunID(), Kind: spec.Kind, SequenceID: spec.SequenceID,
-		State: RunRunning, StartedAt: c.clk.Now(),
+		State: RunAccepted, StartedAt: c.clk.Now(), Trigger: spec.Start,
+		Steps: []StepStatus{},
 	}
 	for _, s := range spec.Steps {
 		st := StepStatus{ZoneID: s.ZoneID, Duration: s.Duration, State: StepPending}
@@ -372,6 +405,29 @@ func (c *Controller) newRun(spec RunSpec) (*run, error) {
 		c.log.Info("run not started: global stop in progress", "kind", spec.Kind, "sequence", spec.SequenceID)
 		return nil, ErrStopInProgress
 	}
+	if spec.RunID != "" {
+		cancel()
+		existing := c.runs[spec.RunID]
+		if existing == nil || existing.ctx.Err() != nil {
+			return nil, ErrAborted
+		}
+		if existing.started || existing.status.Kind != spec.Kind {
+			return nil, ErrInvalidRun
+		}
+		existing.spec = spec
+		existing.status.SequenceID = spec.SequenceID
+		existing.status.Trigger = spec.Start
+		existing.status.Steps = r.status.Steps
+		if err := c.saveStatus(existing.status); err != nil {
+			return nil, err
+		}
+		existing.started = true
+		return existing, nil
+	}
+	if err := c.saveStatus(r.status); err != nil {
+		cancel()
+		return nil, err
+	}
 	c.runs[r.status.ID] = r
 	c.wg.Add(1)
 	return r, nil
@@ -382,44 +438,165 @@ func (c *Controller) setStep(r *run, i int, state StepState, fb string, err erro
 	defer c.mu.Unlock()
 	s := &r.status.Steps[i]
 	s.State = state
+	r.status.State = RunRunning
 	if fb != "" {
 		s.Feedback = fb
 	}
 	if err != nil {
 		s.Error = err.Error()
 	}
+	c.persist(r.status)
+}
+
+func (c *Controller) saveStatus(st RunStatus) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	record := store.RunRecord{ID: st.ID, Snapshot: b}
+	if !st.FinishedAt.IsZero() {
+		record.FinishedAt = &st.FinishedAt
+	}
+	return c.o.Store.SaveRun(context.Background(), record, c.clk.Now())
+}
+
+func (c *Controller) persist(st RunStatus) {
+	if err := c.saveStatus(st); err != nil {
+		c.log.Error("persist run status", "run", st.ID, "state", st.State, "error", err)
+	}
+}
+
+// AcceptRun records a daily check before slow preparation. Even checks
+// that skip watering or are stopped during the weather check have an ID.
+func (c *Controller) AcceptRun(spec RunSpec) (string, error) {
+	if spec.Kind != KindDailyCheck || len(spec.Steps) != 0 || spec.RunID != "" {
+		return "", ErrInvalidRun
+	}
+	r, err := c.newRun(spec, true)
+	if err != nil {
+		return "", err
+	}
+	return r.status.ID, nil
+}
+
+// FinishCheck stores the daily-check report, including skipped zones.
+// Only preparation is finished here; StartRun owns execution/completion.
+func (c *Controller) FinishCheck(id string, err error, reason string, result json.RawMessage) {
+	c.mu.Lock()
+	r := c.runs[id]
+	if r == nil {
+		records, readErr := c.o.Store.RunRecords(context.Background(), c.clk.Now())
+		if readErr != nil {
+			c.log.Error("read run for daily check report", "run", id, "error", readErr)
+		}
+		for _, record := range records {
+			if record.ID == id {
+				var st RunStatus
+				if decodeErr := json.Unmarshal(record.Snapshot, &st); decodeErr != nil {
+					c.log.Error("decode run for daily check report", "run", id, "error", decodeErr)
+					break
+				}
+				if reason != "" && st.State == RunCompleted {
+					st.Reason = reason
+				}
+				st.Result = slices.Clone(result)
+				c.persist(st)
+				for i := range c.finished {
+					if c.finished[i].ID == id {
+						c.finished[i] = cloneStatus(st)
+					}
+				}
+				break
+			}
+		}
+		c.mu.Unlock()
+		return
+	}
+	if reason != "" && r.ctx.Err() == nil {
+		r.status.Reason = reason
+	}
+	r.status.Result = slices.Clone(result)
+	if r.started {
+		c.persist(r.status)
+		c.mu.Unlock()
+		return
+	}
+	if err != nil {
+		r.status.State = RunFailed
+		r.status.Reason = err.Error()
+		if errors.Is(err, context.Canceled) {
+			r.interrupted = true
+		}
+		if errors.Is(err, ErrAborted) || errors.Is(err, ErrStopInProgress) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			r.cancel()
+		}
+	}
+	c.mu.Unlock()
+	c.finish(r)
 }
 
 // finish ends r; called once by its goroutine.
 func (c *Controller) finish(r *run) {
 	c.mu.Lock()
+	if c.runs[r.status.ID] != r {
+		c.mu.Unlock()
+		return
+	}
 	aborted := r.ctx.Err() != nil
 	if aborted {
 		r.status.State = RunAborted
+		if r.status.Reason == "" {
+			r.status.Reason = ErrAborted.Error()
+			for _, s := range r.status.Steps {
+				if s.State == StepInterrupted {
+					r.status.Reason = "Ventil durch spaeteren Start uebernommen"
+					break
+				}
+			}
+		}
 		for i := range r.status.Steps {
 			if s := &r.status.Steps[i]; s.State == StepPending || s.State == StepRunning {
 				s.State = StepAborted
 			}
 		}
-	} else {
-		// Completed if a step ran, or if every step was planned as
-		// skipped (seasonal adjustment): nothing was meant to run.
-		r.status.State = RunCompleted
-		planned := true
-		for _, s := range r.spec.Steps {
-			planned = planned && s.Skip != ""
-		}
-		if !planned {
-			r.status.State = RunFailed
-			for _, s := range r.status.Steps {
-				if s.State == StepDone || s.State == StepInterrupted {
-					r.status.State = RunCompleted
-					break
+	} else if r.status.State != RunFailed {
+		done, failed, skipped := 0, 0, 0
+		for i, s := range r.status.Steps {
+			switch s.State {
+			case StepDone:
+				done++
+			case StepSkipped:
+				if r.spec.Steps[i].Skip != "" {
+					skipped++
+				} else {
+					failed++
 				}
+			default:
+				failed++
+			}
+		}
+		switch {
+		case failed == 0 && (done > 0 || skipped == len(r.status.Steps)):
+			r.status.State = RunCompleted
+		case done > 0:
+			r.status.State = RunPartiallyFailed
+			r.status.Reason = "Mindestens ein Schritt fehlgeschlagen"
+		default:
+			r.status.State = RunFailed
+			r.status.Reason = "Kein Schritt erfolgreich abgeschlossen"
+		}
+	}
+	if r.interrupted {
+		r.status.State = RunInterrupted
+		r.status.Reason = "Backend-Shutdown; nicht fortgesetzt"
+		for i := range r.status.Steps {
+			if r.status.Steps[i].State == StepAborted {
+				r.status.Steps[i].State = StepInterrupted
 			}
 		}
 	}
 	r.status.FinishedAt = c.clk.Now()
+	c.persist(r.status)
 	delete(c.runs, r.status.ID)
 	c.finished = append(c.finished, cloneStatus(r.status))
 	if n := len(c.finished) - c.o.KeepFinished; n > 0 {
@@ -435,6 +612,7 @@ func (c *Controller) finish(r *run) {
 
 func cloneStatus(s RunStatus) RunStatus {
 	s.Steps = slices.Clone(s.Steps)
+	s.Result = slices.Clone(s.Result)
 	return s
 }
 
@@ -449,7 +627,7 @@ type StartResult struct {
 // after the duration runs in the background. A zone that already runs is
 // restarted with the new duration.
 func (c *Controller) StartZone(zoneID int64, d time.Duration, t Trigger) (StartResult, error) {
-	r, err := c.newRun(RunSpec{Kind: KindManual, Steps: []Step{{ZoneID: zoneID, Duration: d}}, Start: t, Stop: t})
+	r, err := c.newRun(RunSpec{Kind: KindManual, Steps: []Step{{ZoneID: zoneID, Duration: d}}, Start: t, Stop: t}, false)
 	if err != nil {
 		return StartResult{}, err
 	}
@@ -464,7 +642,10 @@ func (c *Controller) StartZone(zoneID int64, d time.Duration, t Trigger) (StartR
 
 // StartRun starts a run in the background and returns its id.
 func (c *Controller) StartRun(spec RunSpec) (string, error) {
-	r, err := c.newRun(spec)
+	if len(spec.Steps) == 0 {
+		return "", fmt.Errorf("%w: keine Schritte", ErrInvalidRun)
+	}
+	r, err := c.newRun(spec, false)
 	if err != nil {
 		return "", err
 	}
@@ -477,6 +658,10 @@ func (c *Controller) StartRun(spec RunSpec) (string, error) {
 // switched on and release is its release channel.
 func (c *Controller) execute(r *run, first int, release <-chan struct{}) {
 	defer c.finish(r)
+	c.mu.Lock()
+	r.status.State = RunRunning
+	c.persist(r.status)
+	c.mu.Unlock()
 	// attempted: an earlier step was switched on or tried; the pause
 	// lies between two such steps, skipped steps get none.
 	attempted := first >= 0
@@ -727,6 +912,11 @@ func (c *Controller) switchOffOwned(r *run, i int) {
 		return
 	}
 	res, err := c.switchOffLocked(z, r.spec.Stop)
+	if err == nil {
+		c.mu.Lock()
+		r.status.Steps[i].StopFeedback = res.Feedback.String()
+		c.mu.Unlock()
+	}
 	if err == nil && res.Feedback == actuator.Unconfirmed {
 		err = &SwitchError{ZoneID: z.ID, ZoneName: z.Name, Err: ErrUnconfirmedOff}
 	}
@@ -745,36 +935,68 @@ func (c *Controller) StopZone(ctx context.Context, zoneID int64, t Trigger) (act
 	if err != nil {
 		return actuator.Result{}, err
 	}
-	c.cancelOwner(zoneID)
-	c.switchMu.Lock()
-	defer c.switchMu.Unlock()
-	// A start that was in progress has registered its run by now.
-	c.cancelOwner(zoneID)
-	c.mu.Lock()
-	v := c.valves[zoneID]
-	c.mu.Unlock()
-	var z actuator.Zone
-	switch {
-	case v != nil:
-		z = v.zone // the target the valve was switched with
-	case found:
-		z = ToZone(zt)
-	default:
-		return actuator.Result{}, ErrZoneNotFound
-	}
-	res, err := c.switchOffLocked(z, t)
-	if err != nil {
-		c.fail(Failure{ZoneID: z.ID, ZoneName: z.Name, Phase: PhaseStop, Trigger: t, Err: err})
+	before := c.cancelOwner(zoneID)
+	var after *run
+	res, err := func() (actuator.Result, error) {
+		c.switchMu.Lock()
+		defer c.switchMu.Unlock()
+		// A start that was in progress has registered its run by now.
+		after = c.cancelOwner(zoneID)
+		c.mu.Lock()
+		v := c.valves[zoneID]
+		c.mu.Unlock()
+		var z actuator.Zone
+		switch {
+		case v != nil:
+			z = v.zone // the target the valve was switched with
+		case found:
+			z = ToZone(zt)
+		default:
+			return actuator.Result{}, ErrZoneNotFound
+		}
+		res, err := c.switchOffLocked(z, t)
+		if err != nil {
+			c.fail(Failure{ZoneID: z.ID, ZoneName: z.Name, Phase: PhaseStop, Trigger: t, Err: err})
+		}
+		return res, err
+	}()
+	if waitErr := c.waitStopped(ctx, []*run{before, after}); err == nil {
+		err = waitErr
 	}
 	return res, err
 }
 
-func (c *Controller) cancelOwner(zoneID int64) {
+func (c *Controller) cancelOwner(zoneID int64) *run {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if v := c.valves[zoneID]; v != nil && v.owner != nil {
+		v.owner.status.Reason = fmt.Sprintf("Zone %d gestoppt", zoneID)
 		v.owner.cancel()
+		return v.owner
 	}
+	return nil
+}
+
+// Wait only outside switchMu: a cancelled run may still be waiting for
+// that mutex before it can observe cancellation and finish.
+func (c *Controller) waitStopped(ctx context.Context, runs []*run) error {
+	for _, r := range runs {
+		if r == nil {
+			continue
+		}
+		c.mu.Lock()
+		preparing := !r.started
+		c.mu.Unlock()
+		if preparing {
+			c.finish(r)
+		}
+		select {
+		case <-r.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 // ZoneError is a zone that could not be switched off.
@@ -803,6 +1025,7 @@ type StopAllResult struct {
 // runs: schedules and automations prepared after it start normally.
 func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, error) {
 	var res StopAllResult
+	var stopped []*run
 	c.mu.Lock()
 	c.stopGen++
 	c.stopping++
@@ -812,7 +1035,9 @@ func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, err
 		c.mu.Unlock()
 	}()
 	for _, r := range c.runs {
+		stopped = append(stopped, r)
 		if r.ctx.Err() == nil {
+			r.status.Reason = "Globalstopp (" + t.Source + ")"
 			r.cancel()
 			if r.spec.Kind != KindManual {
 				res.RunsStopped++
@@ -821,41 +1046,47 @@ func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, err
 	}
 	c.mu.Unlock()
 
-	c.switchMu.Lock()
-	defer c.switchMu.Unlock()
-	stored, err := c.o.Store.ActiveZoneTargets(ctx)
-	if err != nil {
-		return res, err
-	}
-	targets := map[int64]actuator.Zone{}
-	for _, zt := range stored {
-		targets[zt.ID] = ToZone(zt)
-	}
-	c.mu.Lock()
-	for id, v := range c.valves {
-		targets[id] = v.zone
-	}
-	c.mu.Unlock()
-	ids := make([]int64, 0, len(targets))
-	for id := range targets {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
-		r, err := c.switchOffLocked(targets[id], t)
+	err := func() error {
+		c.switchMu.Lock()
+		defer c.switchMu.Unlock()
+		stored, err := c.o.Store.ActiveZoneTargets(ctx)
 		if err != nil {
-			res.Failed = append(res.Failed, ZoneError{ZoneID: id, Err: err})
-			c.fail(Failure{ZoneID: id, ZoneName: targets[id].Name, Phase: PhaseStop, Trigger: t, Err: err})
-			continue
+			return err
 		}
-		res.ZonesStopped++
-		if r.Feedback == actuator.Unconfirmed {
-			res.Unconfirmed = append(res.Unconfirmed, id)
+		targets := map[int64]actuator.Zone{}
+		for _, zt := range stored {
+			targets[zt.ID] = ToZone(zt)
 		}
+		c.mu.Lock()
+		for id, v := range c.valves {
+			targets[id] = v.zone
+		}
+		c.mu.Unlock()
+		ids := make([]int64, 0, len(targets))
+		for id := range targets {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			r, err := c.switchOffLocked(targets[id], t)
+			if err != nil {
+				res.Failed = append(res.Failed, ZoneError{ZoneID: id, Err: err})
+				c.fail(Failure{ZoneID: id, ZoneName: targets[id].Name, Phase: PhaseStop, Trigger: t, Err: err})
+				continue
+			}
+			res.ZonesStopped++
+			if r.Feedback == actuator.Unconfirmed {
+				res.Unconfirmed = append(res.Unconfirmed, id)
+			}
+		}
+		c.log.Info("stop all", "zones_stopped", res.ZonesStopped, "runs_stopped", res.RunsStopped,
+			"unconfirmed", len(res.Unconfirmed), "failed", len(res.Failed))
+		return nil
+	}()
+	if waitErr := c.waitStopped(ctx, stopped); err == nil {
+		err = waitErr
 	}
-	c.log.Info("stop all", "zones_stopped", res.ZonesStopped, "runs_stopped", res.RunsStopped,
-		"unconfirmed", len(res.Unconfirmed), "failed", len(res.Failed))
-	return res, nil
+	return res, err
 }
 
 // DeviceFeedback takes a state reported by a Tasmota device: the zones on
@@ -986,6 +1217,9 @@ func (c *Controller) OpenZones() []int64 {
 func (c *Controller) Close(ctx context.Context) error {
 	c.mu.Lock()
 	c.closed = true
+	for _, r := range c.runs {
+		r.interrupted = true
+	}
 	c.mu.Unlock()
 	res, err := c.StopAll(ctx, Trigger{Type: "system", Source: "shutdown"})
 	done := make(chan struct{})

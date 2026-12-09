@@ -361,9 +361,14 @@ dass alle Schritte ausgefuehrt wurden.
 - Vorhandene Startantworten und `zone_update`-/`moisture_update`-Events bleiben
   kompatibel. Ein neues Event oder ein neuer Endpunkt ersetzt sie nicht.
 
-**Zu entscheiden:** Nur aktive Laeufe oder auch eine begrenzte Historie?
-Welche Aufbewahrungsdauer gilt nach Backend-Neustart? BE-01 ist fuer
-zuverlaessige Abbruchzustaende fachlich vorgelagert.
+**Entschieden / umgesetzt (Go, Schritt 5.8):** Aktive Laeufe plus
+SQLite-Historie fuer 30 Tage, maximal 500 abgeschlossene Eintraege;
+beide Grenzen gelten gleichzeitig und nach Neustart. Beim Shutdown/Neustart
+aktive Laeufe enden `interrupted`, keine Fortsetzung. BE-01 ist mit PR #37
+erfuellt. Additive Endpunkte `/api/runs` und `/api/runs/{id}` sowie `run_id`
+in Sequenz-/manuellen Zeitplanstartantworten, ohne Aenderung bestehender
+Events. Vertragsdetails und Bestaetigungssemantik:
+[GO-BACKEND.md](GO-BACKEND.md), "Laufstatus und Ergebnis".
 
 **Belege:** [sequences.js (Route)](../src/routes/sequences.js),
 [sequences.js (Service)](../src/services/sequences.js),

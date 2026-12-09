@@ -129,7 +129,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 5 | Zonen, Sequenzen und Fachlogik (BE-03, BE-05, BE-06) | 4 | [#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17) | erledigt | [#33](https://github.com/Noschvie/loxberry-smart-irrigation/pull/33) |
 | 6 | Scheduler, Wetter, MQTT und WebSocket (BE-10) | 4, 5 | [#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18) | erledigt | [#34](https://github.com/Noschvie/loxberry-smart-irrigation/pull/34) |
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19) | erledigt | [#35](https://github.com/Noschvie/loxberry-smart-irrigation/pull/35) |
-| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | offen | – |
+| 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | in Arbeit (BE-12 offen) | [#39](https://github.com/Noschvie/loxberry-smart-irrigation/pull/39), [#40](https://github.com/Noschvie/loxberry-smart-irrigation/pull/40), [#41](https://github.com/Noschvie/loxberry-smart-irrigation/pull/41) |
 | 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/loxberry-smart-irrigation/pull/36) |
 | 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/loxberry-smart-irrigation/issues/21) | offen | – |
 
@@ -429,7 +429,17 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   [GO-BACKEND.md](GO-BACKEND.md), "Zeitzonen-Lesezugriff" (PR #40).
 - Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
   bereitstellen, in SQLite gespeichert und nach WebSocket-Reconnect und
-  Neustart abrufbar (BE-11, E-09).
+  Neustart abrufbar (BE-11, E-09). Umgesetzt: `GET /api/runs` und
+  `GET /api/runs/{id}`, additive `run_id` in Sequenz-/Zeitplanstartantworten.
+  Aktive Laeufe plus maximal 500 Abschluesse fuer 30 Tage, beide Grenzen
+  persistent; beim Shutdown/Neustart aktive Laeufe `interrupted`, niemals
+  fortgesetzt. Daily-Checks haben bereits vor der Wetterpruefung eine ID.
+  Annahme, Fortschritt, Abschluss, Abbruch, Teilfehler und Fehler werden
+  getrennt; ON-/OFF-Feedback und `device_confirmed` verhindern, dass ein
+  Software-Abschluss als physisch bestaetigter Erfolg gilt. Unit-/API- und
+  Konformitaetstests sowie OpenAPI/GUI-Spezifikation ergaenzt; Bestands-
+  Events unveraendert. Einzelheiten in [GO-BACKEND.md](GO-BACKEND.md),
+  "Laufstatus und Ergebnis"; Node-Abweichung `BE-11-RUNS`.
 - Strukturierten Grund fuer wetterbedingte Sperren ergaenzen (BE-12).
 - Erweiterungen zuerst in OpenAPI und GUI-Spezifikation nachtragen, dann im
   Viewer nutzen.

@@ -162,6 +162,14 @@ var migrations = []string{
 	// measurement received: existing values (0 of new zones) have no known
 	// origin and are not taken as measurements.
 	`ALTER TABLE zones ADD COLUMN moisture_updated_at TEXT`,
+	// 3 (BE-11): independent of zone/sequence lifetime, so deletion does
+	// not erase the diagnostic history of a run.
+	`CREATE TABLE irrigation_runs (
+		id TEXT PRIMARY KEY,
+		finished_at INTEGER,
+		snapshot TEXT NOT NULL
+	);
+	CREATE INDEX idx_irrigation_runs_finished ON irrigation_runs(finished_at);`,
 }
 
 // defaultSeasonalFactors are the factors the Node backend seeds into an empty

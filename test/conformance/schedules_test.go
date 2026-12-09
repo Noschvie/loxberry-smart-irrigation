@@ -93,7 +93,12 @@ func TestScheduleRun(t *testing.T) {
 	}).Expect(t, 200).Object(t).Int(t, "id")
 	t.Cleanup(func() { e.Call(t, "DELETE /schedules/{id}", nil, id) })
 
-	e.Call(t, "POST /schedules/{id}/run", nil, id).Expect(t, 200).Object(t).Equal(t, "success", true)
+	started := e.Call(t, "POST /schedules/{id}/run", nil, id).Expect(t, 200).Object(t).Equal(t, "success", true)
+	if e.Backend == BackendGo {
+		started.Kind(t, "run_id", KString)
+		e.run(t, started.Str(t, "run_id")).Equal(t, "sequence_id", seqID).
+			Equal(t, "trigger_source", "schedule_"+jsonString(id)+"_manual")
+	}
 	e.waitLoxone(t, sim, out, "1")
 
 	e.Call(t, "POST /schedules/{id}/run", nil, 999999).Expect(t, 404).Object(t).Failure(t)

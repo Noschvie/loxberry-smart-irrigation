@@ -129,7 +129,7 @@ func TestFailureInSequence(t *testing.T) {
 	// B could not be switched off: the interlock before C fails, too.
 	e.calls(c(a, true), c(a, false), c(b, true), c(b, false), c(b, false))
 	st := e.waitRun(id)
-	if st.Steps[0].State != StepFailed || st.Steps[1].State != StepFailed || st.Steps[2].State != StepFailed {
+	if st.State != RunFailed || st.Steps[0].State != StepFailed || st.Steps[1].State != StepFailed || st.Steps[2].State != StepFailed {
 		t.Fatalf("steps %+v", st.Steps)
 	}
 	fs, _, _ := rec.snapshot()
