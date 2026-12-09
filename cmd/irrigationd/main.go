@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Command irrigationd is the Go backend of Smart Irrigation. It replaces the
 // Node backend step by step and keeps its REST API, database and
@@ -43,7 +45,8 @@ import (
 	"github.com/Noschvie/smart-irrigation-service/webfrontend"
 )
 
-// version is set at build time: -ldflags "-X main.version=v1.2.3".
+// version is set at build time: -ldflags "-X main.version=2026.12.09"
+// (git tag vYYYY.MM.DD[.N] without the "v", see docs/RELEASE.md).
 var version = "dev"
 
 func main() {

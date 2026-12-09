@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
 // Package weather fetches the forecast from Open-Meteo or OpenWeatherMap
 // and decides whether the automations may water (plan 5.6). Decision,

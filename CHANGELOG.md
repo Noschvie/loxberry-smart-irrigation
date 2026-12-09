@@ -3,22 +3,28 @@
 All important changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project follows [Semantic Versioning](https://semver.org/).
+and releases use date versions `vYYYY.MM.DD` (a further release on the same
+day: `vYYYY.MM.DD.N`), see `docs/RELEASE.md`. Versions up to 3.0.0 (Node
+backend) used [Semantic Versioning](https://semver.org/).
 
 ---
 
 ## [Unreleased]
 
-Geplant als **4.0.0**, das erste Release mit dem Go-Backend. Noch nicht
-veroeffentlicht; Releases entstehen nur per Workflow aus `development`
-(siehe `docs/RELEASE.md`). Das Node-Backend bleibt auf dem Stand 3.0.0
-eingefroren und erhaelt keine Fixes mehr; alle Aenderungen unten betreffen
-das Go-Backend, sofern nicht anders angegeben.
+Erstes Release mit dem Go-Backend, als Datumsversion `vYYYY.MM.DD` (statt
+des frueher geplanten 4.0.0). Releases entstehen nur per Workflow aus
+`development`; der Workflow verschiebt diesen Abschnitt dabei unter die
+Versionsueberschrift (siehe `docs/RELEASE.md`). Das Node-Backend bleibt auf
+dem Stand 3.0.0 eingefroren und erhaelt keine Fixes mehr; alle Aenderungen
+dieses Releases betreffen das Go-Backend, sofern nicht anders angegeben.
 
 ### Changed
 - ⚠️ **Repository umbenannt in `smart-irrigation-service`**, Image jetzt `ghcr.io/noschvie/smart-irrigation-service` (vorher `ghcr.io/noschvie/loxberry-smart-irrigation`); Go-Modulpfad `github.com/Noschvie/smart-irrigation-service`. `docker-compose.yml` und `deploy/probe/compose.yaml` ziehen das neue Image; eigene Compose-Dateien muessen umgestellt werden. Das alte Paket erhaelt keine neuen Images.
+- ⚠️ **Lizenz auf AGPL-3.0-or-later umgestellt** (vorher MIT), wie in den anderen Repositories (phylax-syslog-service, semantic-knx-gateway); `LICENSE` enthaelt den Lizenztext; Kopfzeilen `SPDX-License-Identifier`, `Copyright (c) 2026 Noschvie` und Projektzeile "Smart Irrigation Service" in allen Go-Dateien, Dockerfiles und Skripten; Image-Label angepasst. Releases bis 3.0.0 bleiben unter MIT.
+- README auf "Smart Irrigation Service" und den Betrieb mit dem Go-Image umgestellt (Installation per Docker Compose, Repository-Aufbau, Lizenz).
 - ⚠️ **Backend in Go neu implementiert** (`cmd/irrigationd`, Schritte 3 bis 7 des Backend-Plans, PR #31 bis #35). Das Image `ghcr.io/noschvie/smart-irrigation-service` enthaelt nur noch das Go-Backend; Node-Images werden nicht mehr veroeffentlicht (`Dockerfile.node` dient nur als Testreferenz). Die REST-API laut `webfrontend/docs/openapi.yaml` und das SQLite-Schema bleiben kompatibel; alle bewussten Abweichungen stehen in `docs/GO-BACKEND.md`, Abschnitt "Abweichungen zum Node-Backend".
 - `docker-compose.yml` startet das Go-Backend auf den Verzeichnissen der Node-Installation; `docker-compose.node.yml` ist der Rueckfall auf das eingefrorene Node-Backend. Umstellung, Probelauf und Rueckfall: `docs/UMSTELLUNG.md` (PR #36).
+- Versionsschema: Releases als Datumsversion `vYYYY.MM.DD`, ein weiteres Release am selben Tag als `vYYYY.MM.DD.N` (wie phylax-syslog-service); Git-Tag mit `v`, Image-Tag und `irrigationd version` ohne `v` (`:2026.12.09`, wie semantic-knx-gateway). Der Release-Workflow prueft das Format und das Datum und schreibt die Versionsueberschrift ins CHANGELOG (`scripts/update-changelog-for-release.js` aus phylax-syslog-service).
 - Betriebsparameter nur noch ueber Umgebungsvariablen `IRRIGATION_*` (Adresse, Ports, Pfade, Zeitzone, Loglevel, Zeitlimits), Fachkonfiguration weiter in `config.json`.
 - Zeitplaene, Daily-Check, Saisonmonat und Logzeilen nutzen `IRRIGATION_TIMEZONE` (Standard `Europe/Vienna`, E-08) mit festgelegtem Verhalten bei Sommer-/Winterzeit; verpasste Termine werden nicht nachgeholt.
 - Ventilsteuerung: strenger Interlock (hoechstens ein offenes Ventil, neue Zone erst nach nachweislichem Aus), Einzelstopp einer Zone beendet den ganzen Ablauf (E-04), beim Programmende werden alle Ventile abgeschaltet.
@@ -40,7 +46,7 @@ das Go-Backend, sofern nicht anders angegeben.
 - API-Konformitaetstests gegen Node- und Go-Backend mit Geraetesimulator (Loxone, Tasmota, MQTT, Wetterdienste), OpenAPI-Pruefung, Zeittests und anonymisierter Bestandsdatenbank (`test/conformance`, `test/devicesim`, PR #24, #27, #30).
 - Uebergabetest Node -> Go -> Node -> Go auf einer Kopie der anonymisierten Datenbank (CI-Job `handover`).
 - Werkzeuge `tools/find-sensitive-data.py` und `tools/anonymize-db.py` fuer Datenbankkopien (PR #25, #26, #28) sowie `tools/prepare-probe.py`, `tools/compare-history.py` und `deploy/probe/compose.yaml` fuer den Probelauf des Go-Backends.
-- Release-, Wartungs- und Dependabot-Workflows nach pmss-Muster: Images `edge`, `sha` und `development` bei jedem Push, Release `vX.Y.Z` per manuellem Workflow (PR #29).
+- Release-, Wartungs- und Dependabot-Workflows nach pmss-Muster: Images `edge`, `sha` und `development` bei jedem Push, Release per manuellem Workflow (PR #29).
 
 ### Fixed
 Nur im Go-Backend; das Node-Backend behaelt das alte Verhalten.

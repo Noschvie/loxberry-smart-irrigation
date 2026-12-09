@@ -16,7 +16,7 @@ im Parallelbetrieb an echter Hardware.
 | Phase | Wo | Ergebnis |
 |---|---|---|
 | 1. Automatische Pruefung | CI, jeder Pull Request | Konformitaetssuite gegen beide Backends, Umstellungstest Node -> Go -> Node -> Go auf der Bestandsdatenbank |
-| 2. Release | GitHub, Workflow `Release` | erstes Go-Release `vX.Y.Z` als Image `ghcr.io/noschvie/smart-irrigation-service` (Freigabe durch den Betreiber) |
+| 2. Release | GitHub, Workflow `Release` | erstes Go-Release `vYYYY.MM.DD` (z. B. `v2026.12.09`, Image-Tag `2026.12.09`) als Image `ghcr.io/noschvie/smart-irrigation-service` (Freigabe durch den Betreiber) |
 | 3. Probelauf | Testinstallation, mehrere Tage | Go-Backend mit Kopie der produktiven Daten gegen simulierte Geraete; Laeufe mit denen des produktiven Node-Backends verglichen |
 | 4. Umstellung | produktive Installation | Backup, Image-Tausch, Kontrolle |
 | 5. Bewaehrung | produktive Installation | Rueckfall jederzeit durch erneuten Image-Tausch; danach Schritt 10 (Node stilllegen) |
@@ -96,7 +96,7 @@ Lokal: `test/conformance/env/handover.sh` aus dem Repository-Wurzelverzeichnis
 Produktiv laeuft ein Release-Image, nicht `edge`. Das erste Go-Release
 entsteht mit dem Workflow `Release` aus `development` (siehe
 [RELEASE.md](RELEASE.md)); `latest` zeigt danach auf das Go-Backend.
-`IRRIGATION_IMAGE_TAG=vX.Y.Z` in einer `.env` neben `docker-compose.yml`
+`IRRIGATION_IMAGE_TAG=YYYY.MM.DD` (Image-Tag ohne `v`, z. B. `2026.12.09`) in einer `.env` neben `docker-compose.yml`
 haelt eine Version fest.
 
 ## 3. Probelauf
@@ -122,7 +122,7 @@ python3 tools/prepare-probe.py --db volumes/data/irrigation.db \
   --config volumes/config/config.json --out /srv/irrigation-probe --bridge
 sudo chown -R 10001:10001 /srv/irrigation-probe/data /srv/irrigation-probe/config
 
-PROBE_DIR=/srv/irrigation-probe IRRIGATION_IMAGE_TAG=vX.Y.Z \
+PROBE_DIR=/srv/irrigation-probe IRRIGATION_IMAGE_TAG=YYYY.MM.DD \
   docker compose -f deploy/probe/compose.yaml up -d --build
 ```
 
