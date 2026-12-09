@@ -4,7 +4,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -13,6 +17,8 @@ import (
 
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator/actuatortest"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/api"
+	"github.com/Noschvie/loxberry-smart-irrigation/internal/clock"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/irrigation"
 	"github.com/Noschvie/loxberry-smart-irrigation/internal/mqtt"
@@ -36,7 +42,7 @@ func TestAutomationsReload(t *testing.T) {
 	ctx := context.Background()
 	db := testDB(t)
 	vienna, _ := time.LoadLocation("Europe/Vienna")
-	sched := scheduler.New(nil, nil)
+	sched := scheduler.New(clock.NewFake(time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)), nil)
 	t.Cleanup(func() { _ = sched.Close(context.Background()) })
 	a := &automations{sched: sched, db: db, loc: vienna, log: discard(),
 		irr: &irrigation.Service{Store: db}, wx: weather.NewService(nil)}
@@ -67,7 +73,8 @@ func TestAutomationsReload(t *testing.T) {
 	var next map[string]time.Time
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 		next = sched.Next()
-		if !next["daily_check"].IsZero() && !next["schedule_1"].IsZero() {
+		if !next["daily_check"].IsZero() && !next["schedule_1"].IsZero() &&
+			!next[jobWeather].IsZero() && !next[jobMoisture].IsZero() {
 			break
 		}
 	}
@@ -76,6 +83,31 @@ func TestAutomationsReload(t *testing.T) {
 	}
 	if d := next["schedule_1"].In(vienna); d.Hour() != 5 || d.Minute() != 30 || (d.Weekday() != time.Monday && d.Weekday() != time.Tuesday) {
 		t.Errorf("schedule due %s", d)
+	}
+
+	h := api.NewHandler(api.Options{Logger: discard(), ScheduleLocation: a.loc, DailyCheckLocation: a.loc})
+	readTimezones := func() {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/scheduler/timezones", nil))
+		var zones map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &zones); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != http.StatusOK || zones["success"] != true ||
+			zones["weekly_schedules"] != a.loc.String() || zones["daily_check"] != a.loc.String() {
+			t.Fatalf("timezones %d %v", w.Code, zones)
+		}
+	}
+	readTimezones()
+	readTimezones()
+	if !slices.Equal(sched.Names(""), names) || !maps.Equal(sched.Next(), next) {
+		t.Error("reading timezone metadata changed scheduled jobs or due times")
+	}
+	for _, name := range []string{"daily_check", "schedule_1"} {
+		if next[name].Location().String() != a.loc.String() {
+			t.Errorf("%s uses %s, metadata says %s", name, next[name].Location(), a.loc)
+		}
 	}
 
 	// Disabled schedule and daily check are removed on reload.
@@ -90,6 +122,8 @@ func TestAutomationsReload(t *testing.T) {
 	if names := sched.Names(""); !slices.Equal(names, []string{"moisture", "weather"}) {
 		t.Errorf("jobs after reload %v", names)
 	}
+	// Zone metadata stays available even when both automations are disabled.
+	readTimezones()
 	// An invalid daily check time is not scheduled.
 	if err := db.SetSettings(ctx, [][2]any{{"daily_check_enabled", "1"}, {"daily_check_time", "25:00"}}); err != nil {
 		t.Fatal(err)

@@ -176,6 +176,7 @@ Zielverhalten.
 | BE-02-STOP-ALL-FAIL | BE-02 | Globalstopp bei Loxone-Fehler: 200 `success:true`, Fehler nicht gemeldet | 502 `success:false` mit `failed_zones` |
 | BE-02-WS-ZONE-ERROR | BE-02 | Schaltfehler erreichen WebSocket-Clients nicht | Ereignis `zone_error` mit Zone, Phase, Fehler und Lauf |
 | BE-09-DAILY-PERIODS | BE-09 | nur `forecast.daily`: kein Zeitraum, keine Abdeckung, keine Verfuegbarkeit; Platzhalter `0` von OpenWeatherMap sehen wie echte 0 % aus | `forecast.dailyPeriods` mit `start`, `end`, `kind`, `hours`, `available`, `rainProbability` (`null` ohne Werte); `dailyForecast[].precipitationProbabilityMax` |
+| BE-10-SCHEDULER-TIMEZONES | BE-10 | `GET /scheduler/timezones` fehlt (404), die effektiven Scheduler-Zeitzonen sind nicht lesbar | 200 mit `weekly_schedules` und `daily_check` als IANA-Kennung (`null` wenn unbekannt) |
 | BE-03-CREATE | BE-03 | `POST /zones` ignoriert `control_method`, legt `tasmota` ohne Topic an | Steuerungsart und Ziel werden gespeichert |
 | BE-03-INVALID | BE-03, E-05 | `POST /zones` ohne Namen: 500 mit SQLite-Fehlertext | 400 |
 | E-05-NO-METHOD | E-05 | `POST /zones` ohne Steuerungsart legt eine Zone an | 400 |
@@ -222,7 +223,12 @@ IRRIGATION_TEST_TIMING=1 \
 [`check.py`](../openapi/check.py) prueft, dass `openapi.yaml` gueltig ist,
 vergleicht die Operationen mit den Routen des Node-Backends und validiert
 jede aufgezeichnete Antwort gegen das Dokument. `--require-all` verlangt,
-dass jede der 56 Operationen (45 Pfade) mindestens einmal aufgezeichnet wurde.
+dass jede fuer das jeweilige Backend dokumentierte Operation mindestens
+einmal aufgezeichnet wurde: Node 56 Operationen (45 Pfade), Go zusaetzlich
+`GET /scheduler/timezones` (BE-10). Additive Go-Endpunkte tragen in OpenAPI
+`x-backends: [go]` und werden weder als Node-Routen noch als fehlende
+Node-Aufzeichnungen verlangt. Ohne Erweiterung gilt eine Operation fuer
+beide Backends.
 
 Das Dokument ist mit dem Node-Backend abgeglichen (Node-Pfade gelten, siehe
 [`docs/API-ABWEICHUNGEN.md`](../../docs/API-ABWEICHUNGEN.md)); die Liste

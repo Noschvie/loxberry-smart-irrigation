@@ -5,7 +5,37 @@ package conformance
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestSchedulerTimezones(t *testing.T) {
+	e := setup(t)
+	r := e.Call(t, "GET /scheduler/timezones", nil)
+	if e.Deviates(t, "BE-10-SCHEDULER-TIMEZONES", r) {
+		// The route is Go-only in the OpenAPI document (x-backends: [go]).
+		r.Undocumented().Expect(t, 404)
+		return
+	}
+	o := r.Expect(t, 200).JSONContent(t).Object(t).Equal(t, "success", true)
+	o.Kinds(t, "weekly_schedules", "string|null", "daily_check", "string|null")
+	if len(o.Raw()) != 3 {
+		t.Errorf("timezone metadata must not claim a next run or confirmation: %v", o.Raw())
+	}
+	for _, key := range []string{"weekly_schedules", "daily_check"} {
+		name, ok := o.Raw()[key].(string)
+		if !ok {
+			t.Errorf("%s: %v, want the configured zone", key, o.Raw()[key])
+			continue
+		}
+		if _, err := time.LoadLocation(name); err != nil || name == "" || name == "Local" {
+			t.Errorf("%s is not an explicit IANA identifier: %q", key, name)
+		}
+		// The test environment sets IRRIGATION_TIMEZONE (E-08).
+		if name != BackendTimeZone {
+			t.Errorf("%s = %q, want %q", key, name, BackendTimeZone)
+		}
+	}
+}
 
 func TestSettingsConfig(t *testing.T) {
 	e := setup(t)

@@ -203,6 +203,8 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		OnSchedulesChanged: func() { auto.reload(context.Background()) },
 		WSPort:             cfg.WSPort,
 		Location:           cfg.Timezone,
+		ScheduleLocation:   auto.loc,
+		DailyCheckLocation: auto.loc,
 		MaxRequestBytes:    cfg.MaxRequestBytes,
 		TasmotaFeedback:    feedback,
 		Loxone:             loxone,

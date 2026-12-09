@@ -148,12 +148,30 @@ berechnet, nicht vom Backend geliefert. Er ist ein **geplanter Termin**, keine
 Zusicherung einer Bewaesserung; Wetter, Wintersperre und Ausfuehrungsfehler
 koennen die Ausfuehrung verhindern.
 
-Backend-Zeitplaene verwenden `TZ`, standardmaessig `Europe/Vienna`
+Zeitplaene des eingefrorenen Node-Backends verwenden `TZ`, standardmaessig `Europe/Vienna`
 (`src/config/constants.js:29`, `src/services/scheduler.js:47-88`).
 Die bestehende GUI rechnet dagegen in Browser-Lokalzeit. Daily-Check verwendet
-im Bestand einen Cron ohne explizite Zeitzonenoption. Die REST-API liefert keine
+im Bestand einen Cron ohne explizite Zeitzonenoption. Dessen REST-API liefert keine
 Scheduler-Zeitzone. Ein Go-Frontend darf somit keine automatisch erkannte
 Zeitzonenuebereinstimmung behaupten.
+
+Additive Go-Erweiterung BE-10: `GET /api/scheduler/timezones` liefert
+`success:true`, `weekly_schedules` und `daily_check`, die beiden
+Zeitzonen jeweils als IANA-Kennung oder explizit `null`. Im Go-Backend
+sind sie bereits gemaess E-08 aus `IRRIGATION_TIMEZONE` abgeleitet;
+der Abruf aendert keine Scheduler-/DST-Regel. Der Endpunkt liefert keine
+naechste Ausfuehrung und keine Bestaetigung einer Bewaesserung.
+Der Viewer muss Wochenzeit und Wochentage in `weekly_schedules`,
+die Daily-Check-Uhrzeit in `daily_check` interpretieren, bevor ein
+geplanter Termin in Browserzeit dargestellt werden kann. Dabei gelten die
+bestehenden DST-Regeln aus [GO-BACKEND.md](GO-BACKEND.md).
+Bei `null`, 404 (eingefrorenes Node-Backend) oder Abruffehler bleibt die
+Zeitzone unbekannt; keine stillschweigende Annahme der Browser-/Serverzone
+und keine als sicher ausgegebene naechste Ausfuehrung.
+`success` bestaetigt nur den Metadatenabruf. Der Endpunkt ist eine
+optionale Erweiterung, keine automatische Erweiterung der
+Viewer-Positivliste aus 7.2; diese ist vor einer Viewer-Nutzung bewusst
+freizugeben. Die alte GUI bleibt unveraendert.
 
 ## 4. Dashboard und manuelle Steuerung
 

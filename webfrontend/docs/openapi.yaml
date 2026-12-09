@@ -1204,6 +1204,31 @@ paths:
                     type: integer
                     example: 3001
 
+  /scheduler/timezones:
+    get:
+      tags:
+        - Schedules
+      summary: Effektive Scheduler-Zeitzonen lesen (BE-10, nur Go-Backend)
+      description: |
+        Getrennte IANA-Kennungen fuer Wochenzeitplaene und Daily-Check aus
+        der Scheduler-Laufzeitkonfiguration, auch bei deaktivierten Auftraegen.
+        Im Go-Backend gelten bereits E-08 und die DST-Entscheidung aus
+        Planschritt 5.6; dieser Lesezugriff aendert keine Ausfuehrungsregel.
+        Unbekannte oder nicht als IANA-Kennung aufloesbare Zonen sind null,
+        nicht Browser-/Server-Lokalzeit und kein geschaetzter UTC-Offset.
+        success bestaetigt nur den Metadatenabruf. Kein naechster Termin,
+        Laufstatus oder bestaetigter Bewaesserungslauf wird zugesichert.
+        Das eingefrorene Node-Backend bietet diesen Endpunkt nicht (404).
+      operationId: getSchedulerTimezones
+      x-backends: [go]
+      responses:
+        '200':
+          description: Zeitzonenmetadaten; null bedeutet explizit unbekannt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulerTimezones'
+
   # ============================================
   # HISTORY
   # ============================================
@@ -1697,6 +1722,25 @@ paths:
 # ============================================
 components:
   schemas:
+    SchedulerTimezones:
+      type: object
+      additionalProperties: false
+      required: [success, weekly_schedules, daily_check]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        weekly_schedules:
+          type: string
+          nullable: true
+          description: Effektive IANA-Zeitzone fuer Wochenzeitplaene; null wenn unbekannt
+          example: Europe/Vienna
+        daily_check:
+          type: string
+          nullable: true
+          description: Effektive IANA-Zeitzone fuer Daily-Check; unabhaengig vom Wochenzeitplanfeld, null wenn unbekannt
+          example: Europe/Vienna
+
     Zone:
       type: object
       description: |

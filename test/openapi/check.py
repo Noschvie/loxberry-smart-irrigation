@@ -3,8 +3,9 @@
 """Check webfrontend/docs/openapi.yaml against the backend.
 
 1. The document is valid OpenAPI.
-2. Its operations match the routes of the Node backend (src/routes/*.js,
-   src/server.js).
+2. Its Node operations match the routes of the frozen Node backend
+   (src/routes/*.js, src/server.js). Additive Go-only operations are marked
+   with x-backends: [go].
 3. Every response recorded by the API conformance tests
    (IRRIGATION_TEST_RECORD_DIR, see test/conformance/client.go) matches the
    document: status and body schema.
@@ -53,11 +54,11 @@ def fail(msg):
     print("FAIL ", msg)
 
 
-def operations(doc):
+def operations(doc, backend):
     ops = {}
     for path, item in doc["paths"].items():
         for method, op in item.items():
-            if method in METHODS:
+            if method in METHODS and backend in op.get("x-backends", ["node", "go"]):
                 ops[(method.upper(), path)] = op
     return ops
 
@@ -193,7 +194,7 @@ def main():
     doc = yaml.safe_load(SPEC.read_text())
     validate(doc)
     print(f"{SPEC.relative_to(ROOT)}: valid OpenAPI {doc['openapi']}")
-    ops = operations(doc)
+    ops = operations(doc, args.backend)
     if args.backend == "node":
         check_routes(ops, baseline, current)
     if args.records:

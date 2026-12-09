@@ -73,6 +73,47 @@ func TestDailyRepeatedRunsOnce(t *testing.T) {
 	}
 }
 
+func TestDailyNextAcrossTimezones(t *testing.T) {
+	loc := vienna(t)
+	tests := []struct {
+		name, from, want, browserTime string
+		hour                          int
+	}{
+		{"winter previous browser day", "2026-01-03T22:00:00Z", "2026-01-04T00:30:00+01:00", "2026-01-03 15:30 Sat", 0},
+		{"summer previous browser day", "2026-07-04T21:00:00Z", "2026-07-05T00:30:00+02:00", "2026-07-04 15:30 Sat", 0},
+		{"spring gap", "2026-03-29T00:00:00Z", "2026-03-29T03:30:00+02:00", "2026-03-28 18:30 Sat", 2},
+		{"autumn first occurrence", "2026-10-24T22:00:00Z", "2026-10-25T02:30:00+02:00", "2026-10-24 17:30 Sat", 2},
+	}
+	browser, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			from, err := time.Parse(time.RFC3339, tc.from)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, clockZone := range []string{"UTC", "Asia/Tokyo", "America/Los_Angeles"} {
+				clockLoc, err := time.LoadLocation(clockZone)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, weekdays := range [][]time.Weekday{nil, {time.Sunday}} {
+					spec := Daily{Hour: tc.hour, Minute: 30, Weekdays: weekdays, Location: loc}
+					got := spec.Next(from.In(clockLoc))
+					if got.Format(time.RFC3339) != tc.want {
+						t.Errorf("clock %s, weekdays %v: %s, want %s", clockZone, weekdays, got.Format(time.RFC3339), tc.want)
+					}
+					if display := got.In(browser).Format("2006-01-02 15:04 Mon"); display != tc.browserTime {
+						t.Errorf("browser time %s, want %s", display, tc.browserTime)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestEveryNext(t *testing.T) {
 	loc := vienna(t)
 	tests := []struct {
