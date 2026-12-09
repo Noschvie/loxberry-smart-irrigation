@@ -98,7 +98,8 @@ func (h *handler) apiAccess(proxy http.Handler) http.Handler {
 }
 
 // apiPermission is the GUI-Core allowlist (specification 7.2 and 11.10)
-// plus the additive run endpoints of the Go backend (7.3, BE-11).
+// plus the additive run endpoints of the Go backend (7.3, BE-11) and its
+// scheduler time zones (BE-10, O-26).
 // It only accepts canonical paths, exact methods and positive numeric IDs.
 func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool) {
 	if requestURL == nil || requestURL.RawPath != "" || requestURL.Path != requestURL.EscapedPath() {
@@ -144,6 +145,10 @@ func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool)
 		return true, method == http.MethodGet
 	case "/api/runs":
 		// Additive Go contract BE-11 (specification 7.3, O-12).
+		return false, method == http.MethodGet
+	case "/api/scheduler/timezones":
+		// Additive Go contract BE-10 (specification 3.3), released for
+		// the wall panel's next schedules (O-26).
 		return false, method == http.MethodGet
 	}
 

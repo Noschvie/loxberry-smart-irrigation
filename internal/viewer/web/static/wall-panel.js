@@ -18,18 +18,77 @@ function wallScheduleDays(value) {
 		.map(Number).filter(n => n >= 0 && n <= 6);
 }
 
-function wallNextSchedule(schedule, now) {
+// wallZoned returns the wall-clock fields of an instant in an IANA zone.
+function wallZoned(instant, timeZone) {
+	const parts = {};
+	for (const p of new Intl.DateTimeFormat("en-US", {
+		timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+		hour: "numeric", minute: "numeric", second: "numeric"
+	}).formatToParts(instant)) parts[p.type] = Number(p.value);
+	return parts;
+}
+
+// wallOffset is the UTC offset of an IANA zone at an instant, in ms.
+function wallOffset(instant, timeZone) {
+	const p = wallZoned(instant, timeZone);
+	const ms = instant.getTime() - instant.getUTCMilliseconds();
+	return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+
+// wallInstant converts a wall-clock time in an IANA zone to an instant with
+// the scheduler's DST rules (docs/GO-BACKEND.md): a time skipped by the
+// switch to summer time runs one gap later, a repeated time runs once, at
+// its first occurrence.
+function wallInstant(year, month, day, hour, minute, timeZone) {
+	const wall = Date.UTC(year, month - 1, day, hour, minute);
+	const before = wallOffset(new Date(wall - 43200000), timeZone);
+	const after = wallOffset(new Date(wall + 43200000), timeZone);
+	const valid = [before, after].map(o => new Date(wall - o)).filter(d => {
+		const p = wallZoned(d, timeZone);
+		return p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute;
+	}).sort((a, b) => a - b);
+	return valid.length ? valid[0] : new Date(wall - before);
+}
+
+// wallNextSchedule returns the next run of an enabled weekly schedule.
+// With the scheduler's IANA zone (BE-10) time and weekdays are read in
+// that zone; without it they are read in browser time, an approximation
+// the panel labels as such.
+function wallNextSchedule(schedule, now, timeZone) {
 	const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schedule.time || "");
 	if (!match) return null;
 	const days = wallScheduleDays(schedule.days);
 	if (!days.length) return null;
+	const hour = Number(match[1]);
+	const minute = Number(match[2]);
+	if (timeZone) {
+		const today = wallZoned(now, timeZone);
+		for (let offset = 0; offset <= 7; offset++) {
+			const day = new Date(Date.UTC(today.year, today.month - 1, today.day + offset));
+			if (!days.includes(day.getUTCDay())) continue;
+			const candidate = wallInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hour, minute, timeZone);
+			if (candidate > now) return candidate;
+		}
+		return null;
+	}
 	for (let offset = 0; offset <= 7; offset++) {
 		const candidate = new Date(now);
 		candidate.setDate(now.getDate() + offset);
-		candidate.setHours(Number(match[1]), Number(match[2]), 0, 0);
+		candidate.setHours(hour, minute, 0, 0);
 		if (candidate > now && days.includes(candidate.getDay())) return candidate;
 	}
 	return null;
+}
+
+// wallTimeZone accepts only an IANA identifier the browser knows.
+function wallTimeZone(value) {
+	if (typeof value !== "string" || !value) return null;
+	try {
+		new Intl.DateTimeFormat("en-US", { timeZone: value });
+		return value;
+	} catch {
+		return null;
+	}
 }
 
 function wallWeek(date) {
@@ -38,8 +97,9 @@ function wallWeek(date) {
 	return Math.ceil((((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 86400000) + 1) / 7);
 }
 
-function wallEmoji(code) {
-	if (code == null || !Number.isFinite(Number(code))) return "—";
+function wallEmoji(value) {
+	if (value == null || value === "" || !Number.isFinite(Number(value))) return "—";
+	const code = Number(value);
 	if (code === 0) return "☀️";
 	if (code <= 2) return "🌤️";
 	if (code === 3) return "☁️";
@@ -54,7 +114,7 @@ function wallEmoji(code) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-	module.exports = { wallScheduleDays, wallNextSchedule, wallWeek, wallEmoji };
+	module.exports = { wallScheduleDays, wallNextSchedule, wallInstant, wallTimeZone, wallWeek, wallEmoji };
 }
 
 if (typeof document !== "undefined") {
@@ -101,7 +161,11 @@ if (typeof document !== "undefined") {
 			el("statusDot").className = `status-dot${!live || ended || Object.values(state).some(v => v === false) ? " error" : ""}`;
 		}
 
-		function endSession() {
+		// endSession hides the data. After 401 or close code 1008 the session
+		// is gone; like the other views (O-25) the panel then goes to the
+		// normal Keycloak sign-in and returns here (O-27). A missing role
+		// (403) only shows the notice, because signing in again cannot help.
+		function endSession(signIn) {
 			if (ended) return;
 			ended = true;
 			clearTimeout(retry);
@@ -113,16 +177,39 @@ if (typeof document !== "undefined") {
 			text("timestampLabel", "—");
 			el("signIn").hidden = false;
 			status();
+			if (signIn) window.location.assign(el("signIn").href);
 		}
 
 		async function get(path) {
 			const response = await fetch(`${base}${path}`, { credentials: "same-origin", cache: "no-store" });
 			if (response.status === 401 || response.status === 403) {
-				endSession();
+				endSession(response.status === 401);
 				throw new Error(`access ${response.status}`);
 			}
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			return response.json();
+		}
+
+		// schedulerZone reads the zone of the weekly schedules (BE-10, O-26).
+		// null, 404 (frozen Node backend) or any error leaves it unknown.
+		async function schedulerZone() {
+			let response;
+			try {
+				response = await fetch(`${base}/api/scheduler/timezones`, { credentials: "same-origin", cache: "no-store" });
+			} catch {
+				return null;
+			}
+			if (response.status === 401) {
+				endSession(true);
+				throw new Error("access 401");
+			}
+			if (!response.ok) return null;
+			try {
+				const data = await response.json();
+				return wallTimeZone(data && data.weekly_schedules);
+			} catch {
+				return null;
+			}
 		}
 
 		async function load(key, work) {
@@ -159,7 +246,7 @@ if (typeof document !== "undefined") {
 				text("weatherIcon", cur.emoji || cur.icon || "—");
 				text("weatherTemp", value(cur.temperature, "°C"));
 				const conditionKey = `condition${String(cur.condition || "").split("_").map(s => s ? s[0].toUpperCase() + s.slice(1) : "").join("")}`;
-				text("weatherDesc", labels[conditionKey] || "—");
+				text("weatherDesc", labels[conditionKey] || labels.conditionUnknown);
 				text("weatherExtra", `💧 ${value(cur.humidity, "%")} · 💨 ${value(cur.windSpeed, " km/h")}`);
 				el("rainInline").replaceChildren(...[
 					["24 h", history.rainLast24h], ["48 h", history.rainLast48h]
@@ -236,7 +323,7 @@ if (typeof document !== "undefined") {
 		function irrigation() {
 			return load("irrigation", async () => {
 				const started = eventNumber;
-				const [loadedZones, schedules] = await Promise.all([get("/api/zones"), get("/api/schedules")]);
+				const [loadedZones, schedules, zone] = await Promise.all([get("/api/zones"), get("/api/schedules"), schedulerZone()]);
 				if (ended) return;
 				if (!Array.isArray(loadedZones) || !Array.isArray(schedules)) throw new Error("Invalid irrigation response");
 				zones = loadedZones;
@@ -245,17 +332,18 @@ if (typeof document !== "undefined") {
 				drawZones();
 				const now = new Date();
 				const next = schedules.filter(s => s.enabled === 1 || s.enabled === true)
-					.map(s => ({ schedule: s, date: wallNextSchedule(s, now) }))
+					.map(s => ({ schedule: s, date: wallNextSchedule(s, now, zone) }))
 					.filter(s => s.date).sort((a, b) => a.date - b.date).slice(0, 3);
 				el("scheduleList").replaceChildren(...next.map(({ schedule, date }, index) => {
 					const row = node("div", `schedule-item${index === 0 ? " next" : ""}`, "");
 					const day = date.toDateString() === now.toDateString() ? "" : ` ${date.toLocaleDateString(locale, { weekday: "short" })}`;
-					row.append(node("span", "schedule-time", `${schedule.time}${day}`),
+					row.append(node("span", "schedule-time", `${zone ? time(date) : schedule.time}${day}`),
 						node("span", "schedule-name", schedule.sequence_name || schedule.name || "—"),
 						node("span", "schedule-dur", schedule.total_duration == null ? "" : `${schedule.total_duration} min`));
 					return row;
 				}));
 				if (!next.length) text("scheduleList", labels.noSchedules);
+				text("scheduleNote", zone ? `${labels.scheduleZone} ${zone}` : labels.scheduleTimezone);
 			});
 		}
 
@@ -292,8 +380,14 @@ if (typeof document !== "undefined") {
 					console.error("Wall panel WebSocket message:", error);
 				}
 			});
-			current.addEventListener("close", () => {
+			current.addEventListener("close", event => {
 				if (current !== socket) return;
+				if (event.code === 1008) {
+					socket = null;
+					live = false;
+					endSession(true);
+					return;
+				}
 				socket = null;
 				live = false;
 				status();

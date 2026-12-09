@@ -81,5 +81,7 @@
   "wall.condition.drizzle": "Nieselregen",
   "wall.condition.rain": "Regen",
   "wall.condition.snow": "Schnee",
-  "wall.condition.thunderstorm": "Gewitter"
+  "wall.condition.thunderstorm": "Gewitter",
+  "wall.condition.unknown": "Unbekannt",
+  "wall.schedule_zone": "Termine in Browserzeit, berechnet in der Zeitzone des Zeitplaners:"
 }

@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { wallScheduleDays, wallNextSchedule, wallWeek, wallEmoji } = require('../../internal/viewer/web/static/wall-panel');
+const { wallScheduleDays, wallNextSchedule, wallInstant, wallTimeZone, wallWeek, wallEmoji } = require('../../internal/viewer/web/static/wall-panel');
 
 test('schedule days preserve the JSON contract and CSV fallback', () => {
   assert.deepEqual(wallScheduleDays('[0,1,6]'), [0, 1, 6]);
@@ -23,6 +23,29 @@ test('ISO week and missing weather codes are represented correctly', () => {
   assert.equal(wallWeek(new Date(2021, 0, 1)), 53);
   assert.equal(wallEmoji(null), '—');
   assert.equal(wallEmoji(0), '☀️');
+  assert.equal(wallEmoji('3'), '☁️');
+  assert.equal(wallEmoji(''), '—');
+});
+
+test('scheduler zone follows the backend DST rules', () => {
+  const tz = 'Europe/Vienna';
+  // Skipped 02:30 on the switch to summer time runs at 03:30 CEST.
+  assert.equal(wallInstant(2027, 3, 28, 2, 30, tz).toISOString(), '2027-03-28T01:30:00.000Z');
+  // Repeated 02:30 on the switch to winter time runs once, at the first.
+  assert.equal(wallInstant(2027, 10, 31, 2, 30, tz).toISOString(), '2027-10-31T00:30:00.000Z');
+  assert.equal(wallInstant(2027, 6, 1, 6, 0, tz).toISOString(), '2027-06-01T04:00:00.000Z');
+  assert.equal(wallInstant(2027, 1, 1, 6, 0, 'America/New_York').toISOString(), '2027-01-01T11:00:00.000Z');
+});
+
+test('next schedule is read in the scheduler zone, not in browser time', () => {
+  // Wednesday 2026-12-09 23:30 UTC is already Thursday 00:30 in Vienna.
+  const now = new Date(Date.UTC(2026, 11, 9, 23, 30));
+  assert.equal(wallNextSchedule({ time: '06:00', days: '[4]' }, now, 'Europe/Vienna').toISOString(), '2026-12-10T05:00:00.000Z');
+  assert.equal(wallNextSchedule({ time: '00:15', days: '[4]' }, now, 'Europe/Vienna').toISOString(), '2026-12-16T23:15:00.000Z');
+  assert.equal(wallNextSchedule({ time: '06:00', days: '[]' }, now, 'Europe/Vienna'), null);
+  assert.equal(wallTimeZone('Europe/Vienna'), 'Europe/Vienna');
+  assert.equal(wallTimeZone('Not/AZone'), null);
+  assert.equal(wallTimeZone(null), null);
 });
 
 function browser() {
@@ -40,8 +63,10 @@ function browser() {
     base: '/irrigation', loading: 'loading', connected: 'connected', disconnected: 'disconnected',
     unavailable: 'unavailable', stale: 'stale', session: 'session ended', today: 'today', week: 'week',
     updated: 'updated', active: 'active', noSchedules: 'no schedules', zone: 'zone',
-    zoneError: 'switching error', conditionClear: 'clear'
+    zoneError: 'switching error', conditionClear: 'clear', conditionUnknown: 'unknown',
+    scheduleTimezone: 'approximation', scheduleZone: 'scheduler zone'
   };
+  get('signIn').href = '/irrigation/auth/login?return=%2Fwall-panel';
   const documentEvents = {};
   const windowEvents = {};
   const requests = [];
@@ -49,13 +74,19 @@ function browser() {
   const intervals = [];
   const sockets = [];
   let deny = false;
+  const options = { zone: undefined, schedules: [], tzStatus: 200 };
+  const assigned = [];
   const response = body => ({ status: 200, ok: true, json: async () => body });
   const fetch = async path => {
     requests.push(path);
     if (deny) return { status: 401, ok: false };
     if (path.endsWith('/api/zones') && pending.length) return pending.shift();
     if (path.endsWith('/api/zones')) return response([{ id: 1, name: '<Zone>', is_active: 0, moisture: 0 }]);
-    if (path.endsWith('/api/schedules')) return response([]);
+    if (path.endsWith('/api/schedules')) return response(options.schedules);
+    if (path.endsWith('/api/scheduler/timezones')) {
+      if (options.tzStatus !== 200) return { status: options.tzStatus, ok: false };
+      return response({ success: true, weekly_schedules: options.zone ?? null, daily_check: options.zone ?? null });
+    }
     if (path.endsWith('/api/weather/current')) return response({ current: { temperature: 0, condition: 'clear' } });
     return response({});
   };
@@ -65,7 +96,7 @@ function browser() {
     addEventListener(name, fn) { this.events[name] = fn; }
     emit(name, event = {}) { if (this.events[name]) this.events[name](event); }
     open() { this.readyState = 1; this.emit('open'); }
-    close() { this.readyState = 3; this.emit('close'); }
+    close(code) { this.readyState = 3; this.emit('close', { code }); }
   }
   const document = {
     body: { dataset: labels }, documentElement: { lang: 'en' }, hidden: false,
@@ -73,7 +104,7 @@ function browser() {
     addEventListener: (name, fn) => { documentEvents[name] = fn; }
   };
   const window = {
-    location: { href: 'https://example.test/irrigation/wall-panel', protocol: 'https:' },
+    location: { href: 'https://example.test/irrigation/wall-panel', protocol: 'https:', assign: url => assigned.push(url) },
     addEventListener: (name, fn) => { windowEvents[name] = fn; }
   };
   const context = {
@@ -83,12 +114,12 @@ function browser() {
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../../internal/viewer/web/static/wall-panel'), 'utf8'), context);
   return {
-    get, requests, pending, intervals, sockets, documentEvents, windowEvents, response,
+    options, assigned, get, requests, pending, intervals, sockets, documentEvents, windowEvents, response,
     deny: () => { deny = true; }
   };
 }
 
-const settle = () => new Promise(resolve => setImmediate(resolve));
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 test('viewer URLs, websocket updates and an in-flight REST response reconcile correctly', async () => {
   const b = browser();
@@ -131,4 +162,46 @@ test('resume replaces the connection without duplicating timers; session expiry 
   assert.equal(b.get('signIn').hidden, false);
   assert.equal(b.get('statusText').textContent, 'session ended');
   assert.equal(b.sockets.filter(s => s.readyState < 2).length, 0);
+  assert.deepEqual(b.assigned, ['/irrigation/auth/login?return=%2Fwall-panel']);
+});
+
+test('close code 1008 ends the session and goes to the sign-in', async () => {
+  const b = browser();
+  await settle();
+  b.sockets[0].open();
+  await settle();
+  b.sockets[0].close(1008);
+  await settle();
+  assert.equal(b.get('panelData').hidden, true);
+  assert.deepEqual(b.assigned, ['/irrigation/auth/login?return=%2Fwall-panel']);
+  assert.equal(b.sockets.length, 1);
+});
+
+test('next schedules use the scheduler zone when the backend reports it', async () => {
+  const b = browser();
+  b.options.zone = 'Europe/Vienna';
+  b.options.schedules = [{ enabled: 1, time: '06:00', days: '[0,1,2,3,4,5,6]', sequence_name: 'Garden' }];
+  b.intervals.length = 0;
+  b.documentEvents.visibilitychange();
+  await settle();
+  assert.ok(b.requests.includes('/irrigation/api/scheduler/timezones'));
+  assert.equal(b.get('scheduleNote').textContent, 'scheduler zone Europe/Vienna');
+  const row = b.get('scheduleList').children[0];
+  const next = wallNextSchedule(b.options.schedules[0], new Date(), 'Europe/Vienna');
+  assert.equal(row.children[0].textContent.slice(0, 5), next.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
+  assert.equal(row.children[1].textContent, 'Garden');
+});
+
+test('unknown scheduler zone keeps the approximation without ending the session', async () => {
+  for (const tzStatus of [404, 403, 502]) {
+    const b = browser();
+    b.options.tzStatus = tzStatus;
+    b.options.schedules = [{ enabled: 1, time: '06:00', days: '[0,1,2,3,4,5,6]', name: 'Plan' }];
+    b.documentEvents.visibilitychange();
+    await settle();
+    assert.equal(b.get('scheduleNote').textContent, 'approximation', `status ${tzStatus}`);
+    assert.equal(b.get('scheduleList').children[0].children[0].textContent.slice(0, 5), '06:00');
+    assert.equal(b.get('panelData').hidden, false);
+    assert.deepEqual(b.assigned, []);
+  }
 });

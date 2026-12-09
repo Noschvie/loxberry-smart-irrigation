@@ -81,5 +81,7 @@
   "wall.condition.drizzle": "Drizzle",
   "wall.condition.rain": "Rain",
   "wall.condition.snow": "Snow",
-  "wall.condition.thunderstorm": "Thunderstorm"
+  "wall.condition.thunderstorm": "Thunderstorm",
+  "wall.condition.unknown": "Unknown",
+  "wall.schedule_zone": "Times in browser time, calculated in the scheduler time zone:"
 }

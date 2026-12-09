@@ -21,7 +21,7 @@ func TestWallPanelAccessAndLocalization(t *testing.T) {
 					`data-base="` + base + `"`,
 					base + `/static/wall-panel.css`, base + `/static/wall-panel.js`,
 					`action="` + base + `/auth/logout"`, `value="` + identity.id.CSRFToken + `"`,
-					`id="panelData"`, lang.weather,
+					`id="panelData"`, `id="scheduleNote"`, `data-schedule-zone=`, lang.weather,
 				} {
 					if res.code != http.StatusOK || !strings.Contains(res.body, want) {
 						t.Errorf("base %q lang %s: %d missing %q", base, lang.code, res.code, want)
