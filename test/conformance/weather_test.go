@@ -3,7 +3,9 @@
 package conformance
 
 import (
+	"fmt"
 	"testing"
+	"time"
 )
 
 // weatherConfig is a complete weather configuration like the setup page
@@ -183,4 +185,92 @@ func TestWeatherTest(t *testing.T) {
 	cfg := weatherConfig()
 	delete(cfg, "rain")
 	e.Call(t, "POST /weather/test", map[string]any{"weather": cfg}).Expect(t, 400).Object(t).Failure(t)
+}
+
+// checkDailyPeriods checks forecast.dailyPeriods (BE-09): one contiguous
+// 24-hour window per entry of forecast.daily, each with the given
+// probability and at least minHours hours of data.
+func checkDailyPeriods(t *testing.T, f Obj, prob float64, minHours int64) {
+	t.Helper()
+	daily := f.Arr(t, "daily")
+	periods := f.ObjArr(t, "dailyPeriods")
+	if len(periods) != len(daily) {
+		t.Fatalf("%d dailyPeriods for %d daily values", len(periods), len(daily))
+	}
+	var prevEnd time.Time
+	for i, p := range periods {
+		p.Kinds(t, "start", KString, "end", KString, "kind", KString, "hours", KInteger,
+			"available", KBool, "rainProbability", "number|null").
+			Equal(t, "kind", "rolling_24h").Equal(t, "available", true).Equal(t, "rainProbability", prob)
+		start, err1 := time.Parse(time.RFC3339, p.Str(t, "start"))
+		end, err2 := time.Parse(time.RFC3339, p.Str(t, "end"))
+		if err1 != nil || err2 != nil || end.Sub(start) != 24*time.Hour {
+			t.Errorf("dailyPeriods[%d]: %s .. %s is not a 24-hour window", i, p.Str(t, "start"), p.Str(t, "end"))
+		}
+		if i > 0 && !start.Equal(prevEnd) {
+			t.Errorf("dailyPeriods[%d] starts %s, previous ends %s", i, start, prevEnd)
+		}
+		prevEnd = end
+		if h := p.Int(t, "hours"); h < minHours || h > 24 {
+			t.Errorf("dailyPeriods[%d].hours = %d, want %d..24", i, h, minHours)
+		}
+	}
+}
+
+func TestWeatherDailyPeriods(t *testing.T) {
+	e := setup(t)
+	e.freshWeather(t, Weather{TemperatureC: 15, PrecipitationProbability: 30})
+	o := e.Call(t, "GET /weather/complete", nil).Expect(t, 200)
+	if e.Deviates(t, "BE-09-DAILY-PERIODS", o) {
+		f := o.Object(t).Obj(t, "forecast").Lacks(t, "dailyPeriods")
+		if n := len(f.Arr(t, "daily")); n != 4 {
+			t.Errorf("Open-Meteo daily has %d values, want 4", n)
+		}
+		return
+	}
+	obj := o.Object(t)
+	checkDailyPeriods(t, obj.Obj(t, "forecast"), 30, 24)
+	days := obj.ObjArr(t, "dailyForecast")
+	if len(days) != 4 {
+		t.Errorf("dailyForecast has %d days, want 4 (forecastDays 1)", len(days))
+	}
+	for _, d := range days {
+		d.Kind(t, "precipitationProbabilityMax", KNumber, KNull).Equal(t, "precipitationProbabilityMax", 30)
+	}
+}
+
+func TestWeatherDailyPeriodsOpenWeatherMap(t *testing.T) {
+	e := setup(t)
+	sim := e.Sim(t)
+	sim.Reset(t)
+	sim.SetWeather(t, Weather{TemperatureC: 15, PrecipitationProbability: 40})
+	owm := weatherConfig()
+	owm["provider"] = "openweathermap"
+	owm["apiKey"] = "conformance-key"
+	e.Call(t, "POST /settings/config", map[string]any{"weather": owm}).Expect(t, 200).Object(t).Success(t)
+	t.Cleanup(func() {
+		e.Call(t, "POST /settings/config", map[string]any{"weather": weatherConfig()}).Expect(t, 200)
+		sim.Reset(t)
+		e.Call(t, "POST /weather/clear-cache", nil).Expect(t, 200)
+		e.Call(t, "POST /weather/refresh", nil).Expect(t, 200)
+	})
+	e.Call(t, "POST /weather/clear-cache", nil).Expect(t, 200)
+	e.Call(t, "POST /weather/refresh", nil).Expect(t, 200)
+
+	r := e.Call(t, "GET /weather/forecast", nil).Expect(t, 200)
+	o := r.Object(t).Equal(t, "provider", "openweathermap")
+	f := o.Obj(t, "forecast")
+	// Legacy array: maximum of the configured day, then the placeholders.
+	f.Equal(t, "rainProbability", 40)
+	daily := f.Arr(t, "daily")
+	if fmt.Sprint(daily) != "[40 0 0]" {
+		t.Errorf("daily %v, want [40 0 0]", daily)
+	}
+	if e.Deviates(t, "BE-09-DAILY-PERIODS", r) {
+		f.Lacks(t, "dailyPeriods")
+		return
+	}
+	// One entry every three hours: 21 hours if a window starts exactly on
+	// an entry, else 24.
+	checkDailyPeriods(t, f, 40, 21)
 }

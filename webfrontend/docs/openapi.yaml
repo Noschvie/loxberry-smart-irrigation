@@ -2055,28 +2055,52 @@ components:
         forecast:
           type: object
           properties:
-            hourly:
-              type: array
-              items:
-                type: number
-              example: [10, 20, 30, 40]
+            rainProbability:
+              type: number
+              description: |
+                Regenwahrscheinlichkeit in Prozent. Open-Meteo: Maximum der
+                naechsten 24 Stunden; OpenWeatherMap: Maximum des
+                konfigurierten Prognosezeitraums.
+              example: 40
+            willRain:
+              type: boolean
+            rainAmountNext24h:
+              type: number
+              description: Regenmenge der naechsten 24 Stunden in mm
+              example: 1.2
+            rainAmountForecastMm:
+              type: number
+              description: |
+                Regenmenge im konfigurierten Prognosezeitraum in mm; Grundlage
+                der wetterbedingten Sperre.
+              example: 2.4
             daily:
               type: array
+              description: |
+                Legacy-Array der Regenwahrscheinlichkeiten in Prozent, keine
+                Kalendertage. Open-Meteo: vier rollierende 24-Stunden-Fenster
+                ab der naechsten vollen Stunde, ein fehlender Wert ist 0.
+                OpenWeatherMap: Maximum des konfigurierten Prognosezeitraums,
+                danach die Platzhalter 0, 0. Neue Clients verwenden
+                `dailyPeriods` (BE-09).
               items:
                 type: number
-              example: [30, 40, 20]
+              example: [30, 40, 20, 10]
+            dailyPeriods:
+              type: array
+              description: |
+                Zeitraum, Abdeckung und Verfuegbarkeit zu jedem Wert von
+                `daily` (gleicher Index; BE-09, nur Go-Backend).
+                OpenWeatherMap: drei echte 24-Stunden-Fenster ab jetzt; der
+                erste kann von `daily[0]` abweichen, wenn mehr als ein Tag
+                konfiguriert ist.
+              items:
+                $ref: '#/components/schemas/WeatherPeriod'
         dailyForecast:
           type: array
+          description: Kalendertage ab heute (nur Open-Meteo)
           items:
-            type: object
-            properties:
-              date:
-                type: string
-                format: date
-              temperature:
-                type: number
-              rainProbability:
-                type: number
+            $ref: '#/components/schemas/WeatherDay'
         location:
           type: string
           description: Ortsname aus der Rueckwaertssuche
@@ -2086,6 +2110,68 @@ components:
           format: date-time
         provider:
           type: string
+
+    WeatherPeriod:
+      type: object
+      description: |
+        Ein Fenster der Regenwahrscheinlichkeit (BE-09). Ohne Werte des
+        Providers ist `available` false und `rainProbability` null, nie 0.
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: Beginn mit Offset der Zeitzone des Backends
+          example: "2026-06-10T12:00:00+02:00"
+        end:
+          type: string
+          format: date-time
+          description: Ende (ausschliesslich), 24 Stunden nach `start`
+          example: "2026-06-11T12:00:00+02:00"
+        kind:
+          type: string
+          enum: [rolling_24h]
+          description: "`rolling_24h`: 24 Stunden ab `start`, kein Kalendertag"
+        hours:
+          type: integer
+          minimum: 0
+          maximum: 24
+          description: |
+            Stunden des Fensters mit Wert des Providers (OpenWeatherMap: 3 je
+            Eintrag); unter 24 bei kurzer Prognose.
+          example: 24
+        available:
+          type: boolean
+        rainProbability:
+          type: number
+          nullable: true
+          description: Hoechste Regenwahrscheinlichkeit des Fensters in Prozent
+          example: 40
+
+    WeatherDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        tempMin:
+          type: number
+        tempMax:
+          type: number
+        precipitation:
+          type: number
+          description: Regenmenge des Tages in mm
+        windSpeedMax:
+          type: number
+        weatherCode:
+          type: integer
+        emoji:
+          type: string
+        precipitationProbabilityMax:
+          type: number
+          nullable: true
+          description: |
+            Hoechste Regenwahrscheinlichkeit des Kalendertags in Prozent;
+            null ohne Wert des Providers (BE-09, nur Go-Backend).
 
     WeatherForecastHourly:
       type: object

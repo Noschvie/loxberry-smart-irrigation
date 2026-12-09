@@ -101,6 +101,7 @@ func openMeteo(r *http.Request, ws weatherSettings, loc *time.Location) map[stri
 	dMin := make([]float64, d)
 	dSum := make([]float64, d)
 	dWind := make([]float64, d)
+	dProb := make([]float64, d)
 	for i := range d {
 		dTime[i] = start.AddDate(0, 0, i).Format("2006-01-02")
 		dCode[i] = weatherCode(ws)
@@ -108,6 +109,7 @@ func openMeteo(r *http.Request, ws weatherSettings, loc *time.Location) map[stri
 		dMin[i] = ws.TemperatureC - 4
 		dSum[i] = ws.PrecipitationMm * 24
 		dWind[i] = 8
+		dProb[i] = ws.ProbabilityPct
 	}
 	_, offset := now.Zone()
 	q := r.URL.Query()
@@ -134,12 +136,13 @@ func openMeteo(r *http.Request, ws weatherSettings, loc *time.Location) map[stri
 			"precipitation_probability": hProb,
 		},
 		"daily": map[string]any{
-			"time":               dTime,
-			"weather_code":       dCode,
-			"temperature_2m_max": dMax,
-			"temperature_2m_min": dMin,
-			"precipitation_sum":  dSum,
-			"wind_speed_10m_max": dWind,
+			"time":                          dTime,
+			"weather_code":                  dCode,
+			"temperature_2m_max":            dMax,
+			"temperature_2m_min":            dMin,
+			"precipitation_sum":             dSum,
+			"wind_speed_10m_max":            dWind,
+			"precipitation_probability_max": dProb,
 		},
 	}
 }

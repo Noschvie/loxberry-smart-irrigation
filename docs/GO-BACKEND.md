@@ -462,6 +462,9 @@ Stunden ist sie ausgesetzt, ohne abgeschlossene Einrichtung
 `GET /api/weather/status`, `current`, `forecast`, `forecast-hourly`,
 `complete`, `POST /api/weather/test`, `refresh`, `clear-cache`. Die
 Zertifikate des Systems gelten (`SSL_CERT_FILE` fuer eigene CAs).
+Zeitraum und Verfuegbarkeit der Regenwahrscheinlichkeiten stehen in
+`forecast.dailyPeriods` (BE-09, Abschnitt "Regenwahrscheinlichkeiten im
+Detail").
 
 **MQTT.** Zusaetzlich zu Schritt 4:
 
@@ -487,6 +490,65 @@ Tasmota-Rueckmeldungen `zone_name`, `source: tasmota_feedback`,
 Schaltfehler (BE-02, Abschnitt Ablaufsteuerung). `zone_update` kommt nur
 fuer bekannte Zustaende, nicht nach einem unbestaetigten Tasmota-Befehl.
 Ein Client, der 64 Nachrichten im Rueckstand ist, wird getrennt.
+
+### Regenwahrscheinlichkeiten im Detail (BE-09)
+
+`forecast.daily` bleibt fuer Bestandsclients ein Zahlenarray mit der
+bisherigen Bedeutung, die aber keine Kalendertage beschreibt:
+
+| Provider | `daily` (Legacy) |
+|---|---|
+| Open-Meteo | 4 Werte: Maximum je rollierendem 24-Stunden-Fenster ab der naechsten vollen Stunde; ein Fenster ohne Werte ergibt 0 |
+| OpenWeatherMap | 3 Werte: Maximum ueber den konfigurierten Prognosezeitraum, danach die Platzhalter `0, 0` |
+
+Neu und additiv ist `forecast.dailyPeriods`: zu jedem Wert von `daily` ein
+Eintrag mit demselben Index.
+
+| Feld | Bedeutung |
+|---|---|
+| `start`, `end` | Fenster als Zeitpunkte mit Offset in `IRRIGATION_TIMEZONE`, `end` ausschliesslich und immer 24 Stunden nach `start` |
+| `kind` | `rolling_24h`: 24 Stunden ab `start`, kein Kalendertag |
+| `hours` | Stunden des Fensters, fuer die der Provider einen Wert geliefert hat (OpenWeatherMap: 3 je Eintrag), 0 bis 24 |
+| `available` | `true`, sobald es mindestens einen Wert gibt |
+| `rainProbability` | hoechste Wahrscheinlichkeit in Prozent, `null` ohne Wert, nie ein erfundenes 0 % |
+
+Ein teilweise gefuelltes Fenster ist verfuegbar, aber `hours` ist kleiner
+als 24; die GUI kann es dann als unsicher kennzeichnen. Fuer Kalendertage
+traegt `dailyForecast[]` (nur Open-Meteo) zusaetzlich
+`precipitationProbabilityMax` aus `precipitation_probability_max`, ohne Wert
+`null`.
+
+Festlegungen (vom Nutzer am 2026-12-09 freigegeben):
+
+1. **Open-Meteo fragt einen Tag mehr ab** (`forecast_days` = max(Tage + 1, 5)
+   statt max(Tage + 1, 4)). Vorher war das vierte Fenster je nach Uhrzeit
+   abgeschnitten (um 18 Uhr nur 6 Stunden); jetzt hat es immer 24 Stunden.
+   Dadurch aendert sich nur `daily[3]`, das die alte GUI nicht anzeigt.
+   `dailyForecast` behaelt die bisherige Zahl von Tagen (max(Tage + 1, 4)
+   ab heute).
+2. **OpenWeatherMap ruft mindestens 24 Eintraege ab** (drei Tage zu je acht
+   Dreistundenwerten). Daraus entstehen drei echte 24-Stunden-Fenster ab
+   jetzt; ein Eintrag gehoert zu dem Fenster, in dem sein Zeitpunkt liegt.
+   `rainProbability`, `willRain`, die Regenmengen und `daily` rechnet das
+   Backend weiter nur aus den ersten Tage x 8 Eintraegen. Bestandswerte und
+   die wetterbedingte Sperre bleiben so unveraendert. Bei mehr als einem
+   konfigurierten Tag kann `dailyPeriods[0].rainProbability` daher kleiner
+   sein als `daily[0]`, weil dieser Wert den ganzen Zeitraum abdeckt.
+3. **Sommer-/Winterzeit:** Die Fenster zaehlen wie bisher 24 Stundenwerte
+   ab der naechsten vollen Stunde; `start` ist der Zeitpunkt des ersten
+   Werts, `end` liegt 24 echte Stunden spaeter. Das setzt voraus, dass
+   Open-Meteo mit `timezone=auto` Werte in Schritten von einer echten
+   Stunde liefert, die lokale Uhrzeit bei der Umstellung also springt oder
+   sich wiederholt; der Unit-Test bildet das nach. Beispiel: Das Fenster ab
+   24.10.2026 12:00 (+02:00) endet am 25.10.2026 um 11:00 (+01:00).
+   OpenWeatherMap liefert UTC-Zeitstempel, dort gibt es keine Mehrdeutigkeit.
+4. **Die wetterbedingte Sperre aendert sich nicht.** Sie verwendet weiter
+   nur `rainAmountForecastMm` und die Temperatur, nicht `daily`.
+
+Tests: `internal/weather` (Fenster, fehlende Werte, kurze Prognose,
+Zeitumstellung, OpenWeatherMap-Bestandswerte) und die API-Konformitaetstests
+`TestWeatherDailyPeriods` und `TestWeatherDailyPeriodsOpenWeatherMap`
+(Node: Abweichung `BE-09-DAILY-PERIODS`).
 
 ## Routen in Schritt 6
 
@@ -620,6 +682,8 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | Feuchte per MQTT | jeder Zahlenwert wird gespeichert, auch ausserhalb 0..100 und mit Nachkommastellen | gerundet; Werte ausserhalb 0..100 verworfen |
 | `<baseTopic>/status/system` beim Beenden | bleibt `Online` (Last Will nur bei Verbindungsabbruch) | `Offline` |
 | Wettervorhersage `dailyForecast` | "heute" nach UTC-Datum | "heute" in `IRRIGATION_TIMEZONE` |
+| Regenwahrscheinlichkeiten | nur `forecast.daily`; fehlende Werte und OpenWeatherMap-Platzhalter als 0 (BE-09) | zusaetzlich `forecast.dailyPeriods` mit Zeitraum, Abdeckung und `null` ohne Wert; `dailyForecast[].precipitationProbabilityMax` |
+| Wetterabfrage | Open-Meteo max(Tage + 1, 4) Tage, OpenWeatherMap Tage x 8 Eintraege | Open-Meteo max(Tage + 1, 5) Tage, OpenWeatherMap mindestens 24 Eintraege (BE-09) |
 | WebSocket-Port belegt | Programm bricht ab | Programm startet nicht, Fehler im Log |
 | `GET /api/zones/control-stats` | 400, verdeckt durch `/zones/{id}` (NODE-02) | 200 wie dokumentiert |
 | `POST /api/backup/import` | fehlende Listen loeschen still alle Eintraege dieser Art; Zeitplan ohne Sequenz moeglich; `is_active` aus dem Backup | Listen Pflicht, Pruefung vorab (400); Zonen an Ort und Stelle aktualisiert; `is_active` 0; 409 waehrend einer Bewaesserung |
