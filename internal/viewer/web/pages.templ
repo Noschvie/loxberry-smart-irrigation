@@ -17,7 +17,67 @@ templ PlaceholderPage(meta PageMeta, p Page) {
 		<section class="panel">
 			<p>{ i18n.Text(ctx, "page.placeholder", p.Step) }</p>
 		</section>
+		if p.Key == "dashboard" {
+			@ComponentPreview()
+		}
 	}
+}
+
+templ ComponentPreview() {
+	<section class="panel component-preview" aria-labelledby="component-preview-title">
+		<div class="section-heading">
+			<div>
+				<h2 id="component-preview-title">{ i18n.Text(ctx, "design.preview.title") }</h2>
+				<p class="subtitle">{ i18n.Text(ctx, "design.preview.text") }</p>
+			</div>
+		</div>
+		<div class="component-grid">
+			<article class="component-sample">
+				<h3>{ i18n.Text(ctx, "design.buttons.title") }</h3>
+				<p>{ i18n.Text(ctx, "design.buttons.text") }</p>
+				<div class="button-row">
+					<button class="button button-primary" type="button" disabled>{ i18n.Text(ctx, "design.button.primary") }</button>
+					<button class="button button-secondary" type="button" disabled>{ i18n.Text(ctx, "design.button.secondary") }</button>
+					<button class="button button-danger" type="button" disabled>{ i18n.Text(ctx, "design.button.danger") }</button>
+				</div>
+			</article>
+			<article class="component-sample">
+				<h3>{ i18n.Text(ctx, "design.status.title") }</h3>
+				<p>{ i18n.Text(ctx, "design.status.text") }</p>
+				<div class="status-list">
+					<span class="status status-good">{ i18n.Text(ctx, "design.status.good") }</span>
+					<span class="status status-warning">{ i18n.Text(ctx, "design.status.warning") }</span>
+					<span class="status status-bad">{ i18n.Text(ctx, "design.status.bad") }</span>
+					<span class="status status-neutral">{ i18n.Text(ctx, "design.status.neutral") }</span>
+				</div>
+			</article>
+			<article class="component-sample">
+				<h3>{ i18n.Text(ctx, "design.field.title") }</h3>
+				<p>{ i18n.Text(ctx, "design.field.text") }</p>
+				<label class="field">
+					<span>{ i18n.Text(ctx, "design.field.label") }</span>
+					<input type="text" disabled aria-describedby="design-field-hint"/>
+					<span class="field-hint" id="design-field-hint">{ i18n.Text(ctx, "design.field.hint") }</span>
+				</label>
+			</article>
+			<article class="component-sample">
+				<h3>{ i18n.Text(ctx, "design.dialog.title") }</h3>
+				<p>{ i18n.Text(ctx, "design.dialog.text") }</p>
+				<button class="button button-secondary" type="button" data-dialog-open="design-preview-dialog">
+					{ i18n.Text(ctx, "design.dialog.open") }
+				</button>
+			</article>
+		</div>
+		<dialog class="dialog" id="design-preview-dialog" aria-labelledby="design-preview-dialog-title">
+			<div class="dialog-content">
+				<h2 id="design-preview-dialog-title">{ i18n.Text(ctx, "design.dialog.title") }</h2>
+				<p>{ i18n.Text(ctx, "design.dialog.message") }</p>
+				<form method="dialog" class="dialog-actions">
+					<button class="button button-primary" type="submit">{ i18n.Text(ctx, "design.dialog.close") }</button>
+				</form>
+			</div>
+		</dialog>
+	</section>
 }
 
 // ErrorPage is a localized notice with a link to the start page.

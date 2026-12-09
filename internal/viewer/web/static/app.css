@@ -46,10 +46,25 @@
 	--on-accent: #ffffff; /* text on an accent fill (primary button) */
 	--accent-soft: #edf3ff;
 	--accent-line: #d8e5ff;
-	--good: #27835d;
+	--good: #216b4b;
 	--good-soft: #eaf6ef;
+	--good-line: #b8dfc7;
+	--warning: #8a5a00;
+	--warning-soft: #fff4d6;
+	--warning-line: #e7cf91;
+	--bad: #a64b37;
+	--bad-soft: #fae9e4;
+	--bad-line: #e7b6a9;
 	--shadow: 0 1px 2px rgb(22 34 48 / 4%), 0 8px 24px rgb(22 34 48 / 4%);
 	--radius: 10px;
+	--radius-control: 7px;
+	--radius-dialog: 12px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
 	/* Type tokens: values from the TasmoFleet design system (docs/spec/design-system.md, "Type").
 	 * Every font size in this file is one of these; typography_test.go enforces it. */
 	--font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
@@ -103,6 +118,13 @@
 	--accent-line: #2e4262;
 	--good: #75c69d;
 	--good-soft: #1e342b;
+	--good-line: #365845;
+	--warning: #f0c46b;
+	--warning-soft: #342b19;
+	--warning-line: #65532d;
+	--bad: #f0ad9a;
+	--bad-soft: #30211d;
+	--bad-line: #62392e;
 	--shadow: 0 1px 2px rgb(0 0 0 / 14%), 0 8px 24px rgb(0 0 0 / 12%);
 	--shadow-lg: 0 14px 44px rgb(0 0 0 / 60%);
 }
@@ -119,17 +141,7 @@ body {
 a { color: inherit; text-decoration: none; }
 button { font: inherit; }
 
-:root {
-	--bad: #a64b37;
-	--bad-soft: #fae9e4;
-	--bad-line: #e7b6a9;
-}
 
-[data-theme="dark"] {
-	--bad: #f0ad9a;
-	--bad-soft: #30211d;
-	--bad-line: #62392e;
-}
 
 /* Shell: TasmoFleet design v2 (responsive-web-gui-v0.5.md section 4.1),
    ported from TasmoFleet ui.Shell and app.css at commit 7431709 (AGPL-3.0).
@@ -373,6 +385,83 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .panel p:last-child { margin-bottom: 0; }
 .panel a { color: var(--accent); }
 
+.section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); }
+.section-heading h2, .component-sample h3 { margin: 0 0 5px; font-size: var(--fs-h2-lg); font-weight: 600; }
+.section-heading .subtitle { max-width: 70ch; }
+.component-preview { padding: var(--space-5); }
+.component-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
+.component-sample { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
+.component-sample p { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--fs-body); }
+.button-row, .status-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.button {
+	display: inline-flex;
+	min-height: var(--ctl);
+	align-items: center;
+	justify-content: center;
+	padding: 0 var(--space-3);
+	border: 1px solid transparent;
+	border-radius: var(--radius-control);
+	font-size: var(--fs-ui);
+	font-weight: 500;
+	line-height: 1.2;
+	text-align: center;
+	cursor: pointer;
+}
+.button-primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.button-secondary { border-color: var(--control-border); background: var(--surface); color: var(--ink); }
+.button-danger { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
+.button:disabled { cursor: not-allowed; opacity: .58; }
+@media (hover: hover) {
+	.button-primary:not(:disabled):hover { filter: brightness(.94); }
+	.button-secondary:not(:disabled):hover { background: var(--surface-soft); }
+	.button-danger:not(:disabled):hover { filter: brightness(.96); }
+}
+.status {
+	display: inline-flex;
+	min-height: 28px;
+	align-items: center;
+	padding: 3px 9px;
+	border: 1px solid currentColor;
+	border-radius: 999px;
+	font-size: var(--fs-badge);
+	font-weight: 600;
+	line-height: 1.25;
+}
+.status-good { border-color: var(--good-line); background: var(--good-soft); color: var(--good); }
+.status-warning { border-color: var(--warning-line); background: var(--warning-soft); color: var(--warning); }
+.status-bad { border-color: var(--bad-line); background: var(--bad-soft); color: var(--bad); }
+.status-neutral { border-color: var(--line-strong); background: var(--surface-3); color: var(--ink); }
+.field { display: grid; gap: 5px; color: var(--ink); font-size: var(--fs-meta); font-weight: 500; }
+.field input, .field select, .field textarea {
+	width: 100%;
+	min-height: var(--ctl);
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--control-border);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 var(--fs-body) / var(--lh-body) var(--font-sans);
+}
+.field input:disabled, .field select:disabled, .field textarea:disabled { color: var(--muted); cursor: not-allowed; }
+.field-hint { color: var(--muted); font-size: var(--fs-small); font-weight: 400; }
+.dialog {
+	width: min(32rem, calc(100vw - 2 * var(--page-pad)));
+	max-height: min(80vh, 42rem);
+	max-height: min(80dvh, 42rem);
+	padding: 0;
+	overflow: auto;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-dialog);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-lg);
+}
+.dialog::backdrop { background: rgb(8 13 19 / 58%); }
+.dialog-content { padding: var(--space-5); }
+.dialog-content h2 { margin: 0 0 var(--space-2); font-size: var(--fs-title-sm); }
+.dialog-content p { color: var(--muted); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+
 .notice {
 	margin-bottom: 17px;
 	padding: 14px 17px;
@@ -404,3 +493,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 }
 .status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
 .app-shell:has(> .status-bar) .page-body { padding-bottom: calc(var(--sb-h) + 24px); }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { scroll-behavior: auto !important; }
+}

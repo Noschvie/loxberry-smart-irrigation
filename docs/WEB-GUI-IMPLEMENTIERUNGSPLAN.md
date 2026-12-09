@@ -248,6 +248,14 @@ Wall-Panel (Schritte 6 und 9) umgesetzt und in Schritt 11 abgenommen.
 Themes bedienbar ist und die Grundlagen von V01 bis V06 sowie S03 pruefbar
 sind. Die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
 
+**Umgesetzt:** Gemeinsame, responsive Schaltflaechen, Statusanzeigen,
+Formularfelder und ein nativer, tastaturbedienbarer Dialog sind in der
+datenfreien UI-Vorschau auf dem Dashboard dargestellt. Alle Vorschautexte
+liegen auf Deutsch und Englisch vor; die Beispiele loesen keine
+Backend-Aktionen aus. Die Themes und Touch-Zielgroessen werden durch die
+gemeinsamen Tokens und Shell-Regeln abgedeckt. Die visuelle Pruefung in den
+Referenzbrowsern und -groessen bleibt Teil der Gesamtabnahme in Schritt 11.
+
 **Referenzen:** [App-Shell 11.2](WEB-GUI-SPEZIFIKATION.md#112-app-shell-und-navigation),
 [Responsive Layout 11.3](WEB-GUI-SPEZIFIKATION.md#113-responsive-layout-und-geraete),
 [Design und Barrierefreiheit 11.4](WEB-GUI-SPEZIFIKATION.md#114-design-tokens-themes-und-barrierefreiheit),

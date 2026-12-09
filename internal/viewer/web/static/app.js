@@ -39,16 +39,23 @@
 		const target = event.target;
 		if (!(target instanceof Element)) return;
 		const button = target.closest("[data-theme-choice]");
-		if (!button) return;
-		try {
-			if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
-			else localStorage.setItem(key, button.dataset.themeChoice);
-		} catch {
-			// storage unavailable: the choice lasts for this page only
-			root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+		if (button) {
+			try {
+				if (button.dataset.themeChoice === "auto") localStorage.removeItem(key);
+				else localStorage.setItem(key, button.dataset.themeChoice);
+			} catch {
+				// storage unavailable: the choice lasts for this page only
+				root.dataset.theme = button.dataset.themeChoice === "auto" ? (system.matches ? "dark" : "light") : button.dataset.themeChoice;
+				return;
+			}
+			apply();
 			return;
 		}
-		apply();
+		const dialogTrigger = target.closest("[data-dialog-open]");
+		if (!dialogTrigger) return;
+		const dialog = document.getElementById(dialogTrigger.dataset.dialogOpen);
+		if (!(dialog instanceof HTMLDialogElement)) throw new Error("Dialog trigger has no matching dialog");
+		dialog.showModal();
 	});
 })();
 

@@ -178,6 +178,35 @@ func TestShellForAdmin(t *testing.T) {
 	}
 }
 
+func TestDashboardShowsSafeComponentPreview(t *testing.T) {
+	for _, tc := range []struct {
+		accept string
+		want   []string
+	}{
+		{"de", []string{"UI-Komponenten", "führen keine Bewässerungsaktionen aus", "Dialog öffnen", "aria-describedby=\"design-field-hint\""}},
+		{"en", []string{"UI components", "do not perform irrigation actions", "Open dialog", "aria-describedby=\"design-field-hint\""}},
+	} {
+		res := get(t, newHandler("", fixed{admin}), "/", "Accept-Language", tc.accept)
+		if res.code != http.StatusOK {
+			t.Fatalf("dashboard (%s): %d", tc.accept, res.code)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(res.body, want) {
+				t.Errorf("dashboard (%s): missing %q", tc.accept, want)
+			}
+		}
+		for _, want := range []string{
+			`<button class="button button-primary" type="button" disabled>`,
+			`<dialog class="dialog" id="design-preview-dialog" aria-labelledby="design-preview-dialog-title">`,
+			`<form method="dialog" class="dialog-actions">`,
+		} {
+			if !strings.Contains(res.body, want) {
+				t.Errorf("dashboard (%s): missing safe component markup %q", tc.accept, want)
+			}
+		}
+	}
+}
+
 // irrigation-users see no admin entries and get 403 on admin pages without
 // any of their content (11.10).
 func TestUserRole(t *testing.T) {
