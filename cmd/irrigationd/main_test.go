@@ -71,6 +71,7 @@ func TestServe(t *testing.T) {
 		"IRRIGATION_DB_PATH":     filepath.Join(dir, "irrigation.db"),
 		"IRRIGATION_CONFIG_FILE": filepath.Join(dir, "config.json"),
 		"IRRIGATION_WS_PORT":     freePort(t),
+		"IRRIGATION_TIMEZONE":    "Pacific/Auckland",
 	}
 	getenv := func(k string) string { return env[k] }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -101,6 +102,20 @@ func TestServe(t *testing.T) {
 
 	if err := healthcheck(healthURL(addr), 3*time.Second); err != nil {
 		t.Errorf("healthcheck: %v", err)
+	}
+
+	resp, err = http.Get("http://" + addr + "/api/scheduler/timezones")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var zones map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&zones); err != nil {
+		t.Error(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || len(zones) != 3 || zones["success"] != true ||
+		zones["weekly_schedules"] != env["IRRIGATION_TIMEZONE"] || zones["daily_check"] != env["IRRIGATION_TIMEZONE"] {
+		t.Errorf("scheduler timezones %d %v", resp.StatusCode, zones)
 	}
 
 	resp, err = http.Get("http://" + addr + "/api/logs?lines=50")

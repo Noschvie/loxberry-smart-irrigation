@@ -44,6 +44,39 @@ http://localhost:8030/api
 - `PUT /schedules/:id` - Update schedule
 - `DELETE /schedules/:id` - Delete schedule
 
+### Scheduler Timezones (Go backend, BE-10)
+
+`GET /scheduler/timezones` is an additive, read-only endpoint:
+
+```json
+{
+  "success": true,
+  "weekly_schedules": "Europe/Vienna",
+  "daily_check": "Europe/Vienna"
+}
+```
+
+The two fields independently report the scheduler's effective IANA time zones,
+including when schedules or the daily check are disabled. An unknown or
+unresolvable identifier is explicitly `null`, never omitted or replaced with a
+browser/server zone or an offset. `success` confirms only retrieval of metadata.
+The frozen Node backend does not provide this endpoint (404); clients must treat
+that as unavailable metadata, not assume a time zone.
+
+The Go backend already uses `IRRIGATION_TIMEZONE` for both fields (E-08,
+default `Europe/Vienna`). This endpoint does not change that configuration or
+the existing DST rules: in Vienna a missing 02:30 becomes 03:30 and a repeated
+02:30 is due only at its first occurrence. See [GO-BACKEND.md](GO-BACKEND.md).
+An IANA identifier describes summer and winter offsets; a current offset alone
+cannot describe a future date.
+
+Clients must interpret schedule times and weekdays in `weekly_schedules` and
+daily-check times in `daily_check`, not implicitly in browser local time.
+Any derived display is only a **planned check/trigger**, never a confirmed
+irrigation run. Weather, winter lock, seasonal factors, missing execution and
+errors can prevent watering. No next-run timestamp or execution status is
+returned. Existing schedule and daily-check responses remain unchanged.
+
 ### Backup
 - `POST /backup/export` - Export data
 - `POST /backup/import` - Import data

@@ -419,7 +419,12 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
   Zeitraum. `daily` und die wetterbedingte Sperre bleiben unveraendert.
   Einzelheiten und Begruendungen in [GO-BACKEND.md](GO-BACKEND.md),
   "Regenwahrscheinlichkeiten im Detail".
-- Effektive Zeitzonen fuer Wochenzeitplaene und Daily-Check lesbar machen (BE-10).
+- Effektive Zeitzonen fuer Wochenzeitplaene und Daily-Check lesbar machen
+  (BE-10). Umgesetzt: `GET /api/scheduler/timezones` mit getrennten
+  `weekly_schedules`/`daily_check` (IANA-Kennung oder `null`), ohne
+  Laufzusage oder Aenderung der bestehenden E-08-/DST-Regeln aus 5.6.
+  Tests decken getrennte/unbekannte Zonen, Server-/Browserzeit, Sommer-/
+  Winterzeit und unveraenderte Jobs/Termine nach dem Abruf ab.
 - Laufstatus und Ergebnis aus der Laufregistrierung des Ablaufsteuerers
   bereitstellen, in SQLite gespeichert und nach WebSocket-Reconnect und
   Neustart abrufbar (BE-11, E-09).

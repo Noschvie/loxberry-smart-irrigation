@@ -94,6 +94,11 @@ type Options struct {
 	Weather  *weather.Service
 	WSPort   int
 	Location *time.Location // time zone of the current month (E-08)
+	// ScheduleLocation and DailyCheckLocation are the locations actually
+	// used by the scheduler (BE-10). Nil means unknown, not Location or
+	// the HTTP server's local time zone.
+	ScheduleLocation   *time.Location
+	DailyCheckLocation *time.Location
 	// MaxRequestBytes limits request bodies.
 	MaxRequestBytes int64
 	// TasmotaFeedback delivers device answers to POST /api/tasmota/test;
@@ -154,6 +159,7 @@ func NewHandler(o Options) http.Handler {
 func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/config/ws-port", s.wsPort)
+	mux.HandleFunc("GET /api/scheduler/timezones", s.schedulerTimezones)
 	mux.HandleFunc("GET /api/logs", s.logs)
 
 	mux.HandleFunc("GET /api/zones", s.zones)

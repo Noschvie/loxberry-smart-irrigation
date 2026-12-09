@@ -5,7 +5,29 @@ package conformance
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestSchedulerTimezones(t *testing.T) {
+	e := setup(t)
+	if e.Backend == BackendNode {
+		t.Skip("BE-10 timezone read access is additive in Go; Node is frozen")
+	}
+	o := e.Call(t, "GET /scheduler/timezones", nil).Expect(t, 200).JSONContent(t).Object(t).Equal(t, "success", true)
+	o.Kinds(t, "weekly_schedules", "string|null", "daily_check", "string|null")
+	if len(o.Raw()) != 3 {
+		t.Errorf("timezone metadata must not claim a next run or confirmation: %v", o.Raw())
+	}
+	for _, key := range []string{"weekly_schedules", "daily_check"} {
+		if name, ok := o.Raw()[key].(string); ok {
+			if name == "" || name == "Local" {
+				t.Errorf("%s is not an explicit IANA identifier: %q", key, name)
+			} else if _, err := time.LoadLocation(name); err != nil {
+				t.Errorf("%s: %v", key, err)
+			}
+		}
+	}
+}
 
 func TestSettingsConfig(t *testing.T) {
 	e := setup(t)

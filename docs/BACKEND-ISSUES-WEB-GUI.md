@@ -328,6 +328,15 @@ Browser-/Serverzeitzone falsch darstellen.
   der Metadaten geaendert. Eine Vereinheitlichung der Zeitzonen oder
   DST-Ausfuehrungsregeln erfordert eine gesonderte Entscheidung.
 
+**Umsetzung im Go-Backend:** `GET /api/scheduler/timezones` liefert
+`weekly_schedules` und `daily_check` getrennt als IANA-Kennung oder explizit
+`null`. Beide verwenden bereits gemaess E-08 `IRRIGATION_TIMEZONE`;
+der Lesezugriff aendert weder diese Entscheidung noch die in Schritt 5.6
+beschlossenen DST-Regeln. Er liefert keine Laufbestaetigung.
+Vertrag und Grenzfaelle stehen in [API.md](API.md), die Umsetzung und
+zugehoerigen Tests in [GO-BACKEND.md](GO-BACKEND.md), Abschnitt Scheduler.
+Die eingefrorene Node-Version bleibt unveraendert.
+
 **Belege:** [constants.js](../src/config/constants.js),
 [scheduler.js](../src/services/scheduler.js).
 

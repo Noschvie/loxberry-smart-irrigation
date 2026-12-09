@@ -24,6 +24,34 @@ const (
 	msgScheduleNotFound = "Zeitplan nicht gefunden"
 )
 
+func (s *server) schedulerTimezones(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, struct {
+		Success         bool    `json:"success"`
+		WeeklySchedules *string `json:"weekly_schedules"`
+		DailyCheck      *string `json:"daily_check"`
+	}{
+		Success:         true,
+		WeeklySchedules: schedulerTimezone(s.ScheduleLocation),
+		DailyCheck:      schedulerTimezone(s.DailyCheckLocation),
+	})
+}
+
+// schedulerTimezone never guesses an IANA identifier from a local zone
+// abbreviation or a UTC offset, neither of which describes DST rules.
+func schedulerTimezone(loc *time.Location) *string {
+	if loc == nil {
+		return nil
+	}
+	name := loc.String()
+	if name == "" || name == "Local" {
+		return nil
+	}
+	if _, err := time.LoadLocation(name); err != nil {
+		return nil
+	}
+	return &name
+}
+
 // withMoistureStatus adds moisture_status to a zone row (BE-05): valid,
 // missing, stale or invalid. moisture stays as stored for old clients.
 func (s *server) withMoistureStatus(row *store.Row) {

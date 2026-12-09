@@ -222,7 +222,12 @@ IRRIGATION_TEST_TIMING=1 \
 [`check.py`](../openapi/check.py) prueft, dass `openapi.yaml` gueltig ist,
 vergleicht die Operationen mit den Routen des Node-Backends und validiert
 jede aufgezeichnete Antwort gegen das Dokument. `--require-all` verlangt,
-dass jede der 56 Operationen (45 Pfade) mindestens einmal aufgezeichnet wurde.
+dass jede fuer das jeweilige Backend dokumentierte Operation mindestens
+einmal aufgezeichnet wurde: Node 56 Operationen (45 Pfade), Go zusaetzlich
+`GET /scheduler/timezones` (BE-10). Additive Go-Endpunkte tragen in OpenAPI
+`x-backends: [go]` und werden weder als Node-Routen noch als fehlende
+Node-Aufzeichnungen verlangt. Ohne Erweiterung gilt eine Operation fuer
+beide Backends.
 
 Das Dokument ist mit dem Node-Backend abgeglichen (Node-Pfade gelten, siehe
 [`docs/API-ABWEICHUNGEN.md`](../../docs/API-ABWEICHUNGEN.md)); die Liste
