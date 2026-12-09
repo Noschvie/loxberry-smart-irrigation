@@ -193,7 +193,7 @@ Schritt 4 (#51). S01, S04 und S05 werden insgesamt in Schritt 11 abgenommen.
 
 ### 4.4 REST- und WebSocket-Anbindung
 
-**Stand: in Arbeit (#51).** Festlegungen O-23 bis O-25 in
+**Stand: in Arbeit (#51).** Festlegungen O-23 bis O-25, vom Product Owner am 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Einzelheiten in [VIEWER.md](VIEWER.md#backend-anbindung). REST unter
 `BASE_PATH/api/` und WebSocket unter `BASE_PATH/ws` werden nur mit Sitzung,

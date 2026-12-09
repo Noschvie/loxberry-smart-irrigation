@@ -143,7 +143,7 @@ Keycloak-Client einrichten (Realm aus `IRRIGATION_OIDC_ISSUER_URL`):
 
 ## Backend-Anbindung
 
-Schritt 4 (#51), Festlegungen O-23 bis O-25 in
+Schritt 4 (#51), vom Product Owner am 2026-12-09 bestaetigte Festlegungen O-23 bis O-25 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen).
 Der Browser spricht nur mit dem Viewer; die Backend-Ports muss er nicht
 kennen.
