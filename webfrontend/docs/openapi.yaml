@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: LoxBerry Smart Irrigation API
+  title: Smart Irrigation Service API
   description: |
-    REST API für das LoxBerry Smart Irrigation System mit Loxone-Integration, MQTT-Support und Wettersteuerung.
+    REST API des Smart Irrigation Service mit Loxone-Integration, MQTT-Support und Wettersteuerung.
     
     ## Funktionen
     - 🌿 Bewässerungszonen-Steuerung
@@ -18,7 +18,7 @@ info:
   version: 2.0.0
   contact:
     name: Smart Irrigation
-    url: https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation
+    url: https://github.com/Noschvie/smart-irrigation-service
   license:
     name: MIT
     url: https://opensource.org/licenses/MIT

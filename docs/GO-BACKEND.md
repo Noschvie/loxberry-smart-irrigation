@@ -6,19 +6,19 @@ REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
 bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
 Node-Image zurueckwechseln kann.
 
-Stand: Schritt 7 ([#19](https://github.com/Noschvie/loxberry-smart-irrigation/issues/19)),
+Stand: Schritt 7 ([#19](https://github.com/Noschvie/smart-irrigation-service/issues/19)),
 restliche Routen, auf Schritt 6
-([#18](https://github.com/Noschvie/loxberry-smart-irrigation/issues/18),
+([#18](https://github.com/Noschvie/smart-irrigation-service/issues/18),
 Scheduler, Wetter, MQTT und WebSocket), Schritt 5
-([#17](https://github.com/Noschvie/loxberry-smart-irrigation/issues/17),
+([#17](https://github.com/Noschvie/smart-irrigation-service/issues/17),
 Zonen, Sequenzen und Fachlogik), Schritt 4
-([#16](https://github.com/Noschvie/loxberry-smart-irrigation/issues/16),
+([#16](https://github.com/Noschvie/smart-irrigation-service/issues/16),
 Ablaufsteuerung und Aktoren) und Schritt 3
-([#15](https://github.com/Noschvie/loxberry-smart-irrigation/issues/15),
+([#15](https://github.com/Noschvie/smart-irrigation-service/issues/15),
 Grundgeruest, Konfiguration und Persistenz). Das Go-Backend bedient alle
 45 Pfade (56 Operationen) aus `openapi.yaml` sowie die statischen Seiten
 des Node-Backends und besteht die gesamte API-Konformitaetssuite.
-Schritt 9 ([#20](https://github.com/Noschvie/loxberry-smart-irrigation/issues/20))
+Schritt 9 ([#20](https://github.com/Noschvie/smart-irrigation-service/issues/20))
 liefert Umstellung und Rueckfall: `docker-compose.yml` startet das
 Go-Backend auf den Verzeichnissen der Node-Installation,
 `docker-compose.node.yml` den Rueckfall, ein Umstellungstest in CI prueft
@@ -70,7 +70,7 @@ Das `Dockerfile` baut nach PMSS-Muster (`golang:1.27-trixie`,
 `debian:trixie-slim`, `CGO_ENABLED=0`, Benutzer 10001, `HEALTHCHECK` ueber
 `irrigationd healthcheck`) fuer `linux/amd64` und `linux/arm64`. Das
 Root-Dateisystem kann read-only sein. Veroeffentlicht wird es als
-`ghcr.io/noschvie/loxberry-smart-irrigation` (`edge` aus `development`,
+`ghcr.io/noschvie/smart-irrigation-service` (`edge` aus `development`,
 `YYYY.MM.DD` (Git-Tag `vYYYY.MM.DD`) bei Releases, siehe [RELEASE.md](RELEASE.md)); Node-Images
 veroeffentlicht GitHub nicht mehr, `Dockerfile.node` dient nur den
 API-Konformitaetstests.
@@ -78,7 +78,7 @@ API-Konformitaetstests.
 ```yaml
 services:
   irrigationd:
-    image: ghcr.io/noschvie/loxberry-smart-irrigation:edge
+    image: ghcr.io/noschvie/smart-irrigation-service:edge
     read_only: true
     environment:
       TZ: Europe/Vienna

@@ -54,7 +54,7 @@ docker compose up -d
 ```
 
 `docker-compose.yml` starts the image
-`ghcr.io/noschvie/loxberry-smart-irrigation:latest`. To pin a release, set
+`ghcr.io/noschvie/smart-irrigation-service:latest`. To pin a release, set
 `IRRIGATION_IMAGE_TAG` in a `.env` next to it, e.g.
 `IRRIGATION_IMAGE_TAG=2026.12.09`. Releases are date versions
 (`vYYYY.MM.DD`), see [docs/RELEASE.md](docs/RELEASE.md). Operating parameters
@@ -314,7 +314,7 @@ Tasmota/              Berry scripts for the Tasmota controller
 
 ## Support
 
-- **GitHub Issues:** https://github.com/Noschvie/loxberry-smart-irrigation/issues
+- **GitHub Issues:** https://github.com/Noschvie/smart-irrigation-service/issues
 - **Documentation:** See `/help.html` in web app
 
 ## Changelog
@@ -357,10 +357,10 @@ Developed by Noschvie
 ### Quick Start with Docker Compose
 ```bash
 # Clone repository
-git clone https://gitea.suedtirolerstrasse.duckdns.org/noschvie/loxberry-smart-irrigation.git
-cd loxberry-smart-irrigation
+git clone https://github.com/Noschvie/smart-irrigation-service.git
+cd smart-irrigation-service
 
-# Start the Go backend (image ghcr.io/noschvie/loxberry-smart-irrigation)
+# Start the Go backend (image ghcr.io/noschvie/smart-irrigation-service)
 docker compose up -d
 ```
 

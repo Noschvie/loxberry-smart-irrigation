@@ -46,7 +46,7 @@ services:
         condition: service_healthy
 
   irrigationd:
-    image: ghcr.io/noschvie/loxberry-smart-irrigation:${IRRIGATION_IMAGE_TAG:-edge}
+    image: ghcr.io/noschvie/smart-irrigation-service:${IRRIGATION_IMAGE_TAG:-edge}
     restart: unless-stopped
     environment:
       TZ: Europe/Vienna

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
 )
 
 func TestZoneErrorEvent(t *testing.T) {

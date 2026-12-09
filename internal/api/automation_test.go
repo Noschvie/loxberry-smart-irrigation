@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator/actuatortest"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator/actuatortest"
 )
 
 func TestZoneUpdate(t *testing.T) {

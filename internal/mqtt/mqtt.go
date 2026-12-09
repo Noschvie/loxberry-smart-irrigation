@@ -36,9 +36,9 @@ import (
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
 )
 
 // Message is a received MQTT message.

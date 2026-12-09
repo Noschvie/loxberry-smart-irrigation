@@ -15,8 +15,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/store"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // Pauses between two zones, as in the Node backend.

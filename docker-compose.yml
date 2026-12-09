@@ -17,7 +17,7 @@
 services:
   smartirrigation:
     container_name: smart-irrigation
-    image: ghcr.io/noschvie/loxberry-smart-irrigation:${IRRIGATION_IMAGE_TAG:-latest}
+    image: ghcr.io/noschvie/smart-irrigation-service:${IRRIGATION_IMAGE_TAG:-latest}
     restart: unless-stopped
     read_only: true
     environment:

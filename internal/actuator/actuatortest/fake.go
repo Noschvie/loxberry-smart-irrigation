@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/actuator"
+	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
 )
 
 // Call is one command.

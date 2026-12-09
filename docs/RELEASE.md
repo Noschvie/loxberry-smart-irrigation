@@ -6,7 +6,7 @@ API-Konformitaetstests.
 
 ## Images (`.github/workflows/release.yml`)
 
-| Ausloeser | Images in `ghcr.io/noschvie/loxberry-smart-irrigation` |
+| Ausloeser | Images in `ghcr.io/noschvie/smart-irrigation-service` |
 |---|---|
 | Push auf `development` | `edge`, `sha-<commit>`, `development` |
 | manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `YYYY.MM.DD` (ohne `v`, z. B. `2026.12.09`), `latest`; vorher CHANGELOG-Commit auf `development`, dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
@@ -77,7 +77,7 @@ loest das geplante SemVer `v4.0.0` ab):
 | Wo | mit oder ohne `v` | Beispiel |
 |---|---|---|
 | Git-Tag, GitHub-Release, CHANGELOG-Ueberschrift | mit `v` | `v2026.12.09` |
-| Image-Tag, `org.opencontainers.image.version`, `irrigationd version` (per `-ldflags -X main.version`) | ohne `v` | `ghcr.io/noschvie/loxberry-smart-irrigation:2026.12.09` |
+| Image-Tag, `org.opencontainers.image.version`, `irrigationd version` (per `-ldflags -X main.version`) | ohne `v` | `ghcr.io/noschvie/smart-irrigation-service:2026.12.09` |
 
 - Wie in `phylax-syslog-service` und `semantic-knx-gateway` (dort per
   `docker/metadata-action` `type=match`, Gruppe ohne `v`; festgelegt
@@ -94,6 +94,18 @@ loest das geplante SemVer `v4.0.0` ab):
   mit `type=semver` wuerde sie ablehnen und wird hier nicht verwendet.
 - Das eingefrorene Node-Backend behaelt seine Version 3.0.0 in
   `package.json`.
+
+## Image-Name
+
+Seit der Umbenennung des Repositorys in `smart-irrigation-service`
+(2026-12-09) heisst das Image `ghcr.io/noschvie/smart-irrigation-service`.
+GitHub benennt Container-Pakete beim Umbenennen nicht mit um: das alte Paket
+`ghcr.io/noschvie/loxberry-smart-irrigation` bleibt mit seinen bisherigen
+Images bestehen, erhaelt aber keine neuen mehr und kann nach der Umstellung
+aller Installationen geloescht werden. Das neue Paket entsteht beim ersten
+Push des Workflows; seine Sichtbarkeit (oeffentlich/privat) und die
+Verknuepfung mit dem Repository sind danach in den Paket-Einstellungen zu
+pruefen.
 
 ## Wartung
 

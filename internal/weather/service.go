@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/appconfig"
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
 )
 
 // Durations of the Node backend.

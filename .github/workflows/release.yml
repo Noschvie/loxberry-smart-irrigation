@@ -59,7 +59,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/noschvie/loxberry-smart-irrigation
+  IMAGE: ghcr.io/noschvie/smart-irrigation-service
 
 jobs:
   targets:
@@ -209,7 +209,7 @@ jobs:
             VERSION=${{ matrix.version }}
           tags: ${{ matrix.tags }}
           labels: |
-            org.opencontainers.image.title=loxberry-smart-irrigation
+            org.opencontainers.image.title=smart-irrigation-service
             org.opencontainers.image.description=Smart irrigation control for Loxone, Tasmota and MQTT (Go backend irrigationd)
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.licenses=AGPL-3.0-or-later

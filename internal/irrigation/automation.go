@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/control"
-	"github.com/Noschvie/loxberry-smart-irrigation/internal/weather"
+	"github.com/Noschvie/smart-irrigation-service/internal/control"
+	"github.com/Noschvie/smart-irrigation-service/internal/weather"
 )
 
 // Weather is the weather check of the automations; *weather.Service
