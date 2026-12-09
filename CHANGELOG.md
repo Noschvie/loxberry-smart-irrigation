@@ -12,7 +12,8 @@ backend) used [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Grundgeruest des neuen Viewers `cmd/viewer` (Schritt 2 des Web-GUI-Plans, `docs/VIEWER.md`): Konfiguration ueber `IRRIGATION_*` mit Pruefung beim Start (ohne Keycloak-Konfiguration kein Start), Betrieb im Root und unter `IRRIGATION_BASE_PATH`, `/healthz`, App-Shell mit Navigationsgruppen und Benutzermenue (Darstellung, Sprache, Abmelden), Deutsch und Englisch mit Sprachdateien, Rollen `irrigation-users`/`irrigation-admins` als Grundlage, `Dockerfile.viewer` mit CI-Pruefung fuer amd64 und arm64. Noch ohne Anmeldung: bis Schritt 3 gibt der Viewer keine Inhalte frei; das Image wird noch nicht veroeffentlicht.
+- Grundgeruest des neuen Viewers `cmd/viewer` (Schritt 2 des Web-GUI-Plans, `docs/VIEWER.md`): Konfiguration ueber `IRRIGATION_*` mit Pruefung beim Start (ohne Keycloak-Konfiguration kein Start), Betrieb im Root und unter `IRRIGATION_BASE_PATH`, `/healthz`, App-Shell mit Navigationsgruppen und Benutzermenue (Darstellung, Sprache, Abmelden), Deutsch und Englisch mit Sprachdateien, Rollen `irrigation-users`/`irrigation-admins` als Grundlage, `Dockerfile.viewer` mit CI-Pruefung fuer amd64 und arm64. Das Image wird noch nicht veroeffentlicht.
+- Keycloak-Anmeldung im Viewer (Schritt 3 des Web-GUI-Plans, #50, `docs/VIEWER.md` "Anmeldung und Sitzungen"): Authorization-Code-Flow mit vertraulichem Client, `state`, `nonce` und PKCE; serverseitige Sitzungen (hoechstens 48 h, Token-Erneuerung, Ende bei fehlgeschlagener Erneuerung); Client-Rollen aus dem ID-Token; CSRF-geschuetztes Abmelden mit Keycloak-Logout; Fehlerseite "Anmeldung fehlgeschlagen" in Deutsch und Englisch. Festlegungen O-18 bis O-22 in `docs/WEB-GUI-SPEZIFIKATION.md` 11.7. Sitzungen liegen nur im Speicher: nach einem Neustart des Viewers ist eine erneute Anmeldung noetig.
 
 ## [v2026.12.09] - 2026-12-09
 

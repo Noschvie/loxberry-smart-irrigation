@@ -36,3 +36,17 @@ templ ErrorPage(meta PageMeta, title, text string) {
 		</section>
 	}
 }
+
+templ SignInErrorPage(meta PageMeta, title, text, retryText string) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div>
+				<h1>{ title }</h1>
+			</div>
+		</div>
+		<section class="panel" role="alert">
+			<p>{ text }</p>
+			<p><a href={ appURL(ctx, "/auth/login") }>{ retryText }</a></p>
+		</section>
+	}
+}

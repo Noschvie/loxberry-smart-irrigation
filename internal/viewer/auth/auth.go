@@ -5,11 +5,9 @@
 // Package auth defines who uses the viewer: the identity of a signed-in user
 // and the two GUI roles (docs/WEB-GUI-SPEZIFIKATION.md, 11.10).
 //
-// The Keycloak sign-in itself (authorization code flow, server-side
-// session, 48 h limit, CSRF, RP-initiated logout) follows in step 3 of
-// docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md. Until then the viewer runs with
-// Pending, which identifies nobody: every page answers with a notice and no
-// content is released (fail closed, specification 11.9).
+// Keycloak sign-in, server-side sessions, CSRF and RP-initiated logout are
+// implemented by OIDCManager. Pending remains useful for tests and for
+// fail-closed construction.
 package auth
 
 import (
@@ -114,7 +112,15 @@ type Authenticator interface {
 	Identify(r *http.Request) (*Identity, error)
 }
 
-// Pending is the authenticator of the skeleton: it identifies nobody.
+// SignInHandlers are the browser-facing OIDC routes.
+type SignInHandlers interface {
+	Login(http.ResponseWriter, *http.Request)
+	Callback(http.ResponseWriter, *http.Request)
+	Logout(http.ResponseWriter, *http.Request)
+	FormActionOrigin() string
+}
+
+// Pending identifies nobody and fails closed.
 type Pending struct{}
 
 // Identify always fails with ErrSignInUnavailable.

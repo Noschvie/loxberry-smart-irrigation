@@ -70,13 +70,25 @@ func run() error {
 		return fmt.Errorf("invalid configuration: %w", err)
 	}
 	level.Set(cfg.LogLevel)
+	oidcManager, err := auth.NewOIDCManager(context.Background(), auth.OIDCConfig{
+		IssuerURL:    cfg.OIDC.IssuerURL,
+		InternalURL:  cfg.OIDC.InternalURL,
+		ClientID:     cfg.OIDC.ClientID,
+		ClientSecret: cfg.OIDC.ClientSecret,
+		CallbackURL:  cfg.OIDC.CallbackURL,
+		BasePath:     cfg.BasePath,
+		CookieSecure: cfg.OIDC.CookieSecure,
+	})
+	if err != nil {
+		return fmt.Errorf("initialize Keycloak sign-in: %w", err)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	handler := web.NewHandler(web.Dependencies{
-		// Keycloak sign-in follows in plan step 3; until then no content.
-		Auth:         auth.Pending{},
+		Auth:         oidcManager,
+		SignIn:       oidcManager,
 		BasePath:     cfg.BasePath,
 		CookieSecure: cfg.OIDC.CookieSecure,
 		Version:      version,
@@ -96,7 +108,7 @@ func run() error {
 		logger.Info("Smart Irrigation Viewer started",
 			"version", version, "addr", cfg.ListenAddr, "basePath", cfg.BasePath,
 			"backend", cfg.BackendURL, "backendWS", cfg.BackendWSURL, "oidc", cfg.OIDC.String(),
-			"signIn", "pending (plan step 3): no content is released")
+			"signIn", "Keycloak OIDC")
 		errs <- server.ListenAndServe()
 	}()
 
