@@ -152,6 +152,34 @@ func (f statusFanout) ZoneStatus(ctx context.Context, z actuator.Zone, on bool, 
 	}))
 }
 
+// ZoneReported passes a state reported by the device to MQTT. The
+// WebSocket clients get it from the inbound handler (tasmota_feedback).
+func (f statusFanout) ZoneReported(ctx context.Context, z actuator.Zone, on bool) {
+	f.mq.ZoneReported(ctx, z, on)
+}
+
+// zoneErrorEvent is the WebSocket event of a failed valve command (BE-02).
+func zoneErrorEvent(f control.Failure) map[string]any {
+	d := map[string]any{
+		"zone_id":        f.ZoneID,
+		"zone_name":      f.ZoneName,
+		"phase":          f.Phase,
+		"error":          f.Err.Error(),
+		"trigger_type":   f.Trigger.Type,
+		"trigger_source": f.Trigger.Source,
+		"timestamp":      f.At.UTC().Format("2006-01-02T15:04:05.000Z"),
+	}
+	if f.RunID != "" {
+		d["run_id"] = f.RunID
+		d["run_kind"] = string(f.Kind)
+	}
+	if f.Phase == control.PhaseInterlock {
+		d["blocking_zone_id"] = f.BlockingZoneID
+		d["blocking_zone_name"] = f.BlockingZoneName
+	}
+	return ws.ZoneError(d)
+}
+
 // manualMinutes is the duration of a start by MQTT command, as in the
 // Node backend.
 const manualMinutes = 10

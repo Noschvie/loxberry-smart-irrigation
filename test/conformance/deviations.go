@@ -48,6 +48,42 @@ var deviations = []Deviation{
 		Backends: []string{BackendNode},
 	},
 	{
+		ID: "BE-02-STOP-FAIL", Issue: "BE-02 (#2), E-03",
+		Summary:  "Loxone answers HTTP 500 to the stop: 200 success:true, the zone is stored as inactive",
+		Target:   "HTTP 502 with success:false; stored state kept, valve_state uncertain",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-02-INTERLOCK", Issue: "BE-02 (#2)",
+		Summary:  "the running zone cannot be switched off: the new zone still starts (200) and the old one is stored as inactive",
+		Target:   "HTTP 502 with the interlock error; the new zone does not start, the old one stays active and uncertain",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-02-TASMOTA-STUCK", Issue: "BE-02 (#2), E-03",
+		Summary:  "Tasmota reports the old state after ON: 200 success:true (any report counts as success)",
+		Target:   "HTTP 502 with success:false; the zone stays inactive",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-02-MQTT-NOT-CONNECTED", Issue: "BE-02 (#2), E-03",
+		Summary:  "generic MQTT zone while MQTT is disconnected: nothing is published, 200 success:true",
+		Target:   "HTTP 502 with success:false; the zone stays inactive",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-02-STOP-ALL-FAIL", Issue: "BE-02 (#2)",
+		Summary:  "stop-all while Loxone answers HTTP 500: 200 success:true, the failure is not reported",
+		Target:   "HTTP 502 with success:false and failed_zones",
+		Backends: []string{BackendNode},
+	},
+	{
+		ID: "BE-02-WS-ZONE-ERROR", Issue: "BE-02 (#2)",
+		Summary:  "failed valve commands are not sent to WebSocket clients",
+		Target:   "zone_error event with zone, phase, error and run",
+		Backends: []string{BackendNode},
+	},
+	{
 		ID: "NEW-01-TASMOTA-SUBSCRIBE", Issue: "new finding, no BE item yet",
 		Summary:  "Tasmota feedback topics are subscribed only for devices known at MQTT connect; a device added later gets no feedback until the MQTT connection restarts",
 		Target:   "feedback of a new Tasmota device is processed immediately",

@@ -165,9 +165,43 @@ func (e *SwitchError) Error() string {
 
 func (e *SwitchError) Unwrap() error { return e.Err }
 
-// StatusPublisher publishes the zone status (MQTT status topics).
+// StatusPublisher publishes the zone status (MQTT status topics,
+// WebSocket). It is only told a state that is known: a delivered command
+// to a device without feedback, a confirmed command or a device report,
+// never an unconfirmed command (BE-02).
 type StatusPublisher interface {
+	// ZoneStatus reports a zone switched by the controller.
 	ZoneStatus(ctx context.Context, z actuator.Zone, on bool, t Trigger, minutes int64)
+	// ZoneReported reports a state reported by the device itself
+	// (Tasmota), also one that arrives after the command timed out.
+	ZoneReported(ctx context.Context, z actuator.Zone, on bool)
+}
+
+// Phases of a failed valve command.
+const (
+	PhaseStart     = "start"     // switching the zone on failed
+	PhaseStop      = "stop"      // switching the zone off failed or was not confirmed
+	PhaseInterlock = "interlock" // another zone could not be switched off before the start
+)
+
+// Failure is a failed valve command, reported to Options.OnFailure so that
+// clients learn of failures that no API caller sees, such as those of
+// sequences, schedules and automations (BE-02).
+type Failure struct {
+	ZoneID   int64
+	ZoneName string
+	Phase    string
+	// BlockingZoneID and BlockingZoneName name the zone that could not be
+	// switched off (PhaseInterlock only).
+	BlockingZoneID   int64
+	BlockingZoneName string
+	// RunID and Kind name the run of the command; empty for a stop
+	// requested by a caller (zone stop, stop-all).
+	RunID   string
+	Kind    Kind
+	Trigger Trigger
+	Err     error
+	At      time.Time
 }
 
 // Options of the controller.
@@ -177,6 +211,10 @@ type Options struct {
 	Clock     clock.Clock     // nil: clock.Real
 	Logger    *slog.Logger    // nil: discard
 	Status    StatusPublisher // nil: none
+	// OnFailure, if set, is called for every failed valve command and for
+	// an unconfirmed switch-off at the end of a step. It is called while
+	// valve commands are serialised and must not block.
+	OnFailure func(Failure)
 	// SwitchTimeout limits one valve command (default 15s).
 	SwitchTimeout time.Duration
 	// KeepFinished is the number of finished runs kept for Runs (default 50).
@@ -534,6 +572,9 @@ func (c *Controller) switchOn(r *run, i int) (actuator.Result, <-chan struct{}, 
 			serr := &SwitchError{ZoneID: other.ID, ZoneName: other.Name, Interlock: true, Err: err}
 			c.log.Error("interlock failed, zone not started", "zone", z.ID, "open_zone", other.ID, "error", err)
 			c.setStep(r, i, StepFailed, "", serr)
+			f := c.runFailure(r, z, PhaseInterlock, r.spec.Start, serr)
+			f.BlockingZoneID, f.BlockingZoneName = other.ID, other.Name
+			c.fail(f)
 			return actuator.Result{}, nil, serr
 		}
 	}
@@ -547,6 +588,7 @@ func (c *Controller) switchOn(r *run, i int) (actuator.Result, <-chan struct{}, 
 			c.log.Error("switching off after failed start failed; valve state unknown", "zone", z.ID, "error", offErr)
 		}
 		c.setStep(r, i, StepFailed, "", serr)
+		c.fail(c.runFailure(r, z, PhaseStart, r.spec.Start, serr))
 		return actuator.Result{}, nil, serr
 	}
 
@@ -569,7 +611,7 @@ func (c *Controller) switchOn(r *run, i int) (actuator.Result, <-chan struct{}, 
 		ZoneID: z.ID, ZoneName: z.Name, Start: true, TriggerType: r.spec.Start.Type,
 		TriggerSource: r.spec.Start.Source, ControlMethod: z.Method, Duration: minutes,
 	}))
-	if c.o.Status != nil {
+	if c.o.Status != nil && res.Feedback != actuator.Unconfirmed {
 		c.o.Status.ZoneStatus(ctx, z, true, r.spec.Start, minutes)
 	}
 	c.log.Info("zone on", "zone", z.ID, "name", z.Name, "method", z.Method, "run", r.status.ID,
@@ -600,6 +642,20 @@ func (c *Controller) openValves(except int64) []actuator.Zone {
 	}
 	slices.SortFunc(out, func(a, b actuator.Zone) int { return int(a.ID - b.ID) })
 	return out
+}
+
+// fail reports f to Options.OnFailure.
+func (c *Controller) fail(f Failure) {
+	if c.o.OnFailure == nil {
+		return
+	}
+	f.At = c.clk.Now()
+	c.o.OnFailure(f)
+}
+
+// runFailure is a failure of a command of run r.
+func (c *Controller) runFailure(r *run, z actuator.Zone, phase string, t Trigger, err error) Failure {
+	return Failure{ZoneID: z.ID, ZoneName: z.Name, Phase: phase, RunID: r.status.ID, Kind: r.spec.Kind, Trigger: t, Err: err}
 }
 
 func (c *Controller) dbErr(op string, zone int64, err error) {
@@ -643,7 +699,7 @@ func (c *Controller) switchOffLocked(z actuator.Zone, t Trigger) (actuator.Resul
 	c.dbErr("write history", z.ID, c.o.Store.WriteHistory(ctx, store.HistoryEntry{
 		ZoneID: z.ID, ZoneName: z.Name, TriggerType: t.Type, TriggerSource: t.Source, ControlMethod: z.Method,
 	}))
-	if c.o.Status != nil {
+	if c.o.Status != nil && res.Feedback != actuator.Unconfirmed {
 		c.o.Status.ZoneStatus(ctx, z, false, t, 0)
 	}
 	c.log.Info("zone off", "zone", z.ID, "name", z.Name, "method", z.Method, "trigger", t.Source,
@@ -672,10 +728,11 @@ func (c *Controller) switchOffOwned(r *run, i int) {
 	}
 	res, err := c.switchOffLocked(z, r.spec.Stop)
 	if err == nil && res.Feedback == actuator.Unconfirmed {
-		err = ErrUnconfirmedOff
+		err = &SwitchError{ZoneID: z.ID, ZoneName: z.Name, Err: ErrUnconfirmedOff}
 	}
 	if err != nil {
 		c.setStep(r, i, StepFailed, "", err)
+		c.fail(c.runFailure(r, z, PhaseStop, r.spec.Stop, err))
 		return
 	}
 	c.setStep(r, i, StepDone, "", nil)
@@ -705,7 +762,11 @@ func (c *Controller) StopZone(ctx context.Context, zoneID int64, t Trigger) (act
 	default:
 		return actuator.Result{}, ErrZoneNotFound
 	}
-	return c.switchOffLocked(z, t)
+	res, err := c.switchOffLocked(z, t)
+	if err != nil {
+		c.fail(Failure{ZoneID: z.ID, ZoneName: z.Name, Phase: PhaseStop, Trigger: t, Err: err})
+	}
+	return res, err
 }
 
 func (c *Controller) cancelOwner(zoneID int64) {
@@ -784,6 +845,7 @@ func (c *Controller) StopAll(ctx context.Context, t Trigger) (StopAllResult, err
 		r, err := c.switchOffLocked(targets[id], t)
 		if err != nil {
 			res.Failed = append(res.Failed, ZoneError{ZoneID: id, Err: err})
+			c.fail(Failure{ZoneID: id, ZoneName: targets[id].Name, Phase: PhaseStop, Trigger: t, Err: err})
 			continue
 		}
 		res.ZonesStopped++
@@ -820,8 +882,34 @@ func (c *Controller) DeviceFeedback(ctx context.Context, rep actuator.Report) []
 		}
 		c.mu.Unlock()
 		c.log.Debug("tasmota feedback", "zone", zt.ID, "device", rep.Device, "relay", rep.Relay, "on", rep.On)
+		if c.o.Status != nil {
+			c.o.Status.ZoneReported(ctx, ToZone(zt), rep.On)
+		}
 	}
 	return zs
+}
+
+// Valve states reported by ValveState (GET /api/zones, BE-02).
+const (
+	ValveOn        = "on"        // switched on by a delivered or confirmed command, or reported on
+	ValveOff       = "off"       // not known to be open
+	ValveUncertain = "uncertain" // state unknown: failed or unconfirmed command, or active after a restart
+)
+
+// ValveStates returns the state of every valve that is not known to be
+// off; zones missing from the map are ValveOff.
+func (c *Controller) ValveStates() map[int64]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[int64]string, len(c.valves))
+	for id, v := range c.valves {
+		if v.state == valveUncertain {
+			out[id] = ValveUncertain
+		} else {
+			out[id] = ValveOn
+		}
+	}
+	return out
 }
 
 // Forget drops the valve state of a deleted zone and aborts its run. The

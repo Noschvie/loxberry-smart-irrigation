@@ -265,6 +265,16 @@ nachtraeglich zu korrigieren.
   brauchen: Zonenanlage mit Steuerungsart und Ziel (BE-03, E-05, aus 5.5) und
   die MQTT-Verbindung mit Tasmota-Rueckmeldungen und Zonenstatus (aus 5.6).
 
+- Nachgezogen fuer BE-02 (2026-12-09, vom Nutzer freigegeben): Schaltfehler
+  aller Ablaeufe gehen als WebSocket-Ereignis `zone_error` an die Clients;
+  MQTT-Status und `zone_update` nur fuer bekannte Zustaende, der MQTT-Status
+  folgt spaeten Tasmota-Meldungen; `valve_state` (`on`, `off`, `uncertain`)
+  in `GET /api/zones` und `GET /api/zones/{id}`; Daily-Check-Ergebnis mit
+  `error` je Zone; die alte Web-GUI wertet den Zonen-Stopp aus.
+  API-Konformitaetstests fuer Stopp-, Interlock-, Tasmota- und
+  MQTT-Fehler, Globalstopp mit `failed_zones` und `zone_error`. Einzelheiten
+  in [GO-BACKEND.md](GO-BACKEND.md), "Schaltfehler im Detail".
+
 **Unit-Tests:** Interlock mit fehlschlagendem Abschalten, Stopp waehrend Start,
 Laufzeit, Zwischenpause und Daily-Check-Wartezeit, Mehrfachstart, Timeout und
 Fehler je Aktor, Nebenlaeufigkeit mit dem Race-Detector (`go test -race`).

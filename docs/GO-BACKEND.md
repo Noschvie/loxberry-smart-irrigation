@@ -238,7 +238,66 @@ bei Loxone und MQTT der zugestellte Befehl, bei Tasmota die Meldung des
 Geraets; ein unbestaetigter Tasmota-Befehl aendert `is_active` nicht. Der
 Ablaufsteuerer fuehrt zusaetzlich offene und unklare Ventile; nach einem
 Neustart gelten die als aktiv gespeicherten Zonen als unklar und werden vom
-naechsten Interlock oder Stopp abgeschaltet.
+naechsten Interlock oder Stopp abgeschaltet. `GET /api/zones` und
+`GET /api/zones/{id}` zeigen diesen Stand im Feld `valve_state` (siehe
+unten).
+
+**Schaltfehler im Detail (BE-02).** Jeder fehlgeschlagene Schaltbefehl
+erreicht den, der ihn ausgeloest hat, als Fehler; Fehler, die kein
+API-Aufrufer sieht, gehen zusaetzlich an die WebSocket-Clients.
+
+| Lage | Meldung | Unit-Test | Konformitaetstest |
+|---|---|---|---|
+| Start scheitert (Loxone-Fehler, Zeitueberschreitung, Tasmota meldet den alten Zustand, MQTT nicht verbunden, kein Ziel) | HTTP 502, `success:false`; Zone bleibt inaktiv; vorsorglicher Abschaltbefehl | `TestFailedStartSwitchesOffAgain`, `TestFailureStart`, `TestZoneStartFailure` (api) | `TestZoneStartLoxoneFailure`, `TestZoneStartTasmotaStuck`, `TestZoneStartMQTTNotConnected`, `TestZoneStartWithoutTarget` |
+| Interlock: andere Zone laesst sich nicht abschalten oder bestaetigt es nicht | HTTP 502 mit `Interlock: Zone "..." konnte nicht ausgeschaltet werden`; neue Zone startet nicht, alte bleibt aktiv und `uncertain` | `TestInterlockFailingOffPreventsStart`, `TestInterlockUnconfirmedOffPreventsStart`, `TestFailureInterlock`, `TestZoneValveState` (api) | `TestZoneInterlockFailure` |
+| Einzelstopp scheitert | HTTP 502, `success:false`; gespeicherter Status bleibt, Ventil `uncertain` | `TestZoneStartFailure` (api), `TestFailureStopZoneAndStopAll` | `TestZoneStopLoxoneFailure` |
+| Globalstopp mit Teilfehlern | HTTP 502 mit `failed_zones`; uebrige Zonen werden abgeschaltet | `TestStopAllPartialFailure`, `TestFailureStopZoneAndStopAll` | `TestOperationsStopAllFailure` |
+| Tasmota antwortet nicht | Erfolg mit `confirmed:false`; kein Status gemeldet, Ventil `uncertain` bis zur Geraetemeldung | `TestUnconfirmedStart`, `TestStatusOnlyForKnownState` | `TestZoneStartTasmotaUnconfirmed` |
+| Fehler in Sequenz, Zeitplan, Feuchte-Automatik, Daily-Check oder MQTT-Befehl | WebSocket `zone_error`, Schritt im Laufstatus `failed`, Fehler im Log; der Lauf geht mit dem naechsten Schritt weiter | `TestFailureInSequence`, `TestFailureUnconfirmedOffAtStepEnd`, `TestZoneErrorEvent` (cmd) | `TestWebSocketZoneError` |
+| Abschalten am Ende eines Schritts scheitert oder wird nicht bestaetigt | `zone_error` mit `phase: stop`; Ventil `uncertain`, der naechste Schritt versucht es per Interlock erneut und startet nur, wenn das gelingt | `TestFailureInSequence`, `TestFailureUnconfirmedOffAtStepEnd` | – |
+| Fehler im Daily-Check | Ergebnis mit `error` an der Zone und `x Fehler` im Grund (siehe Daily-Check) | `TestDailyCheckZonesFailures`, `TestDailyCheckSequenceFailures` | – |
+
+Festlegungen (vom Nutzer am 2026-12-09 freigegeben):
+
+- **Ereignis `zone_error`.** Der WebSocket sendet fuer jeden
+  fehlgeschlagenen Schaltbefehl und fuer ein unbestaetigtes Abschalten am
+  Ende eines Schritts `{"type":"zone_error","data":{...}}` mit `zone_id`,
+  `zone_name`, `phase` (`start`, `stop`, `interlock`), `error`,
+  `trigger_type`, `trigger_source` und `timestamp`; bei Fehlern eines
+  Laufs zusaetzlich `run_id` und `run_kind` (`manual`, `sequence`,
+  `schedule`, `daily_check`, `moisture`), beim Interlock
+  `blocking_zone_id` und `blocking_zone_name` (die Zone, die nicht aus
+  ging). Auch Fehler manueller Aktionen werden gesendet, damit alle offenen
+  Oberflaechen sie sehen. Ein unbestaetigter Start oder ein unbestaetigter
+  Einzel- oder Globalstopp ist kein Fehler: Der Aufrufer erhaelt
+  `confirmed:false` bzw. `unconfirmed_zones`. Das Ereignis ist neu; Clients,
+  die es nicht kennen, ignorieren es (GUI-Spezifikation 8.1).
+- **Status nur fuer bekannte Zustaende.** `<baseTopic>/status/zone/<id>`,
+  `<baseTopic>/detail/zone/<id>` und das WebSocket-Ereignis `zone_update`
+  werden nach einem zugestellten Befehl an Loxone oder generisches MQTT und
+  nach einem bestaetigten Tasmota-Befehl gesendet, nicht nach einem
+  unbestaetigten. Meldet ein Tasmota-Geraet seinen Zustand spaeter (auch
+  nach Ablauf der 3 Sekunden), zieht das Backend
+  `<baseTopic>/status/zone/<id>` nach; `zone_update` mit
+  `source: tasmota_feedback` gab es dafuer schon. Ein fehlgeschlagener
+  Befehl aendert keinen Status.
+- **`valve_state`.** `GET /api/zones` und `GET /api/zones/{id}` liefern
+  zusaetzlich `valve_state`: `on` = eingeschaltet (bei Loxone und MQTT der
+  zugestellte Befehl, bei Tasmota bestaetigt oder vom Geraet gemeldet),
+  `off` = nicht als offen bekannt, `uncertain` = Zustand unklar (Befehl
+  fehlgeschlagen oder unbestaetigt, oder nach einem Neustart als aktiv
+  gespeichert). `is_active` bleibt der gespeicherte Status wie im
+  Node-Backend. Ein `uncertain`-Ventil blockiert wegen des strengen
+  Interlocks jeden Start einer anderen Zone, bis es nachweislich aus ist,
+  etwa durch einen Einzel- oder Globalstopp oder eine Geraetemeldung. Der
+  Zustand lebt im Speicher: Nach einem Neustart gelten nur die als aktiv
+  gespeicherten Zonen als `uncertain`.
+- **Daily-Check.** Siehe Abschnitt Daily-Check: Fehler stehen als `error`
+  an der Zone; der Grund nennt die Zahl der Fehler.
+- **Alte Web-GUI.** Die mitgelieferte Seite (`webfrontend/html/index.html`)
+  wertet die Antwort des Zonen-Stopps aus und zeigt bei 502 den Fehler
+  statt "Zone gestoppt"; ein unbestaetigter Stopp wird als solcher
+  angezeigt. Start und Globalstopp werteten `success` schon aus.
 
 **MQTT.** Die Verbindung entsteht beim Start, wenn `mqtt.enabled` gesetzt
 ist, und nach `POST /api/mqtt/config` neu. Das Backend abonniert
@@ -380,6 +439,14 @@ wuerde. Jede uebersprungene Zone steht mit Grund im Log, etwa
 Ende des Laufs retained an `<baseTopic>/status/daily-check` (JSON wie
 Node, zusaetzlich `hint` je Zone ohne gueltige Messung und `run_id`) und
 `<baseTopic>/detail/daily-check/{timestamp,zones-watered,zones-skipped,reason}`.
+Schaltfehler (BE-02) stehen als `error` an der Zone: ein gescheiterter
+Start oder Interlock unter `zonesSkipped` (mit demselben Text als
+`reason`), ein gescheitertes oder unbestaetigtes Abschalten am Ende der
+Dauer unter `zonesWatered`, denn gegossen wurde. Im Einzelzonenmodus
+haengt der Grund dann `, x Fehler` an (`2 Zonen bewässert, 3 übersprungen,
+1 Fehler`); ohne Fehler bleibt der Text wie im Node-Backend. Im
+Sequenzmodus zaehlt `x Zonen ok` nur fehlerfrei bewaesserte Zonen, `y
+Fehler` auch abgebrochene und gescheiterte Schritte.
 
 **Feuchte-Automatik.** Aktivierte Zonen mit `auto_water_enabled` und
 gueltiger Messung bis zum Schwellwert, nacheinander in einem Lauf
@@ -416,8 +483,10 @@ Herkunft (wie Node). Nachrichten wie im Node-Backend:
 `trigger_type`, `trigger_source`, beim Start `duration`; aus
 Tasmota-Rueckmeldungen `zone_name`, `source: tasmota_feedback`,
 `timestamp`), `moisture_update` (`zone_id`, `zone_name`, `moisture`,
-`timestamp`) und `mqtt_status` (`connected`). Ein Client, der 64
-Nachrichten im Rueckstand ist, wird getrennt.
+`timestamp`) und `mqtt_status` (`connected`). Neu ist `zone_error` fuer
+Schaltfehler (BE-02, Abschnitt Ablaufsteuerung). `zone_update` kommt nur
+fuer bekannte Zustaende, nicht nach einem unbestaetigten Tasmota-Befehl.
+Ein Client, der 64 Nachrichten im Rueckstand ist, wird getrennt.
 
 ## Routen in Schritt 6
 
@@ -526,6 +595,10 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 | Ungueltige Konfigurationsdatei | Start mit leerer Konfiguration | kein Start |
 | Aktueller Monat der Saisonfaktoren | Zeitzone des Containers (`TZ`) | `IRRIGATION_TIMEZONE` (E-08) |
 | Schaltfehler beim Start/Stopp | Erfolg, Zone als aktiv gespeichert (BE-02) | HTTP 502, `success:false`, Zone bleibt inaktiv |
+| Schaltfehler automatischer Ablaeufe | nur im Log | zusaetzlich WebSocket `zone_error` (BE-02) |
+| Status nach unbestaetigtem Tasmota-Befehl | MQTT-Status und `zone_update` melden den angeforderten Zustand | kein Status; MQTT-Status folgt der Geraetemeldung (BE-02) |
+| Ventilzustand | nur `is_active` | zusaetzlich `valve_state` (`on`, `off`, `uncertain`) in Zonenliste und -detail (BE-02) |
+| Daily-Check-Ergebnis | Schaltfehler nicht erkennbar | `error` an der Zone, Zahl der Fehler im Grund (BE-02) |
 | Tasmota ohne Rueckmeldung | Erfolg ohne Hinweis | Erfolg mit `confirmed:false` (E-03) |
 | Interlock | alte Zone wird in der Datenbank auch bei Fehlschlag als aus gefuehrt | neue Zone startet nur, wenn die alte nachweislich aus ist |
 | Globalstopp | Daily-Check und laufende Sequenzschritte laufen weiter (BE-01) | alle Laeufe abgebrochen, auch Automatik in Vorbereitung; Teilfehler als HTTP 502 mit `failed_zones` |
@@ -576,6 +649,11 @@ BE-06: Faktor 0 % giesst nicht), Zeitplaene und Feuchte-Automatik mit
 kuenstlicher Uhr und die Routen ab, auch Export und Import (Rundlauf,
 Historienbezug, Ablehnungen), Loxone-Verbindungstest gegen einen
 Test-Server, Tasmota-Abfrage mit simuliertem Geraet und die statischen
-Seiten. Die API-Konformitaetstests laufen in CI vollstaendig gegen das
+Seiten. Fuer BE-02 kommen die Fehlermeldung je Lage (Start, Interlock,
+Stopp am Schrittende, Einzel- und Globalstopp), der Status nur fuer
+bekannte Zustaende, `valve_state` und die Fehler im Daily-Check-Ergebnis
+dazu (Tabelle "Schaltfehler im Detail"). Der Geraetesimulator kennt dafuer
+den Tasmota-Modus `stuck`: Das Relais bleibt, wie es ist, und das Geraet
+meldet den alten Zustand. Die API-Konformitaetstests laufen in CI vollstaendig gegen das
 Go-Backend, siehe [README der Suite](../test/conformance/README.md); der
 Umstellungstest wechselt dort zwischen Node und Go auf denselben Dateien.

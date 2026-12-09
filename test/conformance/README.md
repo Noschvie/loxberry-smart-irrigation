@@ -14,7 +14,7 @@ simulierten Geraete.
 |---|---|---|
 | Testumgebung | [`env/compose.yaml`](env/compose.yaml) | Mosquitto, Geraetesimulator, Node-Backend aus `Dockerfile.node` |
 | Geraetesimulator | [`../devicesim`](../devicesim) | Loxone-HTTP (Basic Auth, `/dev/sps/io/...`), Tasmota per MQTT mit und ohne Rueckmeldung, MQTT-Rekorder, Open-Meteo/Nominatim/OpenWeatherMap per HTTPS |
-| Testfaelle | `*_test.go` | je Bereich eine Datei: Zonen, Sequenzen, Zeitplaene, Wetter, MQTT/Tasmota, Einstellungen, Saisonfaktoren, System, WebSocket |
+| Testfaelle | `*_test.go` | je Bereich eine Datei: Zonen, Sequenzen, Zeitplaene, Wetter, MQTT/Tasmota, Einstellungen, Saisonfaktoren, System, WebSocket, Schaltfehler (BE-02) |
 | Erwartete Abweichungen | [`deviations.go`](deviations.go) | bekannte Abweichungen je Backend mit BE-Item bzw. Entscheidung |
 | OpenAPI-Pruefung | [`../openapi/check.py`](../openapi/check.py) | aufgezeichnete Antworten und Node-Routen gegen `webfrontend/docs/openapi.yaml` |
 
@@ -169,6 +169,12 @@ Zielverhalten.
 | BE-02-LOXONE-FAIL | BE-02, E-03 | Loxone antwortet 500, Start trotzdem 200 `success:true`, Zone aktiv | 502 `success:false`, Zone inaktiv |
 | BE-02-NO-TARGET | BE-02, BE-03 | Tasmota-Zone ohne Topic: nichts geschaltet, 200 `success:true` | 502 `success:false` |
 | BE-02-UNCONFIRMED | BE-02, E-03 | Tasmota ohne Rueckmeldung: Erfolg ohne Hinweis | Erfolg mit `confirmed:false` |
+| BE-02-STOP-FAIL | BE-02, E-03 | Loxone antwortet 500 beim Stopp: 200 `success:true`, Zone als inaktiv gespeichert | 502 `success:false`, gespeicherter Status bleibt, `valve_state` `uncertain` |
+| BE-02-INTERLOCK | BE-02 | laufende Zone laesst sich nicht abschalten: neue Zone startet trotzdem (200), alte als inaktiv gespeichert | 502 mit Interlock-Fehler; neue Zone startet nicht, alte bleibt aktiv und unklar |
+| BE-02-TASMOTA-STUCK | BE-02, E-03 | Tasmota meldet nach ON den alten Zustand: 200 `success:true` | 502 `success:false`, Zone inaktiv |
+| BE-02-MQTT-NOT-CONNECTED | BE-02, E-03 | generische MQTT-Zone bei getrennter MQTT-Verbindung: nichts gesendet, 200 `success:true` | 502 `success:false`, Zone inaktiv |
+| BE-02-STOP-ALL-FAIL | BE-02 | Globalstopp bei Loxone-Fehler: 200 `success:true`, Fehler nicht gemeldet | 502 `success:false` mit `failed_zones` |
+| BE-02-WS-ZONE-ERROR | BE-02 | Schaltfehler erreichen WebSocket-Clients nicht | Ereignis `zone_error` mit Zone, Phase, Fehler und Lauf |
 | BE-03-CREATE | BE-03 | `POST /zones` ignoriert `control_method`, legt `tasmota` ohne Topic an | Steuerungsart und Ziel werden gespeichert |
 | BE-03-INVALID | BE-03, E-05 | `POST /zones` ohne Namen: 500 mit SQLite-Fehlertext | 400 |
 | E-05-NO-METHOD | E-05 | `POST /zones` ohne Steuerungsart legt eine Zone an | 400 |

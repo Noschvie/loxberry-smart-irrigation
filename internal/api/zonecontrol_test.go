@@ -246,3 +246,43 @@ func TestStartDuringStopAll(t *testing.T) {
 	expect(t, <-done, 200)
 	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", b), nil), 200)
 }
+
+// valve_state tells what the run control knows about the valve (BE-02):
+// is_active alone does not show an unconfirmed or failed command.
+func TestZoneValveState(t *testing.T) {
+	act := actuatortest.New()
+	e := newEnvWith(t, act)
+	a, b := e.createLoxoneZone("VI_1"), e.createLoxoneZone("VI_2")
+	state := func(id int64) any {
+		t.Helper()
+		got := e.zoneField(id, "valve_state")
+		for _, z := range expect(t, e.do("GET", "/api/zones", nil), 200).array(t) {
+			if m := z; m["id"] == float64(id) && m["valve_state"] != got {
+				t.Fatalf("zone %d: list %v, detail %v", id, m["valve_state"], got)
+			}
+		}
+		return got
+	}
+	if state(a) != "off" {
+		t.Fatalf("new zone: %v", state(a))
+	}
+	act.SetFeedback(actuatortest.Key{Zone: a, On: true}, actuator.Unconfirmed)
+	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", a), nil), 200)
+	if state(a) != "uncertain" || e.zoneField(a, "is_active") != 0.0 {
+		t.Fatalf("unconfirmed start: valve_state %v, is_active %v", state(a), e.zoneField(a, "is_active"))
+	}
+	// The uncertain valve cannot be switched off: B is blocked (interlock).
+	act.Fail(actuatortest.Key{Zone: a, On: false}, errors.New("Loxone: HTTP 500"))
+	o := expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", b), nil), 502).object(t)
+	if o["success"] != false || o["error"] == nil {
+		t.Fatalf("interlock: %v", o)
+	}
+	if state(a) != "uncertain" || state(b) != "off" {
+		t.Fatalf("after interlock failure: %v, %v", state(a), state(b))
+	}
+	act.Fail(actuatortest.Key{Zone: a, On: false}, nil)
+	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", b), nil), 200)
+	if state(a) != "off" || state(b) != "on" {
+		t.Fatalf("after interlock: %v, %v", state(a), state(b))
+	}
+}

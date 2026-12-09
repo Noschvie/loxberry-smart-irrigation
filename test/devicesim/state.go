@@ -16,6 +16,7 @@ const (
 	modeTimeout = "timeout" // no answer within the client's timeout
 	modeSilent  = "silent"  // Tasmota: execute, but send no stat feedback
 	modeOffline = "offline" // Tasmota: ignore the command completely
+	modeStuck   = "stuck"   // Tasmota: keep the relay state and report it (valve stuck, BE-02)
 )
 
 // loxoneCall is one request the Loxone simulator received.

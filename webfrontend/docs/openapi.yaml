@@ -1795,6 +1795,21 @@ components:
         is_active:
           type: integer
           enum: [0, 1]
+          description: |
+            Gespeicherter Status: bei Loxone und generischem MQTT der
+            zugestellte Befehl, bei Tasmota die Meldung des Geraets. Kein
+            gesicherter physischer Ventilzustand.
+        valve_state:
+          type: string
+          enum: ["on", "off", "uncertain"]
+          description: |
+            Nur Go-Backend (BE-02): was die Ablaufsteuerung ueber das Ventil
+            weiss. `on` = eingeschaltet (zugestellter oder bestaetigter
+            Befehl, Geraetemeldung), `off` = nicht als offen bekannt,
+            `uncertain` = Zustand unklar (Befehl fehlgeschlagen oder nicht
+            bestaetigt, oder nach einem Neustart als aktiv gespeichert). Ein
+            unklares Ventil blockiert jeden Start einer anderen Zone, bis es
+            nachweislich aus ist.
         last_watered:
           type: string
           nullable: true

@@ -450,3 +450,57 @@ func TestStopAllDuringPreparation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Failed valve commands appear in the daily check result (BE-02): a failed
+// start in zonesSkipped, a failed switch-off in zonesWatered, both with
+// error, and the reason counts them.
+func TestDailyCheckZonesFailures(t *testing.T) {
+	e := newAenv(t)
+	a, b := e.zone("a", 10), e.zone("b", 10) // no measurement: watered (E-06)
+	e.act.Fail(actuatortest.Key{Zone: a, On: true}, errors.New("Loxone: HTTP 500"))
+	e.act.Fail(actuatortest.Key{Zone: b, On: false}, errors.New("Loxone: HTTP 500"))
+	r := e.runDailyCheck()
+	var skippedA *DailyCheckZone
+	for i, z := range r.ZonesSkipped {
+		if z.ID == a {
+			skippedA = &r.ZonesSkipped[i]
+		}
+		if z.ID != a && z.Error != "" {
+			t.Errorf("error for skipped zone %+v", z)
+		}
+	}
+	if skippedA == nil || !strings.Contains(skippedA.Error, "HTTP 500") || skippedA.Reason != skippedA.Error {
+		t.Errorf("zone a %+v, want skipped with error", skippedA)
+	}
+	if len(r.ZonesWatered) != 1 || r.ZonesWatered[0].ID != b || !strings.Contains(r.ZonesWatered[0].Error, "HTTP 500") {
+		t.Errorf("watered %+v, want b with error", r.ZonesWatered)
+	}
+	if !strings.HasSuffix(r.Reason, ", 2 Fehler") || !strings.HasPrefix(r.Reason, "1 Zonen bewässert, ") {
+		t.Errorf("reason %q", r.Reason)
+	}
+}
+
+func TestDailyCheckSequenceFailures(t *testing.T) {
+	e := newAenv(t)
+	a, b := e.zone("a", 10), e.zone("b", 10)
+	seq, err := e.db.CreateSequence(e.ctx, "Abend", []store.SequenceStep{{ZoneID: a, Duration: 5}, {ZoneID: b, Duration: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.SetSettings(e.ctx, [][2]any{{"daily_check_mode", "sequence"}, {"daily_check_sequence_id", fmt.Sprint(seq)}}); err != nil {
+		t.Fatal(err)
+	}
+	// A cannot be switched off: A counts as watered with error, and the
+	// interlock keeps B from starting.
+	e.act.Fail(actuatortest.Key{Zone: a, On: false}, errors.New("Loxone: HTTP 500"))
+	r := e.runDailyCheck()
+	if len(r.ZonesWatered) != 1 || r.ZonesWatered[0].ID != a || r.ZonesWatered[0].Error == "" {
+		t.Errorf("watered %+v", r.ZonesWatered)
+	}
+	if len(r.ZonesSkipped) != 1 || r.ZonesSkipped[0].ID != b || !strings.Contains(r.ZonesSkipped[0].Error, "Interlock") {
+		t.Errorf("skipped %+v", r.ZonesSkipped)
+	}
+	if r.Reason != `Sequenz "Abend" abgeschlossen: 0 Zonen ok, 2 Fehler` {
+		t.Errorf("reason %q", r.Reason)
+	}
+}

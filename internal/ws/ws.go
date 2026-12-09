@@ -5,7 +5,8 @@
 // event goes as one JSON text message to every connected client, in the
 // format of the Node backend: {"type":"zone_update","data":{...}},
 // {"type":"moisture_update","data":{...}}, {"type":"mqtt_status",
-// "connected":true}. Messages from clients are ignored.
+// "connected":true}; the Go backend adds {"type":"zone_error","data":{...}}
+// for failed valve commands (BE-02). Messages from clients are ignored.
 package ws
 
 import (
@@ -157,6 +158,13 @@ func MoistureUpdate(zoneID int64, zoneName string, moisture float64, at time.Tim
 		"zone_id": zoneID, "zone_name": zoneName, "moisture": moisture,
 		"timestamp": at.UTC().Format("2006-01-02T15:04:05.000Z"),
 	}}
+}
+
+// ZoneError is {"type":"zone_error","data":data}: a failed valve command
+// (BE-02). It is an addition of the Go backend; the Node backend never
+// reported failures.
+func ZoneError(data map[string]any) map[string]any {
+	return map[string]any{"type": "zone_error", "data": data}
 }
 
 // MQTTStatus is {"type":"mqtt_status","connected":connected}.

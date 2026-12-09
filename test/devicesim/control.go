@@ -18,7 +18,7 @@ import (
 //	PUT  /control/loxone                    {"mode": "ok|error|denied|timeout"}
 //	GET  /control/loxone/calls              received Loxone requests
 //	GET  /control/loxone/outputs            last value per output
-//	PUT  /control/tasmota/{device}          {"mode": "ok|silent|offline"}
+//	PUT  /control/tasmota/{device}          {"mode": "ok|silent|offline|stuck"}
 //	GET  /control/tasmota/power             relay state per "<device>/POWER<n>"
 //	PUT  /control/weather                   weather settings (see weatherSettings)
 //	GET  /control/weather/calls             received weather requests
@@ -94,7 +94,7 @@ func controlHandler(st *state, mq *mqttSim, certs *certificates) http.Handler {
 		var req struct {
 			Mode string `json:"mode"`
 		}
-		if !readJSON(w, r, &req) || !validMode(w, req.Mode, modeOK, modeSilent, modeOffline) {
+		if !readJSON(w, r, &req) || !validMode(w, req.Mode, modeOK, modeSilent, modeOffline, modeStuck) {
 			return
 		}
 		st.mu.Lock()
