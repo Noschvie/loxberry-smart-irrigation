@@ -149,7 +149,8 @@ am 2026-12-09 bestaetigt, festgehalten als O-15 bis O-17 in
 
 ### 4.3 Keycloak, Sitzungen und GUI-Rollen
 
-**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22 in
+**Stand: in Arbeit (#50).** Festlegungen O-18 bis O-22, vom Nutzer am
+2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Details und Keycloak-Einrichtung in
 [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen).

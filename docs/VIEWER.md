@@ -84,7 +84,7 @@ geprueft.
 
 ## Anmeldung und Sitzungen
 
-Ablauf (Schritt 3, Festlegungen O-18 bis O-22 in
+Ablauf (Schritt 3, am 2026-12-09 bestaetigte Festlegungen O-18 bis O-22 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)):
 
 1. Ein Aufruf ohne Sitzung wird nach `BASE_PATH/auth/login?return=<Seite>`
