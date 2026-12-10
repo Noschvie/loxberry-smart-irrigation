@@ -302,7 +302,7 @@ Viewer-Endpunkt `BASE_PATH/dashboard/weather-config` gibt beiden Rollen nur
 Regen-Schwellwert und Prognosehorizont aus der Konfiguration frei und
 antwortet bei Fehlern wie die REST-Weiterleitung. Aktualisierung nach 8.2,
 Reconnect nach 5 Sekunden mit REST-Abgleich. Festlegungen O-32 bis O-35
-(Spezifikation 11.7).
+(Spezifikation 11.7, vom Product Owner bestaetigt).
 
 **Geprueft:** Handler-Tests fuer Ansichten, Rollen, Unterpfad,
 Konfigurationsfilter und JSON-Fehler; Node-Tests fuer Dashboard und

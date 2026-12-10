@@ -300,7 +300,8 @@ Product Owner und in der Gesamtabnahme (Schritt 11).
 
 ## Dashboard und Wetter
 
-Plan Schritt 6 (#55). Das Dashboard (`/`) zeigt alle gelieferten Zonen in der
+Plan Schritt 6 (#55); Festlegungen O-32 bis O-35 (Spezifikation 11.7, vom
+Product Owner bestaetigt). Das Dashboard (`/`) zeigt alle gelieferten Zonen in der
 Reihenfolge des Backends mit Name, Aktivstatus, Ventilbezeichnung, letzter
 Bewaesserung (relativ), Bodenfeuchtigkeit und manuellem Start oder Stopp, dazu
 den globalen Stopp mit Bestaetigungsdialog. Getrennte Statusanzeigen fuer
