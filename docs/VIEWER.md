@@ -9,11 +9,11 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 ## Stand
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53) und
-Schritt 6 (Dashboard und Wetter, #55) bis auf die visuelle Pruefung durch den
-Product Owner:
+Sitzungen und Rollen), Schritt 4 (geschuetzte REST- und
+WebSocket-Anbindung, #51) und Schritt 7 (Planung und Administration)**;
+Schritt 9 (Wall-Panel, #52) ist bis auf die Abnahme auf dem iPad umgesetzt,
+Schritt 5 (Design und Komponenten, #53) und Schritt 6 (Dashboard und Wetter,
+#55) bis auf die visuelle Pruefung durch den Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -63,17 +63,18 @@ Product Owner:
 Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
 Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
 stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
-[Dashboard und Wetter](#dashboard-und-wetter). Planung, Administration, Logs,
-Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das Wall-Panel ist
-als eigenstaendige, angemeldete und rein lesende Ansicht unter
+[Dashboard und Wetter](#dashboard-und-wetter). Planung und Administration
+sind unter `BASE_PATH/sequences`, `BASE_PATH/schedules` und `BASE_PATH/setup`
+umgesetzt. Logs, Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das
+Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht unter
 `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
 noch aus.
 
-Noch nicht enthalten: Fachansichten (7 und 8). Schritt 10 (Images und
+Noch nicht enthalten: Fachansichten aus Schritt 8. Schritt 10 (Images und
 Deployment) ist umgesetzt; der Nachweis der LAN-Begrenzung und der Betrieb
 hinter dem HTTPS-Proxy erfolgen in der eigenen Umgebung (Checkliste unter
 [Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
-Vorabstand: Planung, Administration, Logs und Hilfe sind noch Platzhalter.
+Vorabstand: Logs und Hilfe sind noch Platzhalter.
 
 ## Umgebungsvariablen
 
@@ -378,6 +379,30 @@ Wintersperre, globalen Stopp mit Teilergebnissen, Wetter-Refresh und
 Regenvorhersage (`test/viewer/rain-forecast.test.js`). Offen sind die
 visuelle Pruefung auf den Referenzgroessen und in beiden Themes durch den
 Product Owner und die Gesamtabnahme (Schritt 11).
+
+## Planung und Administration
+
+Schritt 7 des Implementierungsplans. Die Sequenzansicht laedt Zonen und
+Sequenzen, zeigt gespeicherte Reihenfolge sowie Basislaufzeiten und erlaubt
+Admins Erstellen, Bearbeiten und Loeschen. Beide GUI-Rollen koennen eine
+Sequenz mit Bestaetigung starten; der Startauftrag ist keine
+Ausfuehrungsbestaetigung. Wiederholte Zonen in einer Sequenz werden in der
+GUI verhindert.
+
+Die Zeitplanansicht ermoeglicht Admins Erstellen, Bearbeiten, Aktivieren und
+Loeschen. Wochentage werden als JSON-kodierter String gesendet. Der naechste
+Termin wird nur berechnet, wenn `GET /api/scheduler/timezones` eine bekannte
+IANA-Zeitzone liefert; andernfalls zeigt die GUI ausdruecklich "Unbekannt".
+Zeitplaene werden hier nicht manuell gestartet.
+
+Die Admin-Ansicht `/setup` umfasst Wetterkonfiguration (Test vor Speichern),
+den nur lesbaren Loxone-Host samt Verbindungstest, Zonen und Standarddauer,
+Wintersperre, saisonale Faktoren, Daily-Check, MQTT-Basis-Topic,
+Feuchtigkeitseinstellungen und Datenexport. Der Wetter-API-Schluessel wird
+nicht vom Backend zurueckgegeben; ein leer gelassener Schluessel loescht den
+gespeicherten Wert nicht. Der Export enthaelt nur Zonen, Sequenzen und
+Zeitplaene. Admin-Endpunkte werden serverseitig geschuetzt; Aenderungen
+verwenden den CSRF-Token der Sitzung.
 
 ## Betrieb
 

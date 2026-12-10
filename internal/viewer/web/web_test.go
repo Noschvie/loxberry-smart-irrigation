@@ -208,6 +208,41 @@ func TestDashboardReplacesPreviewWithOperationalView(t *testing.T) {
 	}
 }
 
+func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
+	tests := []struct {
+		path, language string
+		want           []string
+	}{
+		{"/sequences", "de", []string{"planning-page", "data-kind=\"sequences\"", "Schritt hinzufügen", "Ausführungsreihenfolge"}},
+		{"/sequences", "en", []string{"planning-page", "data-kind=\"sequences\"", "Add step", "execution order"}},
+		{"/schedules", "de", []string{"planning-page", "data-kind=\"schedules\"", "Wochentage", "Zeitzone oder Daten nicht verfügbar"}},
+		{"/schedules", "en", []string{"planning-page", "data-kind=\"schedules\"", "Weekdays", "time zone or data unavailable"}},
+		{"/setup", "de", []string{"setup-page", "Wetterkonfiguration", "Saisonale Faktoren", "Datenexport"}},
+		{"/setup", "en", []string{"setup-page", "Weather configuration", "Seasonal factors", "Data export"}},
+	}
+	for _, tc := range tests {
+		res := get(t, newHandler("/irrigation", fixed{admin}), "/irrigation"+tc.path, "Accept-Language", tc.language)
+		if res.code != http.StatusOK {
+			t.Fatalf("%s (%s): %d", tc.path, tc.language, res.code)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(res.body, want) {
+				t.Errorf("%s (%s): missing %q", tc.path, tc.language, want)
+			}
+		}
+		if strings.Contains(res.body, "page.placeholder") {
+			t.Errorf("%s (%s) still renders the placeholder", tc.path, tc.language)
+		}
+	}
+	userSequences := get(t, newHandler("", fixed{user}), "/sequences")
+	if !strings.Contains(userSequences.body, `data-admin="false"`) {
+		t.Error("sequence page does not convey read-only role")
+	}
+	if userSchedules := get(t, newHandler("", fixed{user}), "/schedules"); !strings.Contains(userSchedules.body, `data-admin="false"`) {
+		t.Error("schedule page does not convey read-only role")
+	}
+}
+
 // irrigation-users see no admin entries and get 403 on admin pages without
 // any of their content (11.10).
 func TestUserRole(t *testing.T) {
@@ -378,7 +413,7 @@ func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, auth.Pending{})
-		for _, file := range []string{"app.css", "app.js", "dashboard.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
 			res := get(t, h, base+"/static/"+file+"?v=1")
 			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
 				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))

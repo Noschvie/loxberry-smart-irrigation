@@ -4,92 +4,13 @@
 
 "use strict";
 
-function wallScheduleDays(value) {
-	if (typeof value === "string") {
-		try {
-			value = JSON.parse(value);
-		} catch {
-			value = value.split(",");
-		}
-	}
-	if (!Array.isArray(value)) return [];
-	return value.filter(v => (typeof v === "number" && Number.isInteger(v)) ||
-		(typeof v === "string" && /^[0-6]$/.test(v.trim())))
-		.map(Number).filter(n => n >= 0 && n <= 6);
-}
-
-// wallZoned returns the wall-clock fields of an instant in an IANA zone.
-function wallZoned(instant, timeZone) {
-	const parts = {};
-	for (const p of new Intl.DateTimeFormat("en-US", {
-		timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
-		hour: "numeric", minute: "numeric", second: "numeric"
-	}).formatToParts(instant)) parts[p.type] = Number(p.value);
-	return parts;
-}
-
-// wallOffset is the UTC offset of an IANA zone at an instant, in ms.
-function wallOffset(instant, timeZone) {
-	const p = wallZoned(instant, timeZone);
-	const ms = instant.getTime() - instant.getUTCMilliseconds();
-	return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
-}
-
-// wallInstant converts a wall-clock time in an IANA zone to an instant with
-// the scheduler's DST rules (docs/GO-BACKEND.md): a time skipped by the
-// switch to summer time runs one gap later, a repeated time runs once, at
-// its first occurrence.
-function wallInstant(year, month, day, hour, minute, timeZone) {
-	const wall = Date.UTC(year, month - 1, day, hour, minute);
-	const before = wallOffset(new Date(wall - 43200000), timeZone);
-	const after = wallOffset(new Date(wall + 43200000), timeZone);
-	const valid = [before, after].map(o => new Date(wall - o)).filter(d => {
-		const p = wallZoned(d, timeZone);
-		return p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute;
-	}).sort((a, b) => a - b);
-	return valid.length ? valid[0] : new Date(wall - before);
-}
-
-// wallNextSchedule returns the next run of an enabled weekly schedule.
-// With the scheduler's IANA zone (BE-10) time and weekdays are read in
-// that zone; without it they are read in browser time, an approximation
-// the panel labels as such.
-function wallNextSchedule(schedule, now, timeZone) {
-	const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(schedule.time || "");
-	if (!match) return null;
-	const days = wallScheduleDays(schedule.days);
-	if (!days.length) return null;
-	const hour = Number(match[1]);
-	const minute = Number(match[2]);
-	if (timeZone) {
-		const today = wallZoned(now, timeZone);
-		for (let offset = 0; offset <= 7; offset++) {
-			const day = new Date(Date.UTC(today.year, today.month - 1, today.day + offset));
-			if (!days.includes(day.getUTCDay())) continue;
-			const candidate = wallInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hour, minute, timeZone);
-			if (candidate > now) return candidate;
-		}
-		return null;
-	}
-	for (let offset = 0; offset <= 7; offset++) {
-		const candidate = new Date(now);
-		candidate.setDate(now.getDate() + offset);
-		candidate.setHours(hour, minute, 0, 0);
-		if (candidate > now && days.includes(candidate.getDay())) return candidate;
-	}
-	return null;
-}
-
-// wallTimeZone accepts only an IANA identifier the browser knows.
-function wallTimeZone(value) {
-	if (typeof value !== "string" || !value) return null;
-	try {
-		new Intl.DateTimeFormat("en-US", { timeZone: value });
-		return value;
-	} catch {
-		return null;
-	}
-}
+const scheduleTime = typeof module !== "undefined" && module.exports
+	? require("./schedule-time.js")
+	: globalThis.ScheduleTime;
+const wallScheduleDays = scheduleTime.scheduleDays;
+const wallNextSchedule = scheduleTime.nextSchedule;
+const wallInstant = scheduleTime.zonedInstant;
+const wallTimeZone = scheduleTime.validTimeZone;
 
 function wallWeek(date) {
 	const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

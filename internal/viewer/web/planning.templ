@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+templ PlanningPage(meta PageMeta, key string) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div><h1>{ meta.Title }</h1></div>
+		</div>
+		<div class="dashboard planning-page"
+			data-base={ basePathFrom(ctx) }
+			data-csrf={ meta.Identity.CSRFToken }
+			data-locale={ string(meta.Lang) }
+			data-kind={ key }
+			data-admin={ boolString(meta.Identity.IsAdmin()) }
+			data-error={ i18n.Text(ctx, "planning.error") }
+			data-loading={ i18n.Text(ctx, "planning.loading") }
+			data-empty={ i18n.Text(ctx, "planning.empty") }
+			data-empty-sequences={ i18n.Text(ctx, "planning.empty_sequences") }
+			data-create-label={ i18n.Text(ctx, "planning.create") }
+			data-save={ i18n.Text(ctx, "planning.save") }
+			data-save-ok={ i18n.Text(ctx, "planning.save_ok") }
+			data-failed={ i18n.Text(ctx, "planning.failed") }
+			data-cancel={ i18n.Text(ctx, "planning.cancel") }
+			data-edit={ i18n.Text(ctx, "planning.edit") }
+			data-delete={ i18n.Text(ctx, "planning.delete") }
+			data-start={ i18n.Text(ctx, "planning.start") }
+			data-confirm={ i18n.Text(ctx, "planning.confirm") }
+			data-name={ i18n.Text(ctx, "planning.name") }
+			data-zone={ i18n.Text(ctx, "planning.zone") }
+			data-duration={ i18n.Text(ctx, "planning.duration") }
+			data-minutes={ i18n.Text(ctx, "planning.minutes") }
+			data-steps={ i18n.Text(ctx, "planning.steps") }
+			data-total={ i18n.Text(ctx, "planning.total") }
+			data-no-zones={ i18n.Text(ctx, "planning.no_zones") }
+			data-add-step={ i18n.Text(ctx, "planning.add_step") }
+			data-order-hint={ i18n.Text(ctx, "planning.order_hint") }
+			data-add={ i18n.Text(ctx, "planning.add") }
+			data-time={ i18n.Text(ctx, "planning.time") }
+			data-days={ i18n.Text(ctx, "planning.days") }
+			data-sequence={ i18n.Text(ctx, "planning.sequence") }
+			data-enabled={ i18n.Text(ctx, "planning.enabled") }
+			data-disabled={ i18n.Text(ctx, "planning.disabled") }
+			data-activate={ i18n.Text(ctx, "planning.activate") }
+			data-deactivate={ i18n.Text(ctx, "planning.deactivate") }
+			data-next={ i18n.Text(ctx, "planning.next") }
+			data-next-unknown={ i18n.Text(ctx, "planning.next_unknown") }
+			data-delete-confirm={ i18n.Text(ctx, "planning.delete_confirm") }
+			data-start-confirm={ i18n.Text(ctx, "planning.start_confirm") }
+			data-unknown={ i18n.Text(ctx, "planning.unknown") }
+			data-empty-sequences={ i18n.Text(ctx, "planning.empty_sequences") }
+			data-save-ok={ i18n.Text(ctx, "planning.save_ok") }
+			data-start-ok={ i18n.Text(ctx, "planning.start_ok") }
+			data-duplicate-zone={ i18n.Text(ctx, "planning.duplicate_zone") }
+			data-delete-confirm={ i18n.Text(ctx, "planning.delete_confirm") }
+			data-start-confirm={ i18n.Text(ctx, "planning.start_confirm") }
+			data-sunday={ i18n.Text(ctx, "planning.sunday") }
+			data-monday={ i18n.Text(ctx, "planning.monday") }
+			data-tuesday={ i18n.Text(ctx, "planning.tuesday") }
+			data-wednesday={ i18n.Text(ctx, "planning.wednesday") }
+			data-thursday={ i18n.Text(ctx, "planning.thursday") }
+			data-friday={ i18n.Text(ctx, "planning.friday") }
+			data-saturday={ i18n.Text(ctx, "planning.saturday") }
+			data-failed={ i18n.Text(ctx, "planning.failed") }
+			data-order-hint={ i18n.Text(ctx, "planning.order_hint") }
+		>
+			<div class="dashboard-feedback" role="status" aria-live="polite" data-feedback hidden></div>
+			<section class="panel" aria-labelledby="planning-title">
+				<div class="section-heading">
+					<div><h2 id="planning-title">{ i18n.Text(ctx, "planning.list_title") }</h2></div>
+					<button class="button button-primary" type="button" data-create>{ i18n.Text(ctx, "planning.create") }</button>
+				</div>
+				<div data-list aria-busy="true"><p class="dashboard-empty">{ i18n.Text(ctx, "planning.loading") }</p></div>
+			</section>
+			<dialog class="dialog" data-editor aria-labelledby="planning-editor-title">
+				<div class="dialog-content">
+					<h2 id="planning-editor-title"></h2>
+					<form data-form></form>
+				</div>
+			</dialog>
+		</div>
+		<script src={ assetURL(ctx, meta.AssetVersion, "/static/schedule-time.js") } defer></script>
+		<script src={ assetURL(ctx, meta.AssetVersion, "/static/planning.js") } defer></script>
+	}
+}
