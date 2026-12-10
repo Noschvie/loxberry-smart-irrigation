@@ -440,8 +440,10 @@ Keycloak-Gegenstelle); die Release-Notizen nennen beide Images. Die
 ueber `.env` einstellbar (`.env.example`, D03); die CI prueft das
 Compose-Beispiel. Betriebsdokumentation mit LAN-Ausnahme, Firewall,
 HTTPS-Proxy, Root-/Unterpfad, Callback und Keycloak-Client:
-[VIEWER.md](VIEWER.md#betrieb). Festlegungen O-36 und O-37 vom Product Owner
-bestaetigt 2026-12-10, O-38 (Umfang der Image-Pruefung) ist Vorschlag. Offen bis zum Abschluss: erster Push des
+[VIEWER.md](VIEWER.md#betrieb). Festlegungen O-36, O-37 und O-38 (Umfang der
+Image-Pruefung) vom Product Owner bestaetigt 2026-12-10; die Image-Pruefung lief
+beim Product Owner auf einem Raspberry Pi 4 (arm64) mit `edge` erfolgreich, die
+Ports sind ueber `VIEWER_PORT` und `KEYCLOAK_PORT` einstellbar. Offen bis zum Abschluss: erster Push des
 Viewer-Images (Paket auf *Public* stellen) und der Nachweis von LAN-Begrenzung
 und HTTPS-Betrieb in der eigenen Umgebung (Checkliste in VIEWER.md).
 

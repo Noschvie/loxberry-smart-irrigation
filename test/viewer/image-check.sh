@@ -20,8 +20,14 @@
 #
 # Usage: test/viewer/image-check.sh IMAGE PLATFORM VERSION
 #   e.g. test/viewer/image-check.sh smart-irrigation-viewer:ci linux/arm64 ci
-# A foreign platform needs QEMU (docker/setup-qemu-action). Needs the host
-# ports 8080 and 18081 (host network).
+# A foreign platform needs QEMU (docker/setup-qemu-action). The container
+# runs in the host network and needs two free host ports, set by environment:
+#
+#   VIEWER_PORT    port of the viewer (default 8080), passed to the container
+#                  as IRRIGATION_VIEWER_LISTEN_ADDR=:VIEWER_PORT
+#   KEYCLOAK_PORT  port of the simulated Keycloak (default 18081)
+#
+#   e.g. VIEWER_PORT=8090 test/viewer/image-check.sh IMAGE linux/arm64 ci
 
 set -euo pipefail
 
@@ -35,8 +41,19 @@ version=$3
 arch=${platform#linux/}
 here=$(cd "$(dirname "$0")" && pwd)
 name=viewer-check-$arch
-issuer=http://127.0.0.1:18081/realms/test
-base=http://127.0.0.1:8080
+viewer_port=${VIEWER_PORT:-8080}
+keycloak_port=${KEYCLOAK_PORT:-18081}
+for p in "$viewer_port" "$keycloak_port"; do
+  case "$p" in
+    "" | *[!0-9]*) echo "invalid port '$p' (VIEWER_PORT, KEYCLOAK_PORT)" >&2; exit 2 ;;
+  esac
+done
+if [ "$viewer_port" = "$keycloak_port" ]; then
+  echo "VIEWER_PORT and KEYCLOAK_PORT must differ" >&2; exit 2
+fi
+keycloak=http://127.0.0.1:$keycloak_port
+issuer=$keycloak/realms/test
+base=http://127.0.0.1:$viewer_port
 
 log() { echo "== $platform: $*"; }
 
@@ -81,7 +98,7 @@ grep -q IRRIGATION_OIDC_CALLBACK_URL refused.log
 rm -f refused.log
 
 log "start against the simulated Keycloak"
-python3 "$here/keycloak_mock.py" > "keycloak-$arch.log" 2>&1 &
+python3 "$here/keycloak_mock.py" "$keycloak_port" > "keycloak-$arch.log" 2>&1 &
 keycloak_pid=$!
 for _ in $(seq 1 30); do
   if curl -fsS "$issuer/.well-known/openid-configuration" > /dev/null 2>&1; then break; fi
@@ -91,6 +108,7 @@ curl -fsS "$issuer/.well-known/openid-configuration" > /dev/null
 
 # Configuration only at run time: nothing of it is in the image.
 docker run -d --name "$name" --platform "$platform" --network host --read-only \
+  -e IRRIGATION_VIEWER_LISTEN_ADDR=":$viewer_port" \
   -e IRRIGATION_BASE_PATH=/irrigation \
   -e IRRIGATION_OIDC_ISSUER_URL="$issuer" \
   -e IRRIGATION_OIDC_CLIENT_SECRET=ci-secret \
@@ -118,7 +136,7 @@ echo "$headers" | head -n 1 | grep -q ' 302'
 echo "$headers" | grep -i '^location:' | grep -q ' /irrigation/auth/login'
 headers=$(curl -s -o /dev/null -D - "$base/irrigation/auth/login?return=%2F")
 echo "$headers" | head -n 1 | grep -q ' 302'
-echo "$headers" | grep -i '^location:' | grep -q 'http://127.0.0.1:18081/authorize?'
+echo "$headers" | grep -i '^location:' | grep -q "$keycloak/authorize?"
 # The cookie of the login attempt is limited to BASE_PATH.
 echo "$headers" | grep -i '^set-cookie:' | grep -qi 'path=/irrigation'
 if echo "$headers" | grep -i '^set-cookie:' | grep -vi 'path=/irrigation' | grep -q .; then
