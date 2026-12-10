@@ -1,8 +1,16 @@
 name: Release
 
-# Build and push of the production image (plan 5.2, E-13, pmss pattern):
+# Build and push of the production images (plan 5.2, E-13, pmss pattern):
 # API conformance tests first, then a multi-arch build (linux/amd64,
 # linux/arm64) and the push to ghcr.io – only if all tests pass.
+#
+#   ghcr.io/noschvie/smart-irrigation-service  Go backend (Dockerfile)
+#   ghcr.io/noschvie/smart-irrigation-viewer   web GUI (Dockerfile.viewer,
+#                                              web GUI plan step 10, O-14)
+#
+# Both images get the same tags from the same commit: a viewer and a
+# backend with the same version belong together. Commits without
+# Dockerfile.viewer (releases before the viewer) build no viewer image.
 #
 #   push to development      → edge, sha-<commit>, development
 #   manual run with version  → release vYYYY.MM.DD (or vYYYY.MM.DD.N for a
@@ -16,7 +24,7 @@ name: Release
 #                              newest release tag (same tag, new digest),
 #                              so base image security updates arrive
 #
-# The image is the Go backend (cmd/irrigationd, Dockerfile). The frozen
+# The backend image is the Go backend (cmd/irrigationd, Dockerfile). The frozen
 # Node backend is not published from GitHub any more: it is built only
 # locally inside the conformance tests as their reference (Dockerfile.node);
 # Node images are built outside this repository.
@@ -50,6 +58,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - Dockerfile
+      - Dockerfile.viewer
+      - test/viewer/image-check.sh
 
 permissions:
   contents: read
@@ -60,6 +70,7 @@ concurrency:
 
 env:
   IMAGE: ghcr.io/noschvie/smart-irrigation-service
+  VIEWER_IMAGE: ghcr.io/noschvie/smart-irrigation-viewer
 
 jobs:
   targets:
@@ -69,6 +80,8 @@ jobs:
       contents: write
     outputs:
       matrix: ${{ steps.t.outputs.matrix }}
+      # The targets that also build the viewer image (empty "include" if none).
+      viewer_matrix: ${{ steps.t.outputs.viewer_matrix }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,9 +97,21 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          # One target: ref, version, release flag and the tag names, which
+          # both images get ("tags" backend, "viewer_tags" viewer). "viewer"
+          # is false for commits without Dockerfile.viewer.
+          item() {
+            local ref=$1 version=$2 release=$3 names=$4 tags="" vtags="" viewer=false n
+            for n in ${names//,/ }; do
+              tags="$tags,$IMAGE:$n"
+              vtags="$vtags,$VIEWER_IMAGE:$n"
+            done
+            git cat-file -e "$ref:Dockerfile.viewer" 2>/dev/null && viewer=true
+            echo "{\"ref\":\"$ref\",\"version\":\"$version\",\"release\":$release,\"tags\":\"${tags#,}\",\"viewer\":$viewer,\"viewer_tags\":\"${vtags#,}\"}"
+          }
           edge() {
             sha=$(git rev-parse "$1")
-            echo "{\"ref\":\"$sha\",\"version\":\"edge-${sha:0:7}\",\"release\":false,\"tags\":\"$IMAGE:edge,$IMAGE:sha-${sha:0:7},$IMAGE:development\"}"
+            item "$sha" "edge-${sha:0:7}" false "edge,sha-${sha:0:7},development"
           }
           # Release tags from before the Go backend hold the Node Dockerfile:
           # they are not rebuilt (Node images are no longer published here).
@@ -97,7 +122,7 @@ jobs:
           # phylax-syslog-service and semantic-knx-gateway:
           # tag v2026.12.09 -> image :2026.12.09, irrigationd version 2026.12.09.
           rebuild() {
-            echo "{\"ref\":\"refs/tags/$1\",\"version\":\"${1#v}\",\"release\":false,\"tags\":\"$IMAGE:${1#v}\"}"
+            item "refs/tags/$1" "${1#v}" false "${1#v}"
           }
           # Newest date release tag (vYYYY.MM.DD or vYYYY.MM.DD.N).
           newest_release() {
@@ -109,7 +134,7 @@ jobs:
               items=$(edge HEAD) ;;
             pull_request/*)
               sha=$(git rev-parse HEAD)
-              items="{\"ref\":\"$sha\",\"version\":\"pr-${sha:0:7}\",\"release\":false,\"tags\":\"$IMAGE:pr-${sha:0:7}\"}" ;;
+              items=$(item "$sha" "pr-${sha:0:7}" false "pr-${sha:0:7}") ;;
             workflow_dispatch/refs/heads/development)
               if [ -n "$VERSION" ]; then
                 if ! [[ "$VERSION" =~ ^v([0-9]{4})\.([0-9]{2})\.([0-9]{2})(\.[0-9]+)?$ ]]; then
@@ -141,7 +166,7 @@ jobs:
                   git push origin HEAD:refs/heads/development
                 fi
                 sha=$(git rev-parse HEAD)
-                items="{\"ref\":\"$sha\",\"version\":\"${VERSION#v}\",\"release\":true,\"tags\":\"$IMAGE:${VERSION#v},$IMAGE:latest\"}"
+                items=$(item "$sha" "${VERSION#v}" true "${VERSION#v},latest")
               else
                 items=$(edge origin/development)
                 latest=$(newest_release)
@@ -155,6 +180,7 @@ jobs:
               echo "::error::Manual runs only from development" >&2; exit 1 ;;
           esac
           echo "matrix={\"include\":[$items]}" >> "$GITHUB_OUTPUT"
+          echo "viewer_matrix=$(echo "[$items]" | jq -c '{include: map(select(.viewer))}')" >> "$GITHUB_OUTPUT"
           echo "Targets: [$items]"
 
   conformance:
@@ -268,11 +294,110 @@ jobs:
             echo "Production: pin the digest, e.g. \`image: $IMAGE@$DIGEST\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The viewer image (web GUI plan step 10): same targets and tags as the
+  # backend image, built from Dockerfile.viewer. Every pushed image is
+  # started on both platforms (arm64 emulated with QEMU) against a simulated
+  # Keycloak: version, non-root user, refusal of an incomplete
+  # configuration, /healthz, login redirect, 401 for anonymous REST and
+  # WebSocket requests and the built-in health check
+  # (test/viewer/image-check.sh).
+  viewer-image:
+    name: viewer image ${{ matrix.version }}
+    needs: [targets, conformance]
+    if: fromJSON(needs.targets.outputs.viewer_matrix).include[0] != null
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.viewer_matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - id: meta
+        name: Labels
+        run: |
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        name: Build and push (linux/amd64, linux/arm64; no push for pull requests)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.viewer
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          pull: true
+          no-cache: true
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            VERSION=${{ matrix.version }}
+          tags: ${{ matrix.viewer_tags }}
+          labels: |
+            org.opencontainers.image.title=smart-irrigation-viewer
+            org.opencontainers.image.description=Web GUI of Smart Irrigation with Keycloak sign-in (viewer)
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+            org.opencontainers.image.version=${{ matrix.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.description=Web GUI of Smart Irrigation with Keycloak sign-in (viewer)
+            index:org.opencontainers.image.licenses=AGPL-3.0-or-later
+      - name: Check the pushed image
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          VERSION: ${{ matrix.version }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$VIEWER_IMAGE@$DIGEST"
+          for p in linux/amd64 linux/arm64; do
+            arch="${p#linux/}"
+            docker buildx imagetools inspect "$VIEWER_IMAGE@$DIGEST" \
+              --format '{{json .Manifest}}' |
+              jq -e --arg arch "$arch" \
+                'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
+                > /dev/null
+            docker pull -q --platform "$p" "$VIEWER_IMAGE@$DIGEST"
+            docker tag "$VIEWER_IMAGE@$DIGEST" "viewer-check:$arch"
+            "$GITHUB_WORKSPACE/test/viewer/image-check.sh" "viewer-check:$arch" "$p" "$VERSION"
+          done
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Viewer ${{ matrix.version }}"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Tags | \`${{ matrix.viewer_tags }}\` |"
+            echo "| Digest | \`$DIGEST\` |"
+            echo "| Commit | \`${{ steps.meta.outputs.revision }}\` |"
+            echo
+            echo "Production: pin the digest, e.g. \`image: $VIEWER_IMAGE@$DIGEST\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # Only for a manual run with version: tag, main and GitHub release, after
-  # the image has been pushed and checked.
+  # both images have been pushed and checked.
   publish:
     name: release ${{ inputs.version }}
-    needs: [targets, image]
+    needs: [targets, image, viewer-image]
     if: github.event_name == 'workflow_dispatch' && inputs.version != ''
     runs-on: ubuntu-latest
     permissions:
@@ -295,5 +420,19 @@ jobs:
           git push origin "refs/tags/$VERSION"
           # No force: the push fails unless it is a fast-forward.
           git push origin "$SHA:refs/heads/main"
+      # The notes name both images of the release: viewer and backend with
+      # the same version belong together (web GUI spec 11.8, O-14).
       - name: GitHub release
-        run: gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION"
+        run: |
+          set -euo pipefail
+          v="${VERSION#v}"
+          notes=$(printf '%s\n' \
+            "## Images" \
+            "" \
+            "| Image | Tag |" \
+            "|---|---|" \
+            "| Backend \`$IMAGE\` | \`$v\` |" \
+            "| Viewer (web GUI) \`$VIEWER_IMAGE\` | \`$v\` |" \
+            "" \
+            "The viewer \`$v\` is compatible with the backend \`$v\`; operate both with the same version (docs/VIEWER.md, \"Betrieb\").")
+          gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION" --notes "$notes"

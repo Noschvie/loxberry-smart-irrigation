@@ -66,7 +66,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 7 | Planung und Administration | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
-| 10 | Images, Compose und Deployment | 2 bis 4; endgueltiger Release nach 6 bis 9 |
+| 10 | Images, Compose und Deployment (in Arbeit, #56, [VIEWER.md](VIEWER.md#betrieb)) | 2 bis 4; endgueltiger Release nach 6 bis 9 |
 | 11 | Gesamtabnahme und Einfuehrung von Stufe 1 | 1 bis 10 |
 | 12 | Service-Accounts und Schliessen von Port 8030 | Stufe 1 und Migration der Maschinenzugriffe |
 
@@ -399,6 +399,20 @@ in Safari auf einem echten iPad und W03 im Dauerbetrieb.
 
 **Fertig, wenn:** D01 bis D03 und S06 fuer die neue GUI nachgewiesen sind und
 die Betriebsdokumentation die ungeschuetzte LAN-Ausnahme klar benennt.
+
+**Stand (#56):** Der Release-Workflow baut und veroeffentlicht
+`ghcr.io/noschvie/smart-irrigation-viewer` fuer beide Plattformen mit den Tags
+des Backend-Images und prueft jedes gepushte Image auf beiden Plattformen
+(`test/viewer/image-check.sh`, D01, D02, S06 gegen eine simulierte
+Keycloak-Gegenstelle); die Release-Notizen nennen beide Images. Die
+`docker-compose.yml` enthaelt das Profil `viewer`, die Hostbindungen sind
+ueber `.env` einstellbar (`.env.example`, D03); die CI prueft das
+Compose-Beispiel. Betriebsdokumentation mit LAN-Ausnahme, Firewall,
+HTTPS-Proxy, Root-/Unterpfad, Callback und Keycloak-Client:
+[VIEWER.md](VIEWER.md#betrieb). Festlegungen O-36 und O-37 vom Product Owner
+bestaetigt 2026-12-10, O-38 (Umfang der Image-Pruefung) ist Vorschlag. Offen bis zum Abschluss: erster Push des
+Viewer-Images (Paket auf *Public* stellen) und der Nachweis von LAN-Begrenzung
+und HTTPS-Betrieb in der eigenen Umgebung (Checkliste in VIEWER.md).
 
 **Referenzen:** [Docker und Betriebsmodell 11.8](WEB-GUI-SPEZIFIKATION.md#118-docker-auslieferung-fuer-amd64-und-arm64),
 [HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),

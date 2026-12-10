@@ -2,9 +2,9 @@
 # Copyright (c) 2026 Noschvie
 # Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 #
-# Image of the web GUI: the Smart Irrigation Viewer (cmd/viewer), later
-# published as ghcr.io/noschvie/smart-irrigation-viewer (plan step 10,
-# docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md). Built like the image of the Phylax
+# Image of the web GUI: the Smart Irrigation Viewer (cmd/viewer), published
+# as ghcr.io/noschvie/smart-irrigation-viewer by the release workflow with
+# the tags of the backend image (plan step 10, docs/VIEWER.md "Betrieb"). Built like the image of the Phylax
 # Syslog Viewer: the build stage runs on the build platform and
 # cross-compiles, so a multi-arch build (linux/amd64, linux/arm64) needs no
 # emulation; the runtime is distroless (no shell), non-root, and needs no

@@ -1,4 +1,5 @@
-# docker-compose.yml: Go backend (irrigationd), plan step 9.
+# docker-compose.yml: Go backend (irrigationd), plan step 9; viewer as
+# profile "viewer" (web GUI plan step 10).
 #
 # Uses the directories of the former Node installation unchanged:
 #   ./volumes/data    database          (Node: /app/data,   Go: /data)
@@ -11,6 +12,18 @@
 #
 # docker compose up -d
 # docker compose pull && docker compose up -d     (new image)
+#
+# Web GUI (viewer, ghcr.io/noschvie/smart-irrigation-viewer) in front of the
+# backend: profile "viewer" (web GUI plan step 10, docs/VIEWER.md "Betrieb").
+# Settings in a .env next to this file, template: .env.example.
+#   docker compose --profile viewer up -d
+# The viewer reaches REST and WebSocket of the backend inside the network
+# irrigation-network; the browser uses only the viewer (same origin). With
+# the viewer, set IRRIGATION_WS_HOST_ADDR=127.0.0.1 so that the backend
+# WebSocket port is no longer reachable from the network, and bind port
+# 8030 to the LAN address (IRRIGATION_LAN_ADDR): port 8030 has NO login
+# (old GUI, REST API) and must never be reachable from the Internet
+# (stage 1 exception, web GUI spec 11.8).
 
 # http://bullendorf.sieben.neunzehn.at:8030/wall-panel/
 
@@ -27,10 +40,13 @@ services:
       - IRRIGATION_CONFIG_FILE=/config/config.json
       - IRRIGATION_EXPORT_DIR=/data/exports
     ports:
-      # HTTP, Web GUI
-      - "8030:3000"
-      # WebSockets
-      - "3001:3001"
+      # HTTP: REST API and old web GUI, without login. Bind to the LAN
+      # address of the host (IRRIGATION_LAN_ADDR); the default 0.0.0.0
+      # (all interfaces) does not restrict anything.
+      - "${IRRIGATION_LAN_ADDR:-0.0.0.0}:8030:3000"
+      # WebSocket of the old web GUI; the viewer does not need it on the
+      # host (IRRIGATION_WS_HOST_ADDR=127.0.0.1 closes it to the network).
+      - "${IRRIGATION_WS_HOST_ADDR:-0.0.0.0}:3001:3001"
     networks:
       - irrigation-network
     volumes:
@@ -39,6 +55,39 @@ services:
     # Health check built into the image (irrigationd healthcheck).
     # Logs: JSON on stdout; to the phylax-syslog-service with the syslog
     # logging driver (docs/BACKEND-IMPLEMENTIERUNGSPLAN.md, 3.1).
+
+  # Web GUI with Keycloak sign-in; only with "--profile viewer". Use the
+  # same image tag as the backend: viewer and backend with the same version
+  # belong together.
+  viewer:
+    container_name: smart-irrigation-viewer
+    image: ghcr.io/noschvie/smart-irrigation-viewer:${IRRIGATION_IMAGE_TAG:-latest}
+    profiles: [viewer]
+    restart: unless-stopped
+    read_only: true
+    depends_on:
+      smartirrigation:
+        condition: service_healthy
+    environment:
+      - TZ=Europe/Vienna
+      - IRRIGATION_BASE_PATH=${IRRIGATION_BASE_PATH:-}
+      - IRRIGATION_BACKEND_URL=http://smart-irrigation:3000
+      - IRRIGATION_BACKEND_WS_URL=ws://smart-irrigation:3001
+      - IRRIGATION_OIDC_ISSUER_URL=${IRRIGATION_OIDC_ISSUER_URL:-}
+      - IRRIGATION_OIDC_INTERNAL_URL=${IRRIGATION_OIDC_INTERNAL_URL:-}
+      - IRRIGATION_OIDC_CLIENT_ID=${IRRIGATION_OIDC_CLIENT_ID:-smart-irrigation}
+      - IRRIGATION_OIDC_CLIENT_SECRET=${IRRIGATION_OIDC_CLIENT_SECRET:-}
+      - IRRIGATION_OIDC_CALLBACK_URL=${IRRIGATION_OIDC_CALLBACK_URL:-}
+      - IRRIGATION_OIDC_COOKIE_SECURE=${IRRIGATION_OIDC_COOKIE_SECURE:-true}
+      - IRRIGATION_LOG_LEVEL=${IRRIGATION_VIEWER_LOG_LEVEL:-info}
+    ports:
+      # Only for the HTTPS reverse proxy (TLS ends there). Default: only
+      # this host; for a proxy on another host, its LAN address.
+      - "${IRRIGATION_VIEWER_HOST_ADDR:-127.0.0.1}:${IRRIGATION_VIEWER_HOST_PORT:-8080}:8080"
+    networks:
+      - irrigation-network
+    # Health check built into the image (viewer healthcheck). The viewer
+    # does not start without complete Keycloak configuration.
 
 networks:
   irrigation-network:

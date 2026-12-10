@@ -91,11 +91,12 @@ jobs:
           node-version: "26"
       - run: node --test test/viewer/app.test.js test/viewer/wall-panel.test.js test/viewer/dashboard.test.js test/viewer/rain-forecast.test.js
 
-  # The viewer image (cmd/viewer, Dockerfile.viewer, plan steps 2 and 3 of
-  # docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md): built for both platforms, and the
-  # amd64 variant must refuse an incomplete configuration, start with a
-  # read-only root and answer /healthz in the root and below the base path.
-  # Publishing follows in plan step 10.
+  # The viewer image (cmd/viewer, Dockerfile.viewer, plan steps 2, 3 and
+  # 10 of docs/WEB-GUI-IMPLEMENTIERUNGSPLAN.md): built for both platforms,
+  # and both variants (arm64 emulated with QEMU) must refuse an incomplete
+  # configuration, start with a read-only root, answer /healthz in the root
+  # and below the base path and send anonymous users to Keycloak
+  # (test/viewer/image-check.sh). The release workflow publishes it.
   viewer-image:
     name: Viewer image
     runs-on: ubuntu-latest
@@ -121,55 +122,34 @@ jobs:
           file: Dockerfile.viewer
           platforms: linux/amd64
           load: true
-          tags: smart-irrigation-viewer:ci
+          tags: smart-irrigation-viewer:ci-amd64
           build-args: VERSION=ci
-      - name: Start and health check
+      - name: Load (linux/arm64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.viewer
+          platforms: linux/arm64
+          load: true
+          tags: smart-irrigation-viewer:ci-arm64
+          build-args: VERSION=ci
+      - name: Start check (linux/amd64)
+        working-directory: ${{ runner.temp }}
+        run: $GITHUB_WORKSPACE/test/viewer/image-check.sh smart-irrigation-viewer:ci-amd64 linux/amd64 ci
+      - name: Start check (linux/arm64, emulated)
+        working-directory: ${{ runner.temp }}
+        run: $GITHUB_WORKSPACE/test/viewer/image-check.sh smart-irrigation-viewer:ci-arm64 linux/arm64 ci
+      # Compose example (docker-compose.yml, profile viewer, .env.example):
+      # valid, and with the template the backend WebSocket port and the
+      # viewer are bound to the host only, port 8030 to the LAN address.
+      - name: Compose example
         run: |
           set -euo pipefail
-          test "$(docker run --rm smart-irrigation-viewer:ci version)" = ci
-          # Without Keycloak configuration the viewer must not start.
-          if docker run --rm smart-irrigation-viewer:ci > refused.log 2>&1; then
-            echo "viewer started without OIDC configuration" >&2; exit 1
-          fi
-          grep -q IRRIGATION_OIDC_ISSUER_URL refused.log
-          python3 test/viewer/keycloak_mock.py > keycloak.log 2>&1 &
-          keycloak_pid=$!
-          cleanup() {
-            docker rm -f viewer > /dev/null 2>&1 || true
-            kill "$keycloak_pid" > /dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18081/realms/test/.well-known/openid-configuration > /dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS http://127.0.0.1:18081/realms/test/.well-known/openid-configuration > /dev/null
-          docker run -d --name viewer --network host --read-only \
-            -e IRRIGATION_BASE_PATH=/irrigation \
-            -e IRRIGATION_OIDC_ISSUER_URL=http://127.0.0.1:18081/realms/test \
-            -e IRRIGATION_OIDC_CLIENT_SECRET=ci-secret \
-            -e IRRIGATION_OIDC_CALLBACK_URL=http://127.0.0.1:8080/irrigation/auth/callback \
-            -e IRRIGATION_OIDC_COOKIE_SECURE=false \
-            smart-irrigation-viewer:ci
-          ok=0
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null; then ok=1; break; fi
-            sleep 1
-          done
-          docker logs viewer
-          test "$ok" = 1
-          curl -fsS http://127.0.0.1:8080/irrigation/healthz
-          # Anonymous views must start the Keycloak flow, never release content.
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/irrigation/)" = 302
-          # Anonymous REST and WebSocket requests get 401 and never reach the backend.
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/irrigation/api/zones)" = 401
-          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://127.0.0.1:8080' http://127.0.0.1:8080/irrigation/ws)" = 401
-          for i in $(seq 1 20); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' viewer)
-            [ "$status" = healthy ] && break
-            sleep 3
-          done
-          docker inspect -f '{{.State.Health.Status}}' viewer | grep -qx healthy
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml --env-file .env.example --profile viewer config --format json > compose.json
+          jq -e '.services.smartirrigation.ports | map({(.published): .host_ip}) | add == {"8030": "192.168.1.10", "3001": "127.0.0.1"}' compose.json
+          jq -e '.services.viewer.ports == [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 8080, "published": "8080", "protocol": "tcp"}]' compose.json
+          jq -e '.services.viewer.environment.IRRIGATION_BACKEND_URL == "http://smart-irrigation:3000"' compose.json
 
   conformance:
     name: Conformance (Node reference)

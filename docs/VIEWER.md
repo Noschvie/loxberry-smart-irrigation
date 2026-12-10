@@ -54,9 +54,11 @@ Product Owner:
   massgeblich.
 - Eingebettete Assets (CSS, Skripte, HTMX 2.0.11, Geist-Schriften mit
   OFL-Datei), strenge Content Security Policy.
-- Image `Dockerfile.viewer` (distroless, ohne Root, ohne beschreibbares
-  Dateisystem); die CI baut es fuer `linux/amd64` und `linux/arm64` und prueft
-  Start, Konfigurationsfehler und Healthcheck.
+- Image `ghcr.io/noschvie/smart-irrigation-viewer` aus `Dockerfile.viewer`
+  (distroless, ohne Root, ohne beschreibbares Dateisystem), veroeffentlicht
+  im Release-Workflow fuer `linux/amd64` und `linux/arm64` mit denselben Tags
+  wie das Backend-Image (Schritt 10); Compose-Profil `viewer`. Einzelheiten
+  unter [Betrieb](#betrieb).
 
 Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
 Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
@@ -67,9 +69,11 @@ als eigenstaendige, angemeldete und rein lesende Ansicht unter
 `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
 noch aus.
 
-Noch nicht enthalten: Fachansichten (7 und 8),
-Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
-(10, O-17).
+Noch nicht enthalten: Fachansichten (7 und 8). Schritt 10 (Images und
+Deployment) ist umgesetzt; der Nachweis der LAN-Begrenzung und der Betrieb
+hinter dem HTTPS-Proxy erfolgen in der eigenen Umgebung (Checkliste unter
+[Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
+Vorabstand: Planung, Administration, Logs und Hilfe sind noch Platzhalter.
 
 ## Umgebungsvariablen
 
@@ -374,6 +378,146 @@ Wintersperre, globalen Stopp mit Teilergebnissen, Wetter-Refresh und
 Regenvorhersage (`test/viewer/rain-forecast.test.js`). Offen sind die
 visuelle Pruefung auf den Referenzgroessen und in beiden Themes durch den
 Product Owner und die Gesamtabnahme (Schritt 11).
+
+## Betrieb
+
+Schritt 10 des Plans (Images, Compose und Deployment). Festlegungen O-36 bis
+O-38 in [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen);
+O-36 (Compose und Hostbindungen) und O-37 (Veroeffentlichung) vom Product
+Owner bestaetigt 2026-12-10, O-38 (Umfang der Image-Pruefung) Vorschlag.
+
+### Images
+
+| Image | Inhalt |
+|---|---|
+| `ghcr.io/noschvie/smart-irrigation-service` | Go-Backend (`Dockerfile`) |
+| `ghcr.io/noschvie/smart-irrigation-viewer` | Viewer (`Dockerfile.viewer`) |
+
+Beide entstehen im Release-Workflow aus demselben Commit, jeweils als ein
+Manifest fuer `linux/amd64` und `linux/arm64`, und tragen dieselben Tags
+([RELEASE.md](RELEASE.md)): `edge`, `sha-<commit>` und `development` bei jedem
+Push auf `development`, `YYYY.MM.DD` (ohne `v`) und `latest` beim Release.
+**Viewer und Backend mit gleichem Tag gehoeren zusammen** (O-14); die
+Release-Notizen nennen beide Images. Im Betrieb den Digest aus der
+Zusammenfassung des Workflow-Laufs pinnen oder beide Dienste ueber
+`IRRIGATION_IMAGE_TAG` auf dieselbe Version setzen.
+
+Jedes gepushte Viewer-Image wird auf beiden Plattformen gestartet (arm64
+emuliert mit QEMU) und mit `test/viewer/image-check.sh` geprueft:
+Architektur, Version, Benutzer ohne Root, kein Start ohne Keycloak-Issuer
+oder mit einer Callback-URL ausserhalb von `BASE_PATH`, Start mit
+read-only Dateisystem gegen eine simulierte Keycloak-Gegenstelle,
+`/healthz` im Root und unter `BASE_PATH`, Weiterleitung anonymer Aufrufe ueber
+`BASE_PATH/auth/login` zum Keycloak-Anmeldeendpunkt, Cookie auf `BASE_PATH`
+begrenzt, `401` fuer anonyme REST- und WebSocket-Aufrufe und eingebauter
+Healthcheck `healthy`. Dasselbe Skript laeuft in der CI fuer jeden Pull
+Request (Job "Viewer image"). Das Image enthaelt keine Konfiguration und
+keine Secrets; alles kommt zur Laufzeit aus `IRRIGATION_*`.
+
+Nach dem ersten Push ist das neue ghcr-Paket `smart-irrigation-viewer` privat.
+Der Product Owner stellt es einmalig unter *Package settings* auf *Public*
+(wie `smart-irrigation-service`), damit es ohne Anmeldung geladen werden
+kann.
+
+### Compose
+
+Die [`docker-compose.yml`](../docker-compose.yml) des Repositorys enthaelt
+den Viewer als Profil `viewer` (O-17, O-36). Ohne Profil startet wie bisher nur
+das Backend.
+
+```sh
+cp .env.example .env    # Werte eintragen; .env nie einchecken
+docker compose --profile viewer pull
+docker compose --profile viewer up -d
+```
+
+| Variable in `.env` | Standard | Bedeutung |
+|---|---|---|
+| `IRRIGATION_IMAGE_TAG` | `latest` | Tag beider Images (gleiche Version) |
+| `IRRIGATION_LAN_ADDR` | `0.0.0.0` | Hostadresse fuer Port 8030 (REST und alte GUI, **ohne Anmeldung**); auf die LAN-Adresse des Hosts setzen |
+| `IRRIGATION_WS_HOST_ADDR` | `0.0.0.0` | Hostadresse fuer den Backend-WebSocket 3001; mit Viewer `127.0.0.1` |
+| `IRRIGATION_VIEWER_HOST_ADDR` | `127.0.0.1` | Hostadresse des Viewers fuer den Reverse-Proxy |
+| `IRRIGATION_VIEWER_HOST_PORT` | `8080` | Hostport des Viewers |
+| `IRRIGATION_BASE_PATH`, `IRRIGATION_OIDC_*` | siehe [Umgebungsvariablen](#umgebungsvariablen) | werden an den Viewer durchgereicht |
+| `IRRIGATION_VIEWER_LOG_LEVEL` | `info` | `IRRIGATION_LOG_LEVEL` des Viewers |
+
+Der Viewer erreicht REST (`http://smart-irrigation:3000`) und WebSocket
+(`ws://smart-irrigation:3001`) des Backends im Container-Netz
+`irrigation-network`; der Browser spricht nur mit dem Viewer (same origin).
+Die Standardwerte der Hostbindungen lassen eine bestehende Installation ohne
+Viewer unveraendert. Die Vorlage `.env.example` zeigt den Betrieb mit Viewer:
+WebSocket-Port nur auf dem Host selbst (aus dem Netz nicht erreichbar,
+Abnahme D03), Port 8030 nur auf der LAN-Adresse, Viewer nur fuer einen Proxy
+auf demselben Host. Laeuft der Proxy auf einem anderen Rechner,
+`IRRIGATION_VIEWER_HOST_ADDR` auf die LAN-Adresse setzen und den Port per
+Firewall auf den Proxy beschraenken.
+
+Folge fuer die alte GUI auf Port 8030: Ohne veroeffentlichten WS-Port zeigt
+sie keine Live-Aktualisierung mehr (nur noch ihre periodischen Abrufe), das
+Wall-Panel unter `:8030/wall-panel/` ebenso. Das neue Wall-Panel unter
+`BASE_PATH/wall-panel` des Viewers ist davon nicht betroffen.
+
+### Ungeschuetzter LAN-Zugang (Stufe 1)
+
+**Port 8030 hat keine Anmeldung.** REST-API und alte GUI umgehen dort
+Keycloak und Rollen; das ist die bewusst akzeptierte Ausnahme der Stufe 1
+(Spezifikation 11.8, O-10, O-13). Sie endet erst mit Schritt 12
+(Service-Accounts). Bis dahin gilt:
+
+- Port 8030 nie per Portweiterleitung des Routers und nie ueber den
+  Reverse-Proxy veroeffentlichen.
+- `IRRIGATION_LAN_ADDR` auf die LAN-Adresse setzen. Die Bindung allein
+  begrenzt nur das Interface. Hat der Host eine oeffentliche Adresse oder
+  ein Interface in einem fremden Netz, zusaetzlich in der Kette
+  `DOCKER-USER` filtern (Docker umgeht `ufw` fuer veroeffentlichte Ports),
+  z. B. nur das LAN `192.168.1.0/24` zulassen:
+
+  ```sh
+  iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8030 --ctdir ORIGINAL ! -s 192.168.1.0/24 -j DROP
+  ```
+
+Nachweis (Checkliste, in der eigenen Umgebung):
+
+1. `ss -tlnp | grep -E ':(8030|3001|8080)\b'` zeigt 8030 nur auf der
+   LAN-Adresse, 3001 und 8080 nur auf `127.0.0.1` (bzw. 8080 auf der
+   Adresse fuer den Proxy).
+2. Aus dem LAN: `curl -fsS http://<LAN-Adresse>:8030/api/health` antwortet;
+   `curl http://<LAN-Adresse>:3001` scheitert.
+3. Von ausserhalb (z. B. Mobilfunk): `http://<oeffentliche Adresse>:8030`
+   und `:3001` sind nicht erreichbar; `https://<host><BASE_PATH>/api/zones`
+   liefert ohne Anmeldung `401`.
+
+### HTTPS-Proxy
+
+TLS endet am Reverse-Proxy (z. B. Nginx Proxy Manager mit *Force SSL*), der
+Viewer spricht intern HTTP auf Port 8080 (Spezifikation 11.9, wie beim Syslog
+Viewer).
+
+- **WebSocket:** Der Proxy muss Upgrades durchreichen (`Upgrade`- und
+  `Connection`-Header) und darf ruhende Verbindungen nicht nach 60 Sekunden
+  trennen. Nginx Proxy Manager: *Websockets Support* einschalten und unter
+  *Advanced* `proxy_read_timeout 1h;` und `proxy_send_timeout 1h;` setzen.
+- **Root-Betrieb:** eigener Host, z. B. `https://irrigation.example.org/`,
+  `IRRIGATION_BASE_PATH` leer, Callback
+  `https://irrigation.example.org/auth/callback`.
+- **Unterpfad:** z. B. `https://home.example.org/irrigation/` mit
+  `IRRIGATION_BASE_PATH=/irrigation` und Callback
+  `https://home.example.org/irrigation/auth/callback`. Der Proxy reicht den
+  Pfad **unveraendert** durch (kein Abschneiden von `/irrigation`); in Nginx
+  Proxy Manager als *Custom Location* `/irrigation` mit Ziel
+  `http://<host>:8080` ohne Pfad. Alle Links, Assets, API- und
+  WebSocket-Aufrufe und das Sitzungscookie bleiben unter dem Unterpfad.
+- **Callback:** `IRRIGATION_OIDC_CALLBACK_URL` muss auf
+  `<BASE_PATH>/auth/callback` enden, sonst startet der Viewer nicht und nennt
+  das erwartete Ende im Log. `IRRIGATION_OIDC_COOKIE_SECURE` bleibt `true`.
+- **Keycloak-Client und Rollen:** wie unter
+  [Anmeldung und Sitzungen](#anmeldung-und-sitzungen) beschrieben
+  (*Valid redirect URIs* `https://<host><BASE_PATH>/auth/callback`,
+  *Valid post logout redirect URIs* `https://<host><BASE_PATH>/`,
+  *Web origins* `https://<host>`, Client-Rollen `irrigation-users` und
+  `irrigation-admins` im ID-Token, Sitzungsdauer mindestens 48 Stunden).
+- **Pruefung:** `https://<host><BASE_PATH>/healthz` antwortet ohne Anmeldung
+  mit Status und Version; `https://<host><BASE_PATH>/` leitet zu Keycloak.
 
 ## Entwicklung
 
