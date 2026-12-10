@@ -384,7 +384,7 @@ Product Owner und die Gesamtabnahme (Schritt 11).
 
 Schritt 7 des Implementierungsplans (#57). Festlegungen O-39 bis O-42 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
-(vorgeschlagen, Bestaetigung durch den Product Owner ausstehend).
+(vom Product Owner bestaetigt 2026-12-10).
 
 - **Sequenzen** (`BASE_PATH/sequences`, 5.1): Schritte in gespeicherter
   Reihenfolge mit Zonenname (unbekannte Zone als „Zone {id}“), Schrittanzahl

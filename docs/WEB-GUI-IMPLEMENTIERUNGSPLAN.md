@@ -337,8 +337,7 @@ umfassen die oben genannten Bereiche ([VIEWER.md](VIEWER.md#planung-und-administ
 Bestaetigungen nutzen den Dialog nach O-31; Backend-Fehler werden angezeigt,
 die GUI fuehrt keine eigenen Bewaesserungszyklen aus. Festlegungen O-39 bis
 O-42 (Rollen und Bestaetigungen, Editoren, Speichern im Setup, neue Zonen und
-MQTT) sind vorgeschlagen, ihre Bestaetigung durch den Product Owner steht
-aus. Automatisiert geprueft: gerenderte Ansichten in beiden Sprachen, Rollen,
+MQTT) sind vom Product Owner bestaetigt (2026-12-10). Automatisiert geprueft: gerenderte Ansichten in beiden Sprachen, Rollen,
 Root-/Unterpfadbetrieb, Uebersetzungsschluessel und die Anfragevertraege A07
 bis A18 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`, CI-Job
 „Viewer wall panel tests“). Offen: Bedienung gegen ein echtes Backend und
