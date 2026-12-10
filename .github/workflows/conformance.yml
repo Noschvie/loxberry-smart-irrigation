@@ -1,19 +1,7 @@
 name: API conformance
 
-# API conformance suite (plan section 5.2, issue #14): black-box tests
-# against the backend in test/conformance/env/compose.yaml (Mosquitto,
-# device simulator, backend built from this commit). The Node backend is
-# the reference; expected deviations are marked per test
-# (test/conformance/deviations.go). Afterwards every recorded response is
-# checked against webfrontend/docs/openapi.yaml; known differences are
-# listed in test/openapi/baseline-node.txt.
-#
-# The Go backend (cmd/irrigationd) runs the whole suite against the same
-# environment (overlay compose.go.yaml); since plan step 7 every test
-# applies to it, and every operation of the document must be recorded.
-#
-# The handover job (plan step 9) switches Node -> Go -> Node -> Go on the
-# same data volumes, starting from the anonymised database.
+# Go API conformance, simulated devices and OpenAPI response checks.
+# The Node reference and handover jobs were retired with backend step 10.
 
 on:
   pull_request:
@@ -151,73 +139,6 @@ jobs:
           jq -e '.services.viewer.ports == [{"mode": "ingress", "host_ip": "127.0.0.1", "target": 8080, "published": "8080", "protocol": "tcp"}]' compose.json
           jq -e '.services.viewer.environment.IRRIGATION_BACKEND_URL == "http://smart-irrigation:3000"' compose.json
 
-  conformance:
-    name: Conformance (Node reference)
-    runs-on: ubuntu-latest
-    needs: go
-    env:
-      COMPOSE: docker compose -f test/conformance/env/compose.yaml
-      IRRIGATION_TEST_URL: http://127.0.0.1:13000
-      IRRIGATION_TEST_WS_URL: ws://127.0.0.1:13001
-      IRRIGATION_TEST_DEVICESIM_URL: http://127.0.0.1:18080
-      IRRIGATION_TEST_BACKEND: node
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - name: Start Mosquitto, device simulator and backend
-        run: $COMPOSE up -d --build --wait --wait-timeout 180
-      - name: API conformance tests
-        run: |
-          IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records \
-            go test -count=1 -v ./test/conformance/ 2>&1 | tee conformance.log
-          exit "${PIPESTATUS[0]}"
-      - name: Expected deviations
-        if: always()
-        run: |
-          {
-            echo '## API conformance (Node reference)'
-            echo
-            echo '```'
-            sed -n '/^Expected deviations/,$p' conformance.log | grep -v '^\(ok\|FAIL\|PASS\)' || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: Recorded responses against the OpenAPI document
-        run: |
-          pip install -q -r test/openapi/requirements.txt
-          python3 test/openapi/check.py --records "$RUNNER_TEMP/records" --backend node --require-all
-      - name: Restart the backend with the anonymised database
-        run: $COMPOSE -f test/conformance/env/compose.bestand.yaml up -d --wait --wait-timeout 180 --force-recreate backend
-      - name: Tests on the anonymised database
-        run: |
-          IRRIGATION_TEST_DATASET=bestand IRRIGATION_TEST_RECORD_DIR=$RUNNER_TEMP/records-bestand \
-            go test -count=1 -v -run 'TestBestand' ./test/conformance/ 2>&1 | tee conformance-bestand.log
-          exit "${PIPESTATUS[0]}"
-      - name: Recorded responses (anonymised database) against the OpenAPI document
-        run: python3 test/openapi/check.py --records "$RUNNER_TEMP/records-bestand" --backend node
-      - name: Save logs and records
-        if: failure()
-        run: |
-          mkdir -p logs
-          for s in mosquitto devicesim backend; do $COMPOSE logs "$s" > "logs/$s.log" 2>&1; done
-          cp -r "$RUNNER_TEMP/records" "$RUNNER_TEMP/records-bestand" logs/ 2>/dev/null || true
-          cp conformance.log conformance-bestand.log logs/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: conformance-logs
-          path: logs
-      - name: Stop
-        if: always()
-        run: $COMPOSE down -v
-
   conformance-go:
     name: Conformance (Go backend)
     runs-on: ubuntu-latest
@@ -280,86 +201,6 @@ jobs:
         if: failure()
         with:
           name: conformance-go-logs
-          path: logs
-      - name: Stop
-        if: always()
-        run: $COMPOSE down -v
-
-  # Switch and fallback between the backends on the same files (plan 5.9).
-  handover:
-    name: Handover Node <-> Go (anonymised database)
-    runs-on: ubuntu-latest
-    needs: go
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - name: Node -> Go -> Node -> Go
-        env:
-          HANDOVER_DIR: ${{ runner.temp }}/handover
-        run: test/conformance/env/handover.sh 2>&1 | tee handover.log; exit "${PIPESTATUS[0]}"
-        shell: bash
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: handover-logs
-          path: |
-            handover.log
-            ${{ runner.temp }}/handover
-
-  # Tests on the backend clock (schedules, daily check) and BE-01, which
-  # wait for real minutes: a job of their own, parallel to the main run.
-  timing:
-    name: Conformance timing (Node reference)
-    runs-on: ubuntu-latest
-    needs: go
-    timeout-minutes: 20
-    env:
-      COMPOSE: docker compose -f test/conformance/env/compose.yaml
-      IRRIGATION_TEST_URL: http://127.0.0.1:13000
-      IRRIGATION_TEST_WS_URL: ws://127.0.0.1:13001
-      IRRIGATION_TEST_DEVICESIM_URL: http://127.0.0.1:18080
-      IRRIGATION_TEST_BACKEND: node
-      IRRIGATION_TEST_TIMING: "1"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - name: Start Mosquitto, device simulator and backend
-        run: $COMPOSE up -d --build --wait --wait-timeout 180
-      - name: Tests on the backend clock
-        run: |
-          go test -count=1 -timeout 15m -v -run 'TestTiming' ./test/conformance/ 2>&1 | tee timing.log
-          exit "${PIPESTATUS[0]}"
-      - name: Expected deviations
-        if: always()
-        run: |
-          {
-            echo '## API conformance, timing (Node reference)'
-            echo
-            echo '```'
-            sed -n '/^Expected deviations/,$p' timing.log | grep -v '^\(ok\|FAIL\|PASS\)' || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Save logs
-        if: failure()
-        run: |
-          mkdir -p logs
-          for s in mosquitto devicesim backend; do $COMPOSE logs "$s" > "logs/$s.log" 2>&1; done
-          cp timing.log logs/ 2>/dev/null || true
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: conformance-timing-logs
           path: logs
       - name: Stop
         if: always()

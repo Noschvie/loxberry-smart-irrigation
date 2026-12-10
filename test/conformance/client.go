@@ -4,16 +4,15 @@
 
 // Package conformance holds the black-box API conformance suite of the
 // irrigation backend (plan section 5.2). The tests run against a running
-// instance by URL: first against the Node backend as the reference, later
-// unchanged against the Go backend. Wanted differences are marked per test
-// as expected deviations (deviations.go), never adapted silently.
+// Go backend by URL. Historical differences from the Node reference are
+// documented in deviations.go and are not silently adapted.
 //
 // Environment:
 //
 //	IRRIGATION_TEST_URL            base URL of the backend, e.g. http://127.0.0.1:13000
 //	IRRIGATION_TEST_WS_URL         WebSocket URL, e.g. ws://127.0.0.1:13001
 //	IRRIGATION_TEST_DEVICESIM_URL  control API of the device simulator
-//	IRRIGATION_TEST_BACKEND        node (default) or go: selects expected deviations
+//	IRRIGATION_TEST_BACKEND        go (default)
 //	IRRIGATION_TEST_RECORD_DIR     optional: write every response for the OpenAPI check
 //
 // Without IRRIGATION_TEST_URL every test is skipped, so "go test ./..." stays
@@ -67,7 +66,7 @@ func loadEnv() *Env {
 		}
 		backend := os.Getenv("IRRIGATION_TEST_BACKEND")
 		if backend == "" {
-			backend = BackendNode
+			backend = BackendGo
 		}
 		envVal = &Env{
 			BaseURL:      base,
@@ -76,8 +75,7 @@ func loadEnv() *Env {
 			Backend:      backend,
 			Dataset:      os.Getenv("IRRIGATION_TEST_DATASET"),
 			RecordDir:    os.Getenv("IRRIGATION_TEST_RECORD_DIR"),
-			// The Node backend sets no timeout for Loxone calls; 30 s bound
-			// every request so a hanging backend fails the test instead of CI.
+			// Bound every request so a hanging backend fails the test instead of CI.
 			HTTP: &http.Client{Timeout: 30 * time.Second},
 		}
 	})

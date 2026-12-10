@@ -11,8 +11,7 @@
 #     go test -count=1 -v ./test/conformance/
 #   docker compose -f test/conformance/env/compose.yaml down -v
 #
-# IRRIGATION_CONFORMANCE_BACKEND_IMAGE replaces the backend built from the
-# Node reference (Dockerfile.node) with a prebuilt image.
+# IRRIGATION_CONFORMANCE_GO_IMAGE replaces the backend build with a prebuilt image.
 
 name: irrigation-conformance
 
@@ -51,31 +50,36 @@ services:
         condition: service_healthy
 
   backend:
-    image: ${IRRIGATION_CONFORMANCE_BACKEND_IMAGE:-irrigation-conformance-backend}
+    image: ${IRRIGATION_CONFORMANCE_GO_IMAGE:-irrigation-conformance-go}
     build:
       context: ../../..
-      dockerfile: Dockerfile.node
+      dockerfile: Dockerfile
     environment:
       TZ: Europe/Vienna
-      PORT: "3000"
-      WS_PORT: "3001"
-      NODE_ENV: production
-      # Trust the CA of the simulated weather services.
-      NODE_EXTRA_CA_CERTS: /certs/ca.crt
       SSL_CERT_FILE: /certs/ca.crt
+      IRRIGATION_LISTEN_ADDR: ":3000"
+      IRRIGATION_WS_PORT: "3001"
+      IRRIGATION_DB_PATH: /data/irrigation.db
+      IRRIGATION_CONFIG_FILE: /data/config.json
+      IRRIGATION_TIMEZONE: Europe/Vienna
+      IRRIGATION_LOG_LEVEL: debug
     volumes:
       - certs:/certs:ro
       - ./config.json:/fixtures/config.json:ro
     # Fresh configuration on every start: the API writes the file.
-    command:
+    entrypoint:
       - sh
       - -c
-      - mkdir -p /app/config && cp /fixtures/config.json /app/config/config.json && exec node src/server.js
+      - >-
+        cp /fixtures/config.json /data/config.json &&
+        if [ -f /fixtures/irrigation.db ]; then cp /fixtures/irrigation.db /data/irrigation.db; fi &&
+        exec /usr/local/bin/irrigationd
+    command: []
     ports:
       - "127.0.0.1:13000:3000"
       - "127.0.0.1:13001:3001"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "/usr/local/bin/irrigationd", "healthcheck"]
       interval: 2s
       retries: 30
     depends_on:

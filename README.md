@@ -4,9 +4,8 @@ Web-based irrigation control for Loxone, Tasmota and MQTT with weather control a
 
 The backend is written in Go (`cmd/irrigationd`) and published as a multi-arch
 container image (`linux/amd64`, `linux/arm64`). The former Node.js backend
-(3.0.0) is frozen and only kept as the reference of the API conformance tests;
-see [docs/GO-BACKEND.md](docs/GO-BACKEND.md) and
-[docs/UMSTELLUNG.md](docs/UMSTELLUNG.md).
+is available in the repository history, not built or shipped from this branch.
+See [docs/GO-BACKEND.md](docs/GO-BACKEND.md).
 
 ![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8)
@@ -150,7 +149,7 @@ http://localhost:8030
 
 Complete REST API documentation is available in [API.md](docs/API.md).
 
-The layout-independent functional specification for a future Go web GUI is
+The layout-independent functional specification for the Go web GUI is
 available in [Web GUI specification](docs/WEB-GUI-SPEZIFIKATION.md). It preserves
 the existing backend interface.
 
@@ -298,12 +297,11 @@ internal/viewer/      Packages of the viewer (config, i18n, auth, web)
 internal/             Go packages (api, control, scheduler, weather, mqtt, store, ...)
 webfrontend/          Web GUI, wall panel and OpenAPI specification (embedded)
 config/               Example configuration
-test/conformance/     API conformance tests (Go backend and Node reference)
+test/conformance/     API conformance tests for the Go backend
 test/devicesim/       Device simulator (Loxone, Tasmota, MQTT, weather services)
 tools/                Database anonymisation and probe-run tools
 deploy/probe/         Probe-run setup
 docs/                 Plans, specifications and operations (German)
-src/                  Frozen Node.js backend 3.0.0 (test reference only)
 Tasmota/              Berry scripts for the Tasmota controller
 ```
 
@@ -337,12 +335,6 @@ Releases up to 3.0.0 (Node.js backend) were published under the MIT License,
 
 Developed by Noschvie
 
-**Libraries Used:**
-- Express.js (MIT)
-- better-sqlite3 (MIT)
-- node-cron (MIT)
-- ws (MIT)
-
 **Special Thanks:**
 - Loxone Community
 - Open-Meteo API
@@ -375,8 +367,7 @@ Web Interface: `http://localhost:8030`
 - `./volumes/data` -> `/data` - SQLite database, exports in `exports/`
 - `./volumes/config` -> `/config` - configuration file `config.json`
 
-Logs go to stdout (`docker compose logs`). Switching an existing Node
-installation to the Go backend and back: [docs/UMSTELLUNG.md](docs/UMSTELLUNG.md)
-(German); the frozen Node backend runs with `docker-compose.node.yml`.
+Logs go to stdout (`docker compose logs`). The migration and former fallback
+procedure are documented historically in [docs/UMSTELLUNG.md](docs/UMSTELLUNG.md).
 
 -----

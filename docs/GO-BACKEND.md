@@ -1,10 +1,9 @@
 # Go-Backend `irrigationd`
 
-Das Go-Backend ersetzt das eingefrorene Node-Backend schrittweise
+Das Go-Backend ersetzt das fruehere Node-Backend
 ([Backend-Implementierungsplan](BACKEND-IMPLEMENTIERUNGSPLAN.md)). Es behaelt
 REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
-bestehende Installation ohne Migration umziehen und bis zur Abnahme auf das
-Node-Image zurueckwechseln kann.
+bestehende Installation ohne Migration umziehen kann.
 
 Stand: Schritt 7 ([#19](https://github.com/Noschvie/smart-irrigation-service/issues/19)),
 restliche Routen, auf Schritt 6
@@ -19,11 +18,10 @@ Grundgeruest, Konfiguration und Persistenz). Das Go-Backend bedient alle
 45 Pfade (56 Operationen) aus `openapi.yaml` sowie die statischen Seiten
 des Node-Backends und besteht die gesamte API-Konformitaetssuite.
 Schritt 9 ([#20](https://github.com/Noschvie/smart-irrigation-service/issues/20))
-liefert Umstellung und Rueckfall: `docker-compose.yml` startet das
-Go-Backend auf den Verzeichnissen der Node-Installation,
-`docker-compose.node.yml` den Rueckfall, ein Umstellungstest in CI prueft
-den Wechsel in beide Richtungen. Ablauf, Probelauf und Rueckfall:
-[UMSTELLUNG.md](UMSTELLUNG.md).
+beschreibt Umstellung und Rueckfall: `docker-compose.yml` startet das
+Go-Backend auf den Verzeichnissen der Node-Installation. Die fruehere
+Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
+[UMSTELLUNG.md](UMSTELLUNG.md) dokumentiert.
 
 ## Aufbau
 
@@ -71,9 +69,8 @@ Das `Dockerfile` baut nach PMSS-Muster (`golang:1.27-trixie`,
 `irrigationd healthcheck`) fuer `linux/amd64` und `linux/arm64`. Das
 Root-Dateisystem kann read-only sein. Veroeffentlicht wird es als
 `ghcr.io/noschvie/smart-irrigation-service` (`edge` aus `development`,
-`YYYY.MM.DD` (Git-Tag `vYYYY.MM.DD`) bei Releases, siehe [RELEASE.md](RELEASE.md)); Node-Images
-veroeffentlicht GitHub nicht mehr, `Dockerfile.node` dient nur den
-API-Konformitaetstests.
+`YYYY.MM.DD` (Git-Tag `vYYYY.MM.DD`) bei Releases, siehe [RELEASE.md](RELEASE.md)).
+Node-Images werden hier nicht mehr gebaut oder veroeffentlicht.
 
 ```yaml
 services:
@@ -886,6 +883,6 @@ Stopp am Schrittende, Einzel- und Globalstopp), der Status nur fuer
 bekannte Zustaende, `valve_state` und die Fehler im Daily-Check-Ergebnis
 dazu (Tabelle "Schaltfehler im Detail"). Der Geraetesimulator kennt dafuer
 den Tasmota-Modus `stuck`: Das Relais bleibt, wie es ist, und das Geraet
-meldet den alten Zustand. Die API-Konformitaetstests laufen in CI vollstaendig gegen das
-Go-Backend, siehe [README der Suite](../test/conformance/README.md); der
-Umstellungstest wechselt dort zwischen Node und Go auf denselben Dateien.
+meldet den alten Zustand. Die API-Konformitaetstests laufen in CI vollstaendig
+gegen das Go-Backend, siehe [README der Suite](../test/conformance/README.md).
+Der fruehere Umstellungstest ist in der Repository-Historie erhalten.

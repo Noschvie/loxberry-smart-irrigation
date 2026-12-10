@@ -1,5 +1,5 @@
-# Overlay: the Go backend (cmd/irrigationd, Dockerfile) instead
-# of the Node reference. Same ports, network and simulated devices.
+# Compatibility overlay retained for existing commands and release checks.
+# The base compose file already uses the Go backend.
 #
 #   docker compose -f test/conformance/env/compose.yaml \
 #     -f test/conformance/env/compose.go.yaml up -d --build --wait

@@ -10,7 +10,7 @@ neuen Backend-Funktionen ein und ersetzt keine dort noch offene Entscheidung.
 Das Go-Backend (`cmd/irrigationd`, Image
 `ghcr.io/noschvie/smart-irrigation-service`) bleibt fuer Bewaesserung,
 Datenbank, Zeitplaene, MQTT und Wetter zustaendig; der Viewer laeuft direkt
-dagegen. Das Node-Backend ist eingefroren und dient nur noch als Rueckfall.
+dagegen. Das fruehere Node-Backend ist nur noch in der Repository-Historie.
 Der neue Viewer (`cmd/viewer`) wird als eigenes Docker-Image
 `ghcr.io/noschvie/smart-irrigation-viewer` fuer `linux/amd64` und
 `linux/arm64` ausgeliefert, im selben Release-Workflow und mit derselben
@@ -41,7 +41,7 @@ Abnahme des Viewers als Rueckfall erhalten und entfaellt mit Stufe 2.
 |---|---|
 | [Smart-Irrigation Web-GUI-Spezifikation](WEB-GUI-SPEZIFIKATION.md) | Verbindliche Irrigation-Funktionen, Backend-Vertraege, Entscheidungen und Abnahmekriterien. |
 | [Backend-Issue-Vorschlaege](BACKEND-ISSUES-WEB-GUI.md) | Bekannte Backend-Grenzen und separat zu entscheidende Verbesserungen; keine Voraussetzung fuer eine stillschweigende Backend-Aenderung. |
-| [Backend-Implementierungsplan](BACKEND-IMPLEMENTIERUNGSPLAN.md) | Portierung des Backends nach Go mit unveraenderter API-Spezifikation; die Node-Version ist eingefroren, die Backend-Issues werden im Go-Backend umgesetzt. |
+| [Backend-Implementierungsplan](BACKEND-IMPLEMENTIERUNGSPLAN.md) | Portierung des Backends nach Go; die fruehere Node-Version liegt in der Repository-Historie. |
 | [Responsive-Web-GUI-Spezifikation v0.6 des Syslog Viewers](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6.md) | Referenz fuer Shell, Navigation, responsive Verhalten, Themes und Barrierefreiheit. Die konkrete Uebernahme und ihre Grenzen stehen in [Irrigation-Spezifikation 11.1](WEB-GUI-SPEZIFIKATION.md#111-referenz-und-geltungsbereich). |
 | [Viewer-Design v0.2](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/design/viewer-design-v0.2.md), [Viewer-CSS](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/viewer/internal/web/static/app.css) und [Kontrastbericht](https://github.com/Noschvie/phylax-syslog-service/blob/207202ab266703f77b333c4595616691120c68a7/docs/requirements/responsive-web-gui-v0.6-contrast-report.md) | Ergaenzende Gestaltungs-, Token- und Kontrastreferenzen; v0.6 hat gegenueber aelteren Vorgaben Vorrang. Kontrastausnahmen gelten nicht pauschal fuer Irrigation. |
 | [TasmoFleet-Designsystem](https://github.com/hellwand/tasmofleet/blob/7431709b5f6ed5a50d322b8dbaf16072b4e7607e/docs/spec/design-system.md) | Weitere Referenz fuer semantische Tokens und Gestaltung; Abweichungen zur Viewer-Referenz sind in der Irrigation-Spezifikation benannt. |

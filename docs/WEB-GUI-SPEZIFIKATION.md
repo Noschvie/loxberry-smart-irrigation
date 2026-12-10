@@ -7,10 +7,9 @@ Backend-Vertraege der vorhandenen Anwendung unter `webfrontend` sowie
 Gestaltungsvorgaben fuer deren Nachfolger. Sie ist die fachliche Grundlage fuer
 eine spaetere Web-GUI-Implementierung in Go.
 
-**Das bestehende Backend bleibt unveraendert.** Die Go-Anwendung ersetzt die
-Praesentationsschicht, nicht Bewaesserungssteuerung, Datenbank, Scheduler,
-MQTT-Anbindung oder Wetterdienst. Es werden keine neuen Backend-Endpunkte,
-Payloads, Datenbankfelder oder Ereignistypen vorausgesetzt.
+Das Go-Backend (`cmd/irrigationd`) verantwortet Bewaesserungssteuerung,
+Datenbank, Scheduler, MQTT-Anbindung und Wetterdienst. Der separate Go-Viewer
+bildet die Praesentationsschicht und nutzt dessen bestehende Schnittstellen.
 
 Moegliche spaetere Korrekturen und additive Erweiterungen sind separat in der
 [Backend-Issue-Liste](BACKEND-ISSUES-WEB-GUI.md) erfasst. Sie sind Vorschlaege

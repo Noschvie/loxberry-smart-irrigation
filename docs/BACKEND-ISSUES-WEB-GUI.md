@@ -82,10 +82,10 @@ Lage, Bedeutung der Zaehler und zugehoerige Tests stehen in
 [GO-BACKEND.md](GO-BACKEND.md), Abschnitt Ablaufsteuerung, "Globalstopp im
 Detail".
 
-**Belege:** [operations.js](../src/routes/operations.js),
-[daily-check.js](../src/services/daily-check.js),
-[sequences.js](../src/services/sequences.js),
-[zone-runner.js](../src/services/zone-runner.js).
+**Belege:** [operations.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/operations.js),
+[daily-check.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/daily-check.js),
+[sequences.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/sequences.js),
+[zone-runner.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/zone-runner.js).
 
 ## BE-02: Fehler bei Ventilsteuerung und Interlock zuverlaessig melden
 
@@ -122,9 +122,9 @@ Zone aus. Wo welcher Fehler ankommt und welche Tests das belegen, steht in
 [GO-BACKEND.md](GO-BACKEND.md), Abschnitt Ablaufsteuerung, "Schaltfehler im
 Detail".
 
-**Belege:** [zone-control.js](../src/services/zone-control.js),
-[zone-runner.js](../src/services/zone-runner.js),
-[zones.js](../src/routes/zones.js).
+**Belege:** [zone-control.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/zone-control.js),
+[zone-runner.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/zone-runner.js),
+[zones.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/zones.js).
 
 ## BE-03: Zonen mit passender Steuerungsart und Zielzuordnung anlegen
 
@@ -155,9 +155,9 @@ Erstellung oder die Aufnahme dieser Funktion in die neue GUI ist eine
 bewusste Erweiterung, keine Behauptung ueber den bisherigen GUI-Umfang.
 
 **Belege:** [setup.html](../webfrontend/html/setup.html),
-[zones.js](../src/routes/zones.js),
-[queries.js](../src/database/queries.js),
-[init.js](../src/database/init.js).
+[zones.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/zones.js),
+[queries.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/database/queries.js),
+[init.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/database/init.js).
 
 ## BE-04: MQTT-Konfiguration ueber Neustarts hinweg persistieren
 
@@ -178,9 +178,9 @@ die neuen Werte anzeigen, obwohl nach einem Neustart alte Werte geladen werden.
 - Bestehendes `POST /api/mqtt/config` und `GET /api/mqtt/status` behalten ihre
   Felder und Datentypen. Fehlermeldung bei Schreibfehler mit BE-07 abstimmen.
 
-**Belege:** [mqtt.js (Route)](../src/routes/mqtt.js),
-[mqtt.js (Runtime)](../src/services/mqtt.js),
-[loader.js](../src/config/loader.js).
+**Belege:** [mqtt.js (Route)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/mqtt.js),
+[mqtt.js (Runtime)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/mqtt.js),
+[loader.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/config/loader.js).
 
 ## BE-05: Gemessene 0 % von fehlenden Feuchtigkeitsdaten unterscheiden
 
@@ -207,9 +207,9 @@ voneinander unterscheiden und koennte unbeabsichtigte Bewaesserung ausloesen.
 - Grenzfaelle `0`, `100`, Schwelle gleich Messwert, fehlender Sensor und
   Aktivierungs-/Wetter-/Wintersperre sind abgedeckt.
 
-**Belege:** [watering-logic.js](../src/services/watering-logic.js),
-[queries.js](../src/database/queries.js),
-[init.js](../src/database/init.js).
+**Belege:** [watering-logic.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/watering-logic.js),
+[queries.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/database/queries.js),
+[init.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/database/init.js).
 
 ## BE-06: Saisonfaktor 0 % im Daily-Check-Einzelzonenmodus beruecksichtigen
 
@@ -233,9 +233,9 @@ ist vor einer Verhaltensaenderung ausdruecklich festzulegen.
   Saisonfaktoren beruecksichtigt, ist explizit; sie wird heute anders behandelt.
 - Die bestehenden Faktoren-Endpunkte und Wertebereiche bleiben erhalten.
 
-**Belege:** [seasonal-adjustment.js](../src/services/seasonal-adjustment.js),
-[daily-check.js](../src/services/daily-check.js),
-[scheduler.js](../src/services/scheduler.js).
+**Belege:** [seasonal-adjustment.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/seasonal-adjustment.js),
+[daily-check.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/daily-check.js),
+[scheduler.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/scheduler.js).
 
 ## BE-07: Fehler beim Speichern der Anwendungskonfiguration melden
 
@@ -256,9 +256,9 @@ Laufzeitwerte geaendert worden sein.
 - Bestehende Fehlerformen und Aufrufer von `saveConfig()` werden beruecksichtigt;
   BE-04 soll dieselbe Fehlerbehandlung verwenden.
 
-**Belege:** [loader.js](../src/config/loader.js),
-[settings.js](../src/routes/settings.js),
-[mqtt.js (Route)](../src/routes/mqtt.js).
+**Belege:** [loader.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/config/loader.js),
+[settings.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/settings.js),
+[mqtt.js (Route)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/mqtt.js).
 
 ## BE-08: Saisonale Faktoren atomar als Ganzes speichern
 
@@ -275,7 +275,7 @@ bereits geaendert sein, obwohl die API einen Fehler liefert.
 - Bei gueltigen Werten werden alle Monate aktualisiert. Bestehende Route,
   `factors`-Array und Erfolgsantwort bleiben kompatibel.
 
-**Beleg:** [seasonal-factors.js](../src/routes/seasonal-factors.js).
+**Beleg:** [seasonal-factors.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/seasonal-factors.js).
 
 ## BE-09: Verfuegbarkeit und Zeitraum von Regenwahrscheinlichkeiten kennzeichnen
 
@@ -300,7 +300,7 @@ Die GUI kann daraus echte 0-%-Wahrscheinlichkeiten fuer spaetere Tage ableiten.
 providerabhaengig als nicht verfuegbar kennzeichnen. Dieses Issue ist keine
 Voraussetzung fuer die grundsaetzliche Portierung.
 
-**Beleg:** [weather.js](../src/services/weather.js).
+**Beleg:** [weather.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/weather.js).
 
 **Umsetzung im Go-Backend:** `forecast.dailyPeriods` beschreibt jeden Wert
 von `forecast.daily` mit Zeitraum, Abdeckung und Verfuegbarkeit; fehlende
@@ -337,8 +337,8 @@ Vertrag und Grenzfaelle stehen in [API.md](API.md), die Umsetzung und
 zugehoerigen Tests in [GO-BACKEND.md](GO-BACKEND.md), Abschnitt Scheduler.
 Die eingefrorene Node-Version bleibt unveraendert.
 
-**Belege:** [constants.js](../src/config/constants.js),
-[scheduler.js](../src/services/scheduler.js).
+**Belege:** [constants.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/config/constants.js),
+[scheduler.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/scheduler.js).
 
 ## BE-11: Laufstatus und Ergebnis von Bewaesserungsablaeufen bereitstellen
 
@@ -370,9 +370,9 @@ in Sequenz-/manuellen Zeitplanstartantworten, ohne Aenderung bestehender
 Events. Vertragsdetails und Bestaetigungssemantik:
 [GO-BACKEND.md](GO-BACKEND.md), "Laufstatus und Ergebnis".
 
-**Belege:** [sequences.js (Route)](../src/routes/sequences.js),
-[sequences.js (Service)](../src/services/sequences.js),
-[websocket-manager.js](../src/services/websocket-manager.js).
+**Belege:** [sequences.js (Route)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/sequences.js),
+[sequences.js (Service)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/sequences.js),
+[websocket-manager.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/websocket-manager.js).
 
 ## BE-12: Gruende fuer wetterbedingte Automatik-Sperren bereitstellen
 
@@ -409,8 +409,8 @@ den Wetterstatus nicht. Vertrag, Grenzen und Tests:
 [GO-BACKEND.md](GO-BACKEND.md), "Gruende der Wettersperre"; Node-Abweichung
 `BE-12-WEATHER-REASON`. Die eingefrorene Node-Version bleibt unveraendert.
 
-**Beleg:** [weather.js](../src/services/weather.js),
-[weather.js (Route)](../src/routes/weather.js).
+**Beleg:** [weather.js](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/services/weather.js),
+[weather.js (Route)](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/src/routes/weather.js).
 
 ## Nicht automatisch als Backend-Issues anlegen
 
