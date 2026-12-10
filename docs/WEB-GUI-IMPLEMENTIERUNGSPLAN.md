@@ -64,7 +64,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
 | 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
 | 7 | Planung und Administration (in Arbeit, #57, [VIEWER.md](VIEWER.md#planung-und-administration)) | 4, 5 |
-| 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
+| 8 | Logs, Hilfe und API-Dokumentation (abgeschlossen 2026-12-10, [VIEWER.md](VIEWER.md#logs-hilfe-und-api-dokumentation)) | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
 | 10 | Images, Compose und Deployment (in Arbeit, #56, [VIEWER.md](VIEWER.md#betrieb)) | 2 bis 4; endgueltiger Release nach 6 bis 9 |
 | 11 | Gesamtabnahme und Einfuehrung von Stufe 1 | 1 bis 10 |
@@ -362,6 +362,17 @@ und Backend-Fehlerfaellen erfuellt sind.
 
 **Fertig, wenn:** A21 und V09 erfuellt sind und API-Dokumentation nur mit
 Admin-Berechtigung nutzbar ist.
+
+**Stand: abgeschlossen 2026-12-10.** Systemlogs mit Zeilenwahl 50/100/200/500,
+lokaler Suche, manuellem und optionalem 5-Sekunden-Refresh sowie rein
+darstellungsbezogenem Leeren; Logtexte werden als Text gerendert und nach den
+spezifizierten Markern klassifiziert. Hilfe ist auf Deutsch und Englisch
+verfuegbar. Swagger UI und das bestehende OpenAPI-Schema sind nur fuer
+Administratoren erreichbar; interaktive Aufrufe laufen unter `BASE_PATH/api`,
+Schreibzugriffe erhalten den CSRF-Token und bleiben der Viewer-Positivliste
+unterworfen. Die CSP-Freigabe fuer Swagger UI ist auf die API-Dokumentations-
+seiten begrenzt. Handler-, Rollen-, Sprach-, Root-/Unterpfad- und Browser-
+Tests decken diese Ansichten ab.
 
 **Referenzen:** [Systemlogs 6.2](WEB-GUI-SPEZIFIKATION.md#62-systemlogs),
 [Hilfe und API-Dokumentation 6.3](WEB-GUI-SPEZIFIKATION.md#63-hilfe-und-interaktive-api-dokumentation).

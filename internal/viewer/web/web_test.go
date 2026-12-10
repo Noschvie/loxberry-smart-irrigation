@@ -256,6 +256,67 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 	}
 }
 
+func TestLogsHelpAndAPIDocumentation(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, fixed{admin})
+		for _, tc := range []struct {
+			path, language string
+			want           []string
+		}{
+			{"/logs", "de", []string{"data-log-list", "Alle 5 Sekunden", "Die Suche durchsucht nur die geladenen Zeilen"}},
+			{"/logs", "en", []string{"data-log-list", "Every 5 seconds", "Search only covers the loaded lines"}},
+			{"/help", "de", []string{"Loxone-Einrichtung", "MQTT-Einrichtung", "Fehlerbehebung", "/api-docs"}},
+			{"/help", "en", []string{"Loxone setup", "MQTT setup", "Troubleshooting", "/api-docs"}},
+			{"/api-docs", "de", []string{"swagger-document", "OpenAPI-Datei", "tatsächlich implementierten Backend-Routen"}},
+			{"/api-docs", "en", []string{"swagger-document", "OpenAPI file", "implemented backend routes"}},
+		} {
+			res := get(t, h, base+tc.path, "Accept-Language", tc.language)
+			if res.code != http.StatusOK {
+				t.Fatalf("%s (%s): %d", tc.path, tc.language, res.code)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(res.body, want) {
+					t.Errorf("%s (%s): missing %q", tc.path, tc.language, want)
+				}
+			}
+			if tc.path == "/api-docs" && !strings.Contains(res.body, `body hx-boost="false"`) {
+				t.Errorf("%s (%s) must be a full navigation to keep the scoped CSP", tc.path, tc.language)
+			}
+			if strings.Contains(res.body, "page.placeholder") {
+				t.Errorf("%s (%s) still renders the placeholder", tc.path, tc.language)
+			}
+		}
+
+		res := get(t, h, base+"/docs/swagger-ui.html")
+		if res.code != http.StatusOK || !strings.Contains(res.body, "swagger-document") {
+			t.Errorf("%s/docs/swagger-ui.html: %d", base, res.code)
+		}
+		if !strings.Contains(res.header.Get("Content-Security-Policy"), "https://unpkg.com") ||
+			!strings.Contains(res.header.Get("Content-Security-Policy"), "connect-src 'self'") {
+			t.Errorf("%s/docs/swagger-ui.html: Swagger UI CSP is missing its scoped asset policy", base)
+		}
+		if dashboard := get(t, h, base+"/"); strings.Contains(dashboard.header.Get("Content-Security-Policy"), "https://unpkg.com") {
+			t.Errorf("%s/: Swagger UI CSP leaked to the rest of the viewer", base)
+		}
+		res = get(t, h, base+"/docs/openapi.yaml")
+		if res.code != http.StatusOK || !strings.HasPrefix(res.body, "openapi: 3.0.3") ||
+			res.header.Get("Content-Type") != "application/yaml; charset=utf-8" {
+			t.Errorf("%s/docs/openapi.yaml: %d %q", base, res.code, res.header.Get("Content-Type"))
+		}
+
+		userHandler := newHandler(base, fixed{user})
+		if help := get(t, userHandler, base+"/help"); !strings.Contains(help.body, "nur für Administratoren") ||
+			strings.Contains(help.body, `href="`+base+`/api-docs"`) {
+			t.Errorf("%s/help exposes administrator-only API documentation", base)
+		}
+		for _, path := range []string{"/api-docs", "/docs/swagger-ui.html", "/docs/openapi.yaml"} {
+			if res := get(t, userHandler, base+path); res.code != http.StatusForbidden {
+				t.Errorf("%s as irrigation-users: %d, want 403", path, res.code)
+			}
+		}
+	}
+}
+
 // duplicateAttribute returns an attribute that a start tag sets twice; the
 // browser keeps only the first.
 func duplicateAttribute(body string) string {
@@ -282,7 +343,7 @@ func TestUserRole(t *testing.T) {
 		if res.code != http.StatusOK {
 			t.Fatalf("dashboard: %d", res.code)
 		}
-		for _, hidden := range []string{"Einstellungen", "/setup", "/logs", "/api-docs"} {
+		for _, hidden := range []string{"Einstellungen", `href="/setup"`, `href="/logs"`, `href="/api-docs"`} {
 			if strings.Contains(res.body, hidden) {
 				t.Errorf("dashboard of irrigation-users shows %s", hidden)
 			}

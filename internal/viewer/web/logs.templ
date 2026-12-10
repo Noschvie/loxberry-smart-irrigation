@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+templ LogsPage(meta PageMeta) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div><h1>{ meta.Title }</h1></div>
+		</div>
+		<section
+			class="panel logs-page"
+			data-base={ basePathFrom(ctx) }
+			data-label-lines={ i18n.Text(ctx, "logs.lines") }
+			data-label-filter={ i18n.Text(ctx, "logs.filter") }
+			data-label-filter-placeholder={ i18n.Text(ctx, "logs.filter_placeholder") }
+			data-label-refresh={ i18n.Text(ctx, "logs.refresh") }
+			data-label-auto={ i18n.Text(ctx, "logs.auto") }
+			data-label-clear={ i18n.Text(ctx, "logs.clear") }
+			data-label-loading={ i18n.Text(ctx, "logs.loading") }
+			data-label-empty={ i18n.Text(ctx, "logs.empty") }
+			data-label-load-failed={ i18n.Text(ctx, "logs.load_failed") }
+			data-label-connection-failed={ i18n.Text(ctx, "logs.connection_failed") }
+			data-label-clear-message={ i18n.Text(ctx, "logs.clear_message") }
+		>
+			<div class="logs-toolbar">
+				<label>
+					<span>{ i18n.Text(ctx, "logs.lines") }</span>
+					<select data-lines>
+						<option value="50">50</option>
+						<option value="100" selected>{ "100" }</option>
+						<option value="200">200</option>
+						<option value="500">500</option>
+					</select>
+				</label>
+				<label class="logs-filter">
+					<span>{ i18n.Text(ctx, "logs.filter") }</span>
+					<input type="search" data-filter placeholder={ i18n.Text(ctx, "logs.filter_placeholder") }/>
+				</label>
+				<button class="button button-secondary" type="button" data-refresh>{ i18n.Text(ctx, "logs.refresh") }</button>
+				<label class="logs-auto">
+					<input type="checkbox" data-auto/>
+					<span>{ i18n.Text(ctx, "logs.auto") }</span>
+				</label>
+				<button class="button button-secondary" type="button" data-clear>{ i18n.Text(ctx, "logs.clear") }</button>
+			</div>
+			<p class="field-hint">{ i18n.Text(ctx, "logs.note") }</p>
+			<p class="logs-feedback" role="status" aria-live="polite" data-feedback>{ i18n.Text(ctx, "logs.loading") }</p>
+			<div class="logs-list" data-log-list role="log" aria-live="polite" aria-relevant="additions text"></div>
+		</section>
+	}
+}
+
+templ HelpPage(meta PageMeta) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div>
+				<h1>{ meta.Title }</h1>
+				<p class="subtitle">{ i18n.Text(ctx, "help.intro") }</p>
+			</div>
+		</div>
+		<div class="help-page">
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.features.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.features.text") }</p>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.loxone.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.loxone.text") }</p>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.mqtt.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.mqtt.text") }</p>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.api.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.api.text") }</p>
+				if meta.Identity != nil && meta.Identity.IsAdmin() {
+					<p><a href={ appURL(ctx, "/api-docs") } hx-boost="false">{ i18n.Text(ctx, "help.api_link") }</a></p>
+				} else {
+					<p>{ i18n.Text(ctx, "help.api_admin") }</p>
+				}
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.automation.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.automation.text") }</p>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "help.troubleshooting.title") }</h2>
+				<p>{ i18n.Text(ctx, "help.troubleshooting.text") }</p>
+			</section>
+			<p><a href={ appURL(ctx, "/") }>{ i18n.Text(ctx, "help.home") }</a></p>
+		</div>
+	}
+}
+
+templ APIDocsPage(meta PageMeta) {
+	@Layout(meta) {
+		<div class="page-heading">
+			<div>
+				<h1>{ meta.Title }</h1>
+				<p class="subtitle">{ i18n.Text(ctx, "apidocs.intro") }</p>
+			</div>
+			<a href={ appURL(ctx, "/docs/openapi.yaml") }>{ i18n.Text(ctx, "apidocs.openapi") }</a>
+		</div>
+		<section class="panel">
+			<p>{ i18n.Text(ctx, "apidocs.warning") }</p>
+		</section>
+		<div
+			class="swagger-document"
+			data-base={ basePathFrom(ctx) }
+			data-csrf={ meta.Identity.CSRFToken }
+		>
+			<p class="swagger-error" role="alert" hidden data-docs-error>{ i18n.Text(ctx, "apidocs.unavailable") }</p>
+			<div id="swagger-ui"></div>
+		</div>
+	}
+}

@@ -9,11 +9,12 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 ## Stand
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53),
-Schritt 6 (Dashboard und Wetter, #55) und Schritt 7 (Planung und
-Administration, #57) bis auf die visuelle Pruefung durch den Product Owner:
+Sitzungen und Rollen), Schritt 4 (geschuetzte REST- und
+WebSocket-Anbindung, #51) und Schritt 8 (Logs, Hilfe und API-Dokumentation)**;
+Schritt 9 (Wall-Panel, #52) ist bis auf die Abnahme auf dem iPad umgesetzt,
+Schritt 5 (Design und Komponenten, #53), Schritt 6 (Dashboard und Wetter,
+#55) und Schritt 7 (Planung und Administration, #57) bis auf die visuelle
+Pruefung durch den Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -65,16 +66,18 @@ Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
 stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
 [Dashboard und Wetter](#dashboard-und-wetter). Planung und Administration
 sind unter `BASE_PATH/sequences`, `BASE_PATH/schedules` und `BASE_PATH/setup`
-umgesetzt ([Planung und Administration](#planung-und-administration)). Logs, Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das
-Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht unter
-`BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
-noch aus.
+umgesetzt ([Planung und Administration](#planung-und-administration)). Logs,
+Hilfe und API-Dokumentation sind unter
+[Logs, Hilfe und API-Dokumentation](#logs-hilfe-und-api-dokumentation)
+umgesetzt. Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
+unter `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad
+steht noch aus.
 
-Noch nicht enthalten: Fachansichten aus Schritt 8. Schritt 10 (Images und
-Deployment) ist umgesetzt; der Nachweis der LAN-Begrenzung und der Betrieb
-hinter dem HTTPS-Proxy erfolgen in der eigenen Umgebung (Checkliste unter
+Schritt 10 (Images und Deployment) ist umgesetzt; der Nachweis der
+LAN-Begrenzung und der Betrieb hinter dem HTTPS-Proxy erfolgen in der eigenen
+Umgebung (Checkliste unter
 [Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
-Vorabstand: Logs und Hilfe sind noch Platzhalter.
+Vorabstand.
 
 ## Umgebungsvariablen
 
@@ -423,6 +426,34 @@ doppelte Attribute; Node-Tests fuer die Anfragevertraege A07 bis A18
 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`). Offen sind
 die visuelle Pruefung und die Bedienung gegen ein echtes Backend durch den
 Product Owner sowie die Gesamtabnahme (Schritt 11).
+
+## Logs, Hilfe und API-Dokumentation
+
+Schritt 8 des Implementierungsplans. Systemlogs (`BASE_PATH/logs`) laden
+`GET /api/logs?lines=N` mit 50, 100, 200 oder 500 Zeilen. Die Suche filtert
+lokal nur den geladenen Ausschnitt; Auto-Refresh ist optional und laeuft alle
+fuenf Sekunden. „Ansicht leeren“ veraendert weder Backend-Logs noch den
+lokalen Cache. Die Zeilen bleiben in Backend-Reihenfolge, werden als Text
+gerendert und nach den Markern aus Spezifikation 6.2 klassifiziert.
+
+Die Hilfe (`BASE_PATH/help`) deckt Funktionsuebersicht, Loxone, MQTT,
+API-Nutzung, Automatik und Fehlerbehebung auf Deutsch und Englisch ab.
+Swagger UI (`BASE_PATH/api-docs`, alternativ
+`BASE_PATH/docs/swagger-ui.html`) und die vorhandene OpenAPI-Datei
+(`BASE_PATH/docs/openapi.yaml`) sind Administratoren vorbehalten. Das
+bestehende OpenAPI-Schema wird inhaltlich unveraendert uebernommen; seine
+Beispiele koennen veraltet sein und die tatsaechlichen Backend-Routen sowie
+die Viewer-Positivliste haben Vorrang.
+Swagger UI leitet „Try it out“ ueber denselben Viewer und Unterpfad; bei
+Schreibaufrufen wird der CSRF-Token gesetzt. Die UI-Assets werden von
+`unpkg.com` geladen; diese externe CSP-Freigabe gilt nur fuer die
+API-Dokumentationsseiten.
+
+Automatisierte Handler-Tests pruefen Sprachen, Admin-Rollen, Root- und
+Unterpfade sowie den geschuetzten OpenAPI-Abruf. Der Browser-Test
+`test/viewer/logs.test.js` deckt Laden, Reihenfolge, Marker, lokales Filtern,
+Leeren des sichtbaren Inhalts und den optionalen Timer ab;
+`test/viewer/swagger.test.js` prueft Unterpfad- und CSRF-Weiterleitung.
 
 ## Betrieb
 

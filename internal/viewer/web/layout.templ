@@ -28,8 +28,10 @@ templ Layout(meta PageMeta) {
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/theme.js") }></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/logs.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/swagger.js") } defer></script>
 		</head>
-		<body hx-boost="true">
+		<body hx-boost={ boolString(meta.Current == nil || meta.Current.Key != "apidocs") }>
 			// The first thing a keyboard reaches (V04, WCAG 2.4.1).
 			<a class="skip sr-only" href="#main">{ i18n.Text(ctx, "skip.main") }</a>
 			<div class="app-shell">
