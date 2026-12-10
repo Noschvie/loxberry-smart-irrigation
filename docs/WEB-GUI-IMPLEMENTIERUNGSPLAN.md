@@ -63,7 +63,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
 | 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
-| 7 | Planung und Administration (umgesetzt; visuelle Abnahme in Schritt 11) | 4, 5 |
+| 7 | Planung und Administration (in Arbeit, #57, [VIEWER.md](VIEWER.md#planung-und-administration)) | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
 | 10 | Images, Compose und Deployment (in Arbeit, #56, [VIEWER.md](VIEWER.md#betrieb)) | 2 bis 4; endgueltiger Release nach 6 bis 9 |
@@ -331,13 +331,18 @@ beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
   Backend-Vertraegen ausfuehren. Konfigurationsgeheimnisse nicht in
   Ansichten oder Browser-Storage spiegeln.
 
-**Stand:** Umgesetzt. Sequenzen und Zeitplaene sind unter `/sequences` und
-`/schedules` bedienbar; die Einstellungen unter `/setup` umfassen die oben
-genannten Bereiche. Backend-Fehler werden angezeigt, die GUI fuehrt keine
-eigenen Bewaesserungszyklen aus. Automatisierte Tests pruefen gerenderte
-Ansichten, Rollenhinweise, Root-/Unterpfadbetrieb und vollstaendige
-Uebersetzungsschluessel. Die visuelle Pruefung der Fachansichten bleibt Teil
-der Gesamtabnahme in Schritt 11.
+**Stand:** In Arbeit (#57). Sequenzen und Zeitplaene sind unter
+`/sequences` und `/schedules` bedienbar, die Einstellungen unter `/setup`
+umfassen die oben genannten Bereiche ([VIEWER.md](VIEWER.md#planung-und-administration)).
+Bestaetigungen nutzen den Dialog nach O-31; Backend-Fehler werden angezeigt,
+die GUI fuehrt keine eigenen Bewaesserungszyklen aus. Festlegungen O-39 bis
+O-42 (Rollen und Bestaetigungen, Editoren, Speichern im Setup, neue Zonen und
+MQTT) sind vorgeschlagen, ihre Bestaetigung durch den Product Owner steht
+aus. Automatisiert geprueft: gerenderte Ansichten in beiden Sprachen, Rollen,
+Root-/Unterpfadbetrieb, Uebersetzungsschluessel und die Anfragevertraege A07
+bis A18 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`, CI-Job
+„Viewer wall panel tests“). Offen: Bedienung gegen ein echtes Backend und
+visuelle Pruefung durch den Product Owner.
 
 **Fertig, wenn:** A07 bis A18 einschliesslich Berechtigungen, Bestaetigungen
 und Backend-Fehlerfaellen erfuellt sind.

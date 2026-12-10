@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -215,10 +216,10 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 	}{
 		{"/sequences", "de", []string{"planning-page", "data-kind=\"sequences\"", "Schritt hinzufügen", "Ausführungsreihenfolge"}},
 		{"/sequences", "en", []string{"planning-page", "data-kind=\"sequences\"", "Add step", "execution order"}},
-		{"/schedules", "de", []string{"planning-page", "data-kind=\"schedules\"", "Wochentage", "Zeitzone oder Daten nicht verfügbar"}},
-		{"/schedules", "en", []string{"planning-page", "data-kind=\"schedules\"", "Weekdays", "time zone or data unavailable"}},
-		{"/setup", "de", []string{"setup-page", "Wetterkonfiguration", "Saisonale Faktoren", "Datenexport"}},
-		{"/setup", "en", []string{"setup-page", "Weather configuration", "Seasonal factors", "Data export"}},
+		{"/schedules", "de", []string{"planning-page", "data-kind=\"schedules\"", "Wochentage", "Zeitzone des Zeitplaners nicht verfügbar", "planning-confirm-dialog"}},
+		{"/schedules", "en", []string{"planning-page", "data-kind=\"schedules\"", "Weekdays", "scheduler time zone unavailable", "planning-confirm-dialog"}},
+		{"/setup", "de", []string{"setup-page", "Wetterkonfiguration", "Saisonale Faktoren", "Datenexport", "setup-confirm-dialog"}},
+		{"/setup", "en", []string{"setup-page", "Weather configuration", "Seasonal factors", "Data export", "setup-confirm-dialog"}},
 	}
 	for _, tc := range tests {
 		res := get(t, newHandler("/irrigation", fixed{admin}), "/irrigation"+tc.path, "Accept-Language", tc.language)
@@ -233,6 +234,9 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 		if strings.Contains(res.body, "page.placeholder") {
 			t.Errorf("%s (%s) still renders the placeholder", tc.path, tc.language)
 		}
+		if dup := duplicateAttribute(res.body); dup != "" {
+			t.Errorf("%s (%s): attribute %s set twice on one element", tc.path, tc.language, dup)
+		}
 	}
 	userSequences := get(t, newHandler("", fixed{user}), "/sequences")
 	if !strings.Contains(userSequences.body, `data-admin="false"`) {
@@ -241,6 +245,32 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 	if userSchedules := get(t, newHandler("", fixed{user}), "/schedules"); !strings.Contains(userSchedules.body, `data-admin="false"`) {
 		t.Error("schedule page does not convey read-only role")
 	}
+	// irrigation-users get no create button at all (A07, A09).
+	for _, path := range []string{"/sequences", "/schedules"} {
+		if res := get(t, newHandler("", fixed{user}), path); strings.Contains(res.body, " data-create>") {
+			t.Errorf("%s offers a create button to irrigation-users", path)
+		}
+		if res := get(t, newHandler("", fixed{admin}), path); !strings.Contains(res.body, " data-create>") {
+			t.Errorf("%s offers no create button to admins", path)
+		}
+	}
+}
+
+// duplicateAttribute returns an attribute that a start tag sets twice; the
+// browser keeps only the first.
+func duplicateAttribute(body string) string {
+	tag := regexp.MustCompile(`<[a-z][^>]*>`)
+	attr := regexp.MustCompile(`\s([a-z][a-z0-9-]*)=`)
+	for _, start := range tag.FindAllString(body, -1) {
+		seen := map[string]bool{}
+		for _, m := range attr.FindAllStringSubmatch(start, -1) {
+			if seen[m[1]] {
+				return m[1]
+			}
+			seen[m[1]] = true
+		}
+	}
+	return ""
 }
 
 // irrigation-users see no admin entries and get 403 on admin pages without
@@ -413,7 +443,7 @@ func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, auth.Pending{})
-		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "confirm-dialog.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
 			res := get(t, h, base+"/static/"+file+"?v=1")
 			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
 				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))

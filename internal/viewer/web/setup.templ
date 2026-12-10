@@ -89,6 +89,16 @@ templ SetupPage(meta PageMeta) {
 			data-month-10={ i18n.Text(ctx, "setup.month.10") }
 			data-month-11={ i18n.Text(ctx, "setup.month.11") }
 			data-month-12={ i18n.Text(ctx, "setup.month.12") }
+			data-no-zones={ i18n.Text(ctx, "planning.no_zones") }
+			data-duration-invalid={ i18n.Text(ctx, "setup.duration_invalid") }
+			data-delete-title={ i18n.Text(ctx, "setup.delete_title") }
+			data-delete-note={ i18n.Text(ctx, "setup.delete_note") }
+			data-zone-name-required={ i18n.Text(ctx, "setup.zone_name_required") }
+			data-sequence-required={ i18n.Text(ctx, "setup.sequence_required") }
+			data-not-reported={ i18n.Text(ctx, "setup.not_reported") }
+			data-moisture-invalid={ i18n.Text(ctx, "setup.moisture_invalid") }
+			data-connection-ok={ i18n.Text(ctx, "setup.connection_ok") }
+			data-export-saved={ i18n.Text(ctx, "setup.export_saved") }
 		>
 			<div class="dashboard-feedback" role="status" aria-live="polite" data-feedback hidden></div>
 			<section class="panel">
@@ -143,7 +153,23 @@ templ SetupPage(meta PageMeta) {
 				<button class="button button-secondary" type="button" data-export>{ i18n.Text(ctx, "setup.create_export") }</button>
 				<p data-export-result role="status"></p>
 			</section>
+			@Dialog(DialogSpec{
+				ID:         "setup-confirm-dialog",
+				Title:      i18n.Text(ctx, "setup.delete_title"),
+				CloseLabel: i18n.Text(ctx, "setup.cancel"),
+			}) {
+				<p data-confirm-message></p>
+				<p class="field-hint" data-confirm-hint hidden></p>
+				<div class="dialog-actions dialog-confirm">
+					@Button(ButtonSpec{
+						Variant: ButtonDanger,
+						Label:   i18n.Text(ctx, "setup.delete"),
+						Attrs:   templ.Attributes{"data-confirm-accept": ""},
+					})
+				</div>
+			}
 		</div>
+		<script src={ assetURL(ctx, meta.AssetVersion, "/static/confirm-dialog.js") } defer></script>
 		<script src={ assetURL(ctx, meta.AssetVersion, "/static/setup.js") } defer></script>
 	}
 }

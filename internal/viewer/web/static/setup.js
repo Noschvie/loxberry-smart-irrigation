@@ -4,21 +4,148 @@
 
 "use strict";
 
-(() => {
+// Settings for admins (plan step 7, specification 5.3 to 5.9).
+
+// SetupModel holds the request contracts without DOM access, so the tests
+// can check them (test/viewer/setup.test.js).
+const SetupModel = (() => {
+	const finite = value => value !== "" && value != null && Number.isFinite(Number(value));
+
+	// weatherPayload builds the weather object of /api/weather/test and
+	// /api/settings/config (5.3). An empty key is no order to delete the
+	// stored one: the backend keeps it for the same provider.
+	function weatherPayload(values) {
+		const weather = {
+			provider: values.provider === "openweathermap" ? "openweathermap" : "open-meteo",
+			apiKey: values.provider === "openweathermap" ? String(values.apiKey ?? "").trim() : "",
+			location: { latitude: Number(values.latitude), longitude: Number(values.longitude) },
+			rain: { thresholdMm: Number(values.thresholdMm), forecastDays: Number(values.forecastDays) },
+			temperature: { minimumCelsius: Number(values.minimumCelsius) },
+		};
+		const valid = finite(values.latitude) && weather.location.latitude >= -90 && weather.location.latitude <= 90 &&
+			finite(values.longitude) && weather.location.longitude >= -180 && weather.location.longitude <= 180 &&
+			finite(values.thresholdMm) && weather.rain.thresholdMm >= 0 &&
+			Number.isInteger(weather.rain.forecastDays) && weather.rain.forecastDays >= 1 && weather.rain.forecastDays <= 5 &&
+			finite(values.minimumCelsius);
+		return valid ? { weather } : { error: "weather" };
+	}
+
+	// zoneNamesPayload saves the zone names alone through
+	// /api/settings/config; without a weather object the backend leaves the
+	// weather settings unchanged (O-41).
+	function zoneNamesPayload(zones) {
+		const list = zones.map(zone => ({ id: Number(zone.id), name: String(zone.name ?? "").trim() }));
+		if (list.some(zone => !zone.name)) return { error: "zoneName" };
+		return { body: { zones: list } };
+	}
+
+	// defaultDuration is the immediate PUT of a zone's default duration
+	// (5.4): an integer of 1 to 120 minutes.
+	function defaultDuration(value) {
+		const minutes = Number(value);
+		return Number.isInteger(minutes) && minutes >= 1 && minutes <= 120 ? { body: { default_duration: minutes } } : { error: "duration" };
+	}
+
+	// zoneCreatePayload builds POST /api/zones with control method and
+	// target (BE-03): the GUI creates Loxone zones only (O-42).
+	function zoneCreatePayload(values) {
+		const name = String(values.name ?? "").trim();
+		const output = String(values.loxoneOutput ?? "").trim();
+		const duration = Number(values.defaultDuration);
+		if (!name || !output || !Number.isInteger(duration) || duration < 1 || duration > 120) return { error: "zone" };
+		return {
+			body: {
+				name,
+				position: String(values.position ?? "").trim() || "unbekannt",
+				control_method: "loxone",
+				loxone_output: output,
+				loxone_input: "",
+				default_duration: duration,
+			},
+		};
+	}
+
+	// suggestedOutput proposes the next valve name as the old GUI did; the
+	// backend assigns the ID itself.
+	function suggestedOutput(zones) {
+		const max = (zones || []).reduce((value, zone) => Math.max(value, Number(zone.id) || 0), 0);
+		return `IrrigationValve${max + 1}`;
+	}
+
+	// seasonalPayload divides twelve percentages by 100, January first (5.6).
+	function seasonalPayload(percentages) {
+		if (!Array.isArray(percentages) || percentages.length !== 12) return { error: "seasonal" };
+		const factors = percentages.map(value => finite(value) ? Number(value) / 100 : NaN);
+		if (factors.some(value => !Number.isFinite(value) || value < 0 || value > 1)) return { error: "seasonal" };
+		return { body: { factors } };
+	}
+
+	// seasonalPercent shows a stored factor as a whole percentage.
+	function seasonalPercent(rows, month) {
+		const row = Array.isArray(rows) ? rows.find(item => Number(item.month) === month) : null;
+		return row && row.factor != null && Number.isFinite(Number(row.factor)) ? Math.round(Number(row.factor) * 100) : 100;
+	}
+
+	// dailyCheckPayload (5.7): the sequence ID as a string in sequence
+	// mode, null in zone mode; an enabled check in sequence mode needs one.
+	function dailyCheckPayload({ enabled, time, mode, sequenceId }) {
+		const sequenceMode = mode === "sequence";
+		const sequence = String(sequenceId ?? "");
+		if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(time ?? ""))) return { error: "time" };
+		if (enabled && sequenceMode && !sequence) return { error: "sequence" };
+		return {
+			body: {
+				enabled: Boolean(enabled),
+				time: String(time),
+				mode: sequenceMode ? "sequence" : "zones",
+				sequence_id: sequenceMode && sequence ? sequence : null,
+			},
+		};
+	}
+
+	// mqttPayload sends the base topic only; the MQTT switch stays as it is
+	// (O-42).
+	function mqttPayload(baseTopic) {
+		const topic = String(baseTopic ?? "").trim();
+		return topic ? { body: { baseTopic: topic } } : { error: "baseTopic" };
+	}
+
+	// moisturePayload is the single-field PUT of 5.8.
+	function moisturePayload(key, value) {
+		if (key === "auto_water_enabled") return { body: { auto_water_enabled: value ? 1 : 0 } };
+		const number = Number(value);
+		if (value === "" || !Number.isInteger(number) || number < 0 || number > 100) return { error: "moisture" };
+		return { body: { [key]: number } };
+	}
+
+	return {
+		weatherPayload, zoneNamesPayload, defaultDuration, zoneCreatePayload, suggestedOutput,
+		seasonalPayload, seasonalPercent, dailyCheckPayload, mqttPayload, moisturePayload,
+	};
+})();
+
+if (typeof module !== "undefined" && module.exports) module.exports = SetupModel;
+
+if (typeof document !== "undefined") (() => {
 	const root = document.querySelector(".setup-page[data-base]");
 	if (!root) return;
 	const t = key => root.dataset[key];
 	const base = t("base");
 	const csrf = t("csrf");
-	const locale = t("locale") === "en" ? "en-GB" : "de-AT";
 	const state = { config: null, zones: [], sequences: [], weatherTested: "" };
 	const $ = selector => root.querySelector(selector);
+	const confirmDialog = $("#setup-confirm-dialog");
 	const el = (tag, text, cls) => {
 		const node = document.createElement(tag);
 		if (text != null) node.textContent = text;
 		if (cls) node.className = cls;
 		return node;
 	};
+	const json = body => ({
+		method: "POST",
+		headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+		body: JSON.stringify(body),
+	});
 
 	async function request(path, options = {}) {
 		const response = await fetch(`${base}${path}`, {
@@ -42,6 +169,16 @@
 		box.hidden = false;
 		box.className = `dashboard-feedback${failed ? " is-error" : ""}`;
 		box.textContent = message;
+	}
+
+	// action disables the button while a write runs and shows its error;
+	// nothing is repeated automatically.
+	async function action(button, fn) {
+		if (button.disabled) return;
+		button.disabled = true;
+		try { await fn(); }
+		catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+		finally { if (button.isConnected) button.disabled = false; }
 	}
 
 	function inputField(form, key, title, type, value, attrs = {}) {
@@ -90,24 +227,15 @@
 		return input;
 	}
 
-	function payloadWeather() {
+	// --- weather (5.3) ---
+
+	function weatherValues() {
 		const form = $("[data-weather-form]");
 		const value = name => form.elements.namedItem(name).value;
 		return {
-			provider: value("provider"),
-			apiKey: value("apiKey").trim(),
-			location: { latitude: Number(value("latitude")), longitude: Number(value("longitude")) },
-			rain: { thresholdMm: Number(value("thresholdMm")), forecastDays: Number(value("forecastDays")) },
-			temperature: { minimumCelsius: Number(value("minimumCelsius")) },
+			provider: value("provider"), apiKey: value("apiKey"), latitude: value("latitude"), longitude: value("longitude"),
+			thresholdMm: value("thresholdMm"), forecastDays: value("forecastDays"), minimumCelsius: value("minimumCelsius"),
 		};
-	}
-
-	function validWeather(weather) {
-		return Number.isFinite(weather.location.latitude) && weather.location.latitude >= -90 && weather.location.latitude <= 90 &&
-			Number.isFinite(weather.location.longitude) && weather.location.longitude >= -180 && weather.location.longitude <= 180 &&
-			Number.isFinite(weather.rain.thresholdMm) && weather.rain.thresholdMm >= 0 &&
-			Number.isInteger(weather.rain.forecastDays) && weather.rain.forecastDays >= 1 && weather.rain.forecastDays <= 5 &&
-			Number.isFinite(weather.temperature.minimumCelsius);
 	}
 
 	function renderWeather(config) {
@@ -117,136 +245,127 @@
 		const provider = selectField(form, "provider", t("provider"), [
 			{ value: "open-meteo", label: "Open-Meteo" },
 			{ value: "openweathermap", label: "OpenWeatherMap" },
-		], weather.provider || "open-meteo");
-		inputField(form, "apiKey", t("apiKey"), "password", "", { autocomplete: "new-password" }).placeholder =
-			weather.apiKeyConfigured ? "••••••••" : "";
+		], weather.provider === "openweathermap" ? "openweathermap" : "open-meteo");
+		const keyInput = inputField(form, "apiKey", t("apiKey"), "password", "", { autocomplete: "new-password" });
+		keyInput.placeholder = weather.apiKeyConfigured ? "••••••••" : "";
 		const keyHint = el("p", t("apiKeyHint"), "field-hint");
 		form.append(keyHint);
 		const location = weather.location || {};
 		const rain = weather.rain || {};
 		const temperature = weather.temperature || {};
-		inputField(form, "latitude", t("latitude"), "number", location.latitude ?? 50.1109, { min: "-90", max: "90", step: "any", required: "" });
-		inputField(form, "longitude", t("longitude"), "number", location.longitude ?? 8.6821, { min: "-180", max: "180", step: "any", required: "" });
-		inputField(form, "thresholdMm", t("threshold"), "number", rain.thresholdMm ?? 2, { min: "0", step: "0.1", required: "" });
+		inputField(form, "latitude", t("latitude"), "number", location.latitude ?? weather.lat ?? 50.1109, { min: "-90", max: "90", step: "any", required: "" });
+		inputField(form, "longitude", t("longitude"), "number", location.longitude ?? weather.lon ?? 8.6821, { min: "-180", max: "180", step: "any", required: "" });
+		inputField(form, "thresholdMm", t("threshold"), "number", rain.thresholdMm ?? weather.rainAmountThreshold ?? 2, { min: "0", step: "0.1", required: "" });
 		inputField(form, "forecastDays", t("forecastDays"), "number", rain.forecastDays ?? 1, { min: "1", max: "5", step: "1", required: "" });
 		inputField(form, "minimumCelsius", t("minTemperature"), "number", temperature.minimumCelsius ?? 5, { step: "0.1", required: "" });
-		const keyInput = form.elements.namedItem("apiKey");
-		keyInput.hidden = provider.value !== "openweathermap";
-		keyInput.closest(".field").hidden = provider.value !== "openweathermap";
-		keyHint.hidden = provider.value !== "openweathermap";
-		provider.addEventListener("change", () => {
+		const toggleKey = () => {
 			keyInput.closest(".field").hidden = provider.value !== "openweathermap";
 			keyHint.hidden = provider.value !== "openweathermap";
-			state.weatherTested = "";
-		});
-		form.addEventListener("input", () => { state.weatherTested = ""; }, { once: true });
-	}
-
-	function weatherPayload() {
-		return {
-			weather: payloadWeather(),
-			zones: state.zones.map(zone => ({ id: zone.id, name: zone.name })),
 		};
+		provider.addEventListener("change", toggleKey);
+		toggleKey();
 	}
 
 	async function testWeather() {
 		if (!$("[data-weather-form]").reportValidity()) return;
-		const weather = payloadWeather();
-		if (!validWeather(weather)) { notify(t("error"), true); return; }
-		const button = $("[data-weather-test]");
-		button.disabled = true;
-		try {
-			const result = await request("/api/weather/test", {
-				method: "POST",
-				headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({ weather }),
-			});
-			state.weatherTested = JSON.stringify(weather);
-			notify(`${t("weatherOk")}: ${result.currentTemperature ?? "—"} °C · ${result.forecastRainMm ?? "—"} mm`);
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
-		finally { button.disabled = false; }
+		const result = SetupModel.weatherPayload(weatherValues());
+		if (result.error) { notify(t("error"), true); return; }
+		await action($("[data-weather-test]"), async () => {
+			state.weatherTested = "";
+			const data = await request("/api/weather/test", json({ weather: result.weather }));
+			state.weatherTested = JSON.stringify(result.weather);
+			notify(`${t("weatherOk")}: ${data.currentTemperature ?? "—"} °C · ${data.forecastRainMm ?? "—"} mm`);
+		});
 	}
 
+	// saveWeather sends only values that passed the test unchanged; a failed
+	// test therefore never leads to a configuration POST (A10).
 	async function saveWeather() {
 		if (!$("[data-weather-form]").reportValidity()) return;
-		const weather = payloadWeather();
-		if (!validWeather(weather)) { notify(t("error"), true); return; }
-		if (state.weatherTested !== JSON.stringify(weather)) { notify(t("weatherRequired"), true); return; }
-		try {
-			await request("/api/settings/config", {
-				method: "POST",
-				headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify(weatherPayload()),
-			});
-			state.config.weather = weather;
+		const result = SetupModel.weatherPayload(weatherValues());
+		if (result.error) { notify(t("error"), true); return; }
+		if (state.weatherTested !== JSON.stringify(result.weather)) { notify(t("weatherRequired"), true); return; }
+		await action($("[data-weather-save]"), async () => {
+			await request("/api/settings/config", json({
+				weather: result.weather,
+				zones: state.zones.map(zone => ({ id: zone.id, name: zone.name })),
+			}));
+			state.weatherTested = "";
+			const keyInput = $("[data-weather-form]").elements.namedItem("apiKey");
+			if (result.weather.apiKey) keyInput.placeholder = "••••••••";
+			keyInput.value = "";
 			notify(t("saveOk"));
-			await loadZones();
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+		});
+	}
+
+	// --- zones (5.4) ---
+
+	function drafts() {
+		const values = new Map();
+		for (const input of root.querySelectorAll("[data-zone-name]")) values.set(input.dataset.zoneName, input.value);
+		return values;
 	}
 
 	async function loadZones() {
-		state.zones = await request("/api/zones");
-		if (!Array.isArray(state.zones)) throw new Error(t("error"));
+		const zones = await request("/api/zones");
+		if (!Array.isArray(zones)) throw new Error(t("error"));
+		const unsaved = drafts();
+		state.zones = zones;
 		const target = $("[data-zones]");
 		target.replaceChildren();
-		for (const zone of state.zones) {
+		if (!zones.length) target.append(el("p", t("noZones"), "dashboard-empty"));
+		for (const zone of zones) {
 			const row = el("div", null, "setup-zone-row");
-			const name = inputField(row, `zone-name-${zone.id}`, t("zoneName"), "text", zone.name || "", { maxlength: "120" });
-			name.dataset.zoneName = String(zone.id);
-			const duration = inputField(row, `zone-duration-${zone.id}`, t("defaultDuration"), "number", zone.default_duration ?? 10, { min: "1", max: "120", step: "1" });
-			duration.dataset.zoneDuration = String(zone.id);
+			const id = String(zone.id);
+			const name = inputField(row, `zone-name-${id}`, t("zoneName"), "text", unsaved.get(id) ?? zone.name ?? "", { maxlength: "120", required: "" });
+			name.dataset.zoneName = id;
+			const duration = inputField(row, `zone-duration-${id}`, t("defaultDuration"), "number", zone.default_duration ?? 10, { min: "1", max: "120", step: "1" });
+			duration.addEventListener("change", async () => {
+				const result = SetupModel.defaultDuration(duration.value);
+				if (result.error || !duration.reportValidity()) { notify(t("durationInvalid"), true); return; }
+				await action(duration, async () => {
+					await request(`/api/zones/${encodeURIComponent(id)}`, {
+						method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+						body: JSON.stringify(result.body),
+					});
+					zone.default_duration = result.body.default_duration;
+					notify(t("saveOk"));
+				});
+			});
 			const remove = el("button", t("delete"), "button button-danger");
 			remove.type = "button";
 			remove.addEventListener("click", async () => {
-				if (!window.confirm(`${t("deleteConfirm")} ${zone.name || `${t("zone")} ${zone.id}`}?`)) return;
-				try {
-					await request(`/api/zones/${encodeURIComponent(zone.id)}`, { method: "DELETE", headers: { "X-CSRF-Token": csrf } });
+				const ok = await ViewerConfirm.ask(confirmDialog, {
+					title: t("deleteTitle"),
+					message: `${t("deleteConfirm")} ${zone.name || `${t("zone")} ${id}`}`,
+					hint: t("deleteNote"),
+					confirmLabel: t("delete"),
+					trigger: remove, fallback: $("[data-add-zone]"),
+				});
+				if (!ok) return;
+				await action(remove, async () => {
+					await request(`/api/zones/${encodeURIComponent(id)}`, { method: "DELETE", headers: { "X-CSRF-Token": csrf } });
 					await loadZones();
 					notify(t("saveOk"));
-				} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
-			});
-			duration.addEventListener("change", async () => {
-				const value = Number(duration.value);
-				if (!duration.reportValidity() || !Number.isInteger(value) || value < 1 || value > 120) { notify(t("error"), true); return; }
-				try {
-					await request(`/api/zones/${encodeURIComponent(zone.id)}`, {
-						method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-						body: JSON.stringify({ default_duration: value }),
-					});
-					zone.default_duration = value;
-					notify(t("saveOk"));
-				} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+				});
 			});
 			row.append(remove);
 			target.append(row);
 		}
+		target.setAttribute("aria-busy", "false");
 		renderMoistureZones();
 	}
 
 	async function saveZoneNames() {
-		if (!$("[data-weather-form]").reportValidity()) return;
-		if (state.weatherTested !== JSON.stringify(payloadWeather())) {
-			notify(t("weatherRequired"), true);
-			return;
-		}
-		try {
-			await request("/api/settings/config", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({
-					weather: payloadWeather(),
-					zones: state.zones.map(zone => ({
-						id: zone.id,
-						name: $(`[data-zone-name="${CSS.escape(String(zone.id))}"]`).value,
-					})),
-				}),
-			});
-			state.zones.forEach(zone => {
-				zone.name = $(`[data-zone-name="${CSS.escape(String(zone.id))}"]`).value;
-			});
-			state.config.weather = payloadWeather();
+		const names = state.zones.map(zone => ({ id: zone.id, name: $(`[data-zone-name="${CSS.escape(String(zone.id))}"]`)?.value ?? zone.name }));
+		const result = SetupModel.zoneNamesPayload(names);
+		if (result.error) { notify(t("zoneNameRequired"), true); return; }
+		await action($("[data-zone-names-save]"), async () => {
+			await request("/api/settings/config", json(result.body));
+			for (const zone of state.zones) zone.name = result.body.zones.find(item => String(item.id) === String(zone.id))?.name ?? zone.name;
 			renderMoistureZones();
 			notify(t("saveOk"));
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+		});
 	}
 
 	function renderZoneCreate() {
@@ -254,44 +373,48 @@
 		form.replaceChildren();
 		inputField(form, "name", t("zoneName"), "text", "", { required: "", maxlength: "120" });
 		inputField(form, "position", t("position"), "text", "unbekannt");
-		inputField(form, "loxone_output", t("loxoneOutput"), "text", "");
-		inputField(form, "default_duration", t("defaultDuration"), "number", 10, { min: "1", max: "120", step: "1", required: "" });
 		selectField(form, "control_method", t("controlMethod"), [{ value: "loxone", label: "Loxone" }], "loxone");
+		inputField(form, "loxone_output", t("loxoneOutput"), "text", SetupModel.suggestedOutput(state.zones), { required: "", maxlength: "120" });
+		inputField(form, "default_duration", t("defaultDuration"), "number", 10, { min: "1", max: "120", step: "1", required: "" });
+		const actions = el("div", null, "button-row");
 		const submit = el("button", t("createZone"), "button button-primary");
 		submit.type = "submit";
 		const cancel = el("button", t("cancel"), "button button-secondary");
 		cancel.type = "button";
-		cancel.addEventListener("click", () => { form.hidden = true; });
-		form.append(submit, cancel);
+		cancel.addEventListener("click", () => {
+			form.hidden = true;
+			$("[data-add-zone]").focus();
+		});
+		actions.append(submit, cancel);
+		form.append(actions);
 	}
 
 	async function createZone(event) {
 		event.preventDefault();
-		if (!event.currentTarget.reportValidity()) return;
-		const data = new FormData(event.currentTarget);
-		try {
-			await request("/api/zones", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({
-					name: data.get("name").trim(), position: data.get("position"),
-					loxone_output: data.get("loxone_output"), control_method: data.get("control_method"),
-					default_duration: Number(data.get("default_duration")),
-				}),
-			});
-			event.currentTarget.reset();
-			event.currentTarget.hidden = true;
+		const form = event.currentTarget;
+		if (!form.reportValidity()) return;
+		const data = new FormData(form);
+		const result = SetupModel.zoneCreatePayload({
+			name: data.get("name"), position: data.get("position"),
+			loxoneOutput: data.get("loxone_output"), defaultDuration: data.get("default_duration"),
+		});
+		if (result.error) { notify(t("error"), true); return; }
+		await action(form.querySelector('[type="submit"]'), async () => {
+			const created = await request("/api/zones", json(result.body));
+			form.hidden = true;
 			await loadZones();
-			notify(t("addSuccess"));
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+			renderZoneCreate();
+			notify(created?.id != null ? `${t("addSuccess")} (ID ${created.id})` : t("addSuccess"));
+		});
 	}
+
+	// --- seasonal factors (5.6) ---
 
 	function renderSeasonal(rows) {
 		const form = $("[data-seasonal-form]");
 		form.replaceChildren();
 		for (let month = 1; month <= 12; month++) {
-			const row = Array.isArray(rows) ? rows.find(item => Number(item.month) === month) : null;
-			const percentage = row && Number.isFinite(Number(row.factor)) ? Number(row.factor) * 100 : 100;
-			const input = inputField(form, `factor-${month}`, t(`month${month}`), "number", percentage, { min: "0", max: "100", step: "1", required: "" });
+			const input = inputField(form, `factor-${month}`, t(`month-${month}`), "number", SetupModel.seasonalPercent(rows, month), { min: "0", max: "100", step: "1", required: "" });
 			input.dataset.factor = String(month);
 		}
 	}
@@ -299,38 +422,37 @@
 	async function saveSeasonal() {
 		const form = $("[data-seasonal-form]");
 		if (!form.reportValidity()) return;
-		const inputs = [...form.querySelectorAll("[data-factor]")];
-		const values = inputs.map(input => Number(input.value) / 100);
-		if (values.length !== 12 || values.some(value => !Number.isFinite(value) || value < 0 || value > 1)) {
-			notify(t("error"), true);
-			return;
-		}
-		try {
-			await request("/api/seasonal-factors/bulk", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({ factors: values }),
-			});
+		const result = SetupModel.seasonalPayload([...form.querySelectorAll("[data-factor]")].map(input => input.value));
+		if (result.error) { notify(t("error"), true); return; }
+		await action($("[data-seasonal-save]"), async () => {
+			await request("/api/seasonal-factors/bulk", json(result.body));
 			notify(t("saveOk"));
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+		});
 	}
+
+	// --- daily check (5.7) ---
 
 	function renderDaily(config) {
 		const form = $("[data-daily-form]");
 		form.replaceChildren();
 		checkboxField(form, "enabled", t("enabled"), config.enabled);
-		inputField(form, "time", t("time"), "time", config.time || "04:00", { required: "" });
-		selectField(form, "mode", t("mode"), [
+		const time = inputField(form, "time", t("time"), "time", config.time || "04:00", { required: "" });
+		const mode = selectField(form, "mode", t("mode"), [
 			{ value: "zones", label: t("zonesMode") },
 			{ value: "sequence", label: t("sequenceMode") },
-		], config.mode || "zones");
-		const sequence = selectField(form, "sequence_id", t("sequence"), state.sequences.map(item => ({ value: String(item.id), label: item.name })), config.sequence_id == null ? "" : String(config.sequence_id));
-		sequence.insertBefore(new Option(t("not_configured"), ""), sequence.firstChild);
+		], config.mode === "sequence" ? "sequence" : "zones");
+		const sequence = selectField(form, "sequence_id", t("sequence"),
+			[{ value: "", label: t("notConfigured") }, ...state.sequences.map(item => ({ value: String(item.id), label: item.name }))],
+			config.sequence_id == null ? "" : String(config.sequence_id));
 		const update = () => {
-			const isSequence = form.elements.mode.value === "sequence";
-			sequence.closest(".field").hidden = !isSequence;
-			sequence.required = isSequence && form.elements.enabled.checked;
+			const enabled = form.elements.enabled.checked;
+			const isSequence = mode.value === "sequence";
+			time.closest(".field").hidden = !enabled;
+			mode.closest(".field").hidden = !enabled;
+			sequence.closest(".field").hidden = !enabled || !isSequence;
+			sequence.required = enabled && isSequence;
 		};
-		form.elements.mode.addEventListener("change", update);
+		mode.addEventListener("change", update);
 		form.elements.enabled.addEventListener("change", update);
 		update();
 	}
@@ -338,76 +460,76 @@
 	async function saveDaily() {
 		const form = $("[data-daily-form]");
 		if (!form.reportValidity()) return;
-		const enabled = form.elements.enabled.checked;
-		const mode = form.elements.mode.value;
-		const sequenceID = form.elements.sequence_id.value;
-		if (enabled && mode === "sequence" && !sequenceID) { notify(t("error"), true); return; }
-		try {
-			await request("/api/settings/daily-check", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({
-					enabled, time: form.elements.time.value, mode,
-					sequence_id: mode === "sequence" && sequenceID ? sequenceID : null,
-				}),
-			});
+		const result = SetupModel.dailyCheckPayload({
+			enabled: form.elements.enabled.checked, time: form.elements.time.value,
+			mode: form.elements.mode.value, sequenceId: form.elements.sequence_id.value,
+		});
+		if (result.error) { notify(t(result.error === "sequence" ? "sequenceRequired" : "error"), true); return; }
+		await action($("[data-daily-save]"), async () => {
+			await request("/api/settings/daily-check", json(result.body));
 			notify(t("saveOk"));
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+		});
 	}
 
-	function renderMqtt(config, status) {
-		$("[data-mqtt-status]").textContent = `${t("mqttStatus")}: ${status.connected ? t("connected") : t("disconnected")} · ${status.broker || "—"}`;
+	// --- MQTT and moisture (5.8) ---
+
+	function renderMqttStatus(status) {
+		$("[data-mqtt-status]").textContent = `${t("mqttStatus")}: ${status.connected ? t("connected") : t("disconnected")} · ${t("baseTopic")}: ${status.baseTopic || "—"}`;
+	}
+
+	function renderMqtt(status) {
+		renderMqttStatus(status);
 		const form = $("[data-mqtt-form]");
 		form.replaceChildren();
-		inputField(form, "baseTopic", t("baseTopic"), "text", config.baseTopic || "irrigation", { required: "" });
+		inputField(form, "baseTopic", t("baseTopic"), "text", status.baseTopic || "irrigation", { required: "" });
 	}
 
 	async function saveMqtt() {
-		const baseTopic = $("[data-mqtt-form]").elements.baseTopic.value.trim();
-		if (!baseTopic) { notify(t("error"), true); return; }
-		try {
-			await request("/api/mqtt/config", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({ baseTopic }),
-			});
+		const form = $("[data-mqtt-form]");
+		if (!form.reportValidity()) return;
+		const result = SetupModel.mqttPayload(form.elements.baseTopic.value);
+		if (result.error) { notify(t("error"), true); return; }
+		await action($("[data-mqtt-save]"), async () => {
+			await request("/api/mqtt/config", json(result.body));
 			notify(t("saveOk"));
-			const status = await request("/api/mqtt/status");
-			renderMqtt(state.config.mqtt, status);
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
+			// The connection restarts; read the status a moment later (5.8).
+			await new Promise(resolve => setTimeout(resolve, 1000));
+			renderMqttStatus(await request("/api/mqtt/status"));
+		});
 	}
 
+	function moistureText(zone) {
+		if (zone.moisture == null || zone.moisture_status === "missing" || zone.moisture_status === "invalid") return t("notReported");
+		return `${zone.moisture} %${zone.moisture_status === "stale" ? ` · ${t("stale")}` : ""}`;
+	}
+
+	// renderMoistureZones saves single fields without reloading the zones,
+	// so the input focus stays (5.8).
 	function renderMoistureZones() {
 		const target = $("[data-moisture-zones]");
 		target.replaceChildren(el("h3", t("moisture")));
 		for (const zone of state.zones) {
 			const row = el("div", null, "setup-zone-row");
 			const title = el("strong", zone.name || `${t("zone")} ${zone.id}`);
-			const sensor = zone.loxone_input || t("noSensor");
-			const moisture = zone.moisture == null || zone.moisture_status === "missing" || zone.moisture_status === "invalid"
-				? "—"
-				: `${zone.moisture} %${zone.moisture_status === "stale" ? ` · ${t("stale")}` : ""}`;
-			const detail = el("p", `${t("moisture")}: ${moisture} · ${sensor}`);
-			const threshold = inputField(row, `threshold-${zone.id}`, t("moistureThreshold"), "number", zone.moisture_threshold ?? 30, { min: "0", max: "100", step: "1" });
-			const optimal = inputField(row, `optimal-${zone.id}`, t("moistureOptimal"), "number", zone.moisture_optimal ?? 60, { min: "0", max: "100", step: "1" });
+			const detail = el("p", `${t("moisture")}: ${moistureText(zone)} · ${zone.loxone_input || t("noSensor")}`);
+			const threshold = inputField(row, `threshold-${zone.id}`, t("thresholdMoisture"), "number", zone.moisture_threshold ?? 30, { min: "0", max: "100", step: "1" });
+			const optimal = inputField(row, `optimal-${zone.id}`, t("optimalMoisture"), "number", zone.moisture_optimal ?? 60, { min: "0", max: "100", step: "1" });
 			const auto = checkboxField(row, `auto-${zone.id}`, t("autoWater"), zone.auto_water_enabled);
 			const saveField = async (input, key, value) => {
-				if (!input.reportValidity()) return;
-				if (key !== "auto_water_enabled" && (!Number.isFinite(value) || value < 0 || value > 100)) {
-					notify(t("error"), true);
-					return;
-				}
-				input.disabled = true;
-				try {
+				const result = SetupModel.moisturePayload(key, value);
+				if (result.error || !input.reportValidity()) { notify(t("moistureInvalid"), true); return; }
+				await action(input, async () => {
 					await request(`/api/zones/${encodeURIComponent(zone.id)}`, {
 						method: "PUT", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-						body: JSON.stringify({ [key]: value }),
+						body: JSON.stringify(result.body),
 					});
+					Object.assign(zone, result.body);
 					notify(t("saveOk"));
-				} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
-				finally { input.disabled = false; }
+				});
 			};
-			threshold.addEventListener("change", () => saveField(threshold, "moisture_threshold", Number(threshold.value)));
-			optimal.addEventListener("change", () => saveField(optimal, "moisture_optimal", Number(optimal.value)));
-			auto.addEventListener("change", () => saveField(auto, "auto_water_enabled", auto.checked ? 1 : 0));
+			threshold.addEventListener("change", () => saveField(threshold, "moisture_threshold", threshold.value));
+			optimal.addEventListener("change", () => saveField(optimal, "moisture_optimal", optimal.value));
+			auto.addEventListener("change", () => saveField(auto, "auto_water_enabled", auto.checked));
 			row.prepend(title, detail);
 			target.append(row);
 		}
@@ -416,22 +538,21 @@
 
 	async function load() {
 		try {
-			const [config, zones, sequences, winter, daily, seasonal, mqtt] = await Promise.all([
-				request("/api/settings/config"), request("/api/zones"), request("/api/sequences"),
+			const [config, sequences, winter, daily, seasonal, mqtt] = await Promise.all([
+				request("/api/settings/config"), request("/api/sequences"),
 				request("/api/settings/winter-mode"), request("/api/settings/daily-check"),
 				request("/api/seasonal-factors"), request("/api/mqtt/status"),
 			]);
 			state.config = config;
-			state.zones = zones;
-			state.sequences = sequences;
+			state.sequences = Array.isArray(sequences) ? sequences : [];
 			renderWeather(config);
 			$("[data-loxone-host]").textContent = `${t("host")}: ${config.loxone?.host || t("notConfigured")}`;
 			$("[data-winter]").checked = Boolean(winter.enabled);
 			renderSeasonal(seasonal);
 			renderDaily(daily);
-			renderMqtt(config.mqtt || {}, mqtt);
+			renderMqtt(mqtt);
 			await loadZones();
-			$("[data-zones]").setAttribute("aria-busy", "false");
+			renderZoneCreate();
 		} catch (error) {
 			notify(`${t("error")}: ${error.message}`, true);
 			$("[data-zones]").setAttribute("aria-busy", "false");
@@ -441,41 +562,38 @@
 	$("[data-weather-test]").addEventListener("click", testWeather);
 	$("[data-weather-save]").addEventListener("click", saveWeather);
 	$("[data-zone-names-save]").addEventListener("click", saveZoneNames);
-	$("[data-add-zone]").addEventListener("click", () => { $("[data-zone-create]").hidden = false; });
+	$("[data-add-zone]").addEventListener("click", () => {
+		const form = $("[data-zone-create]");
+		renderZoneCreate();
+		form.hidden = false;
+		form.elements.name.focus();
+	});
 	$("[data-zone-create]").addEventListener("submit", createZone);
+	// The winter lock is saved at once and is no global stop (5.5, A14).
 	$("[data-winter]").addEventListener("change", async event => {
 		const checkbox = event.currentTarget;
-		checkbox.disabled = true;
-		try {
-			await request("/api/settings/winter-mode", {
-				method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-				body: JSON.stringify({ enabled: checkbox.checked }),
-			});
-			notify(t("saveOk"));
-		} catch (error) {
-			checkbox.checked = !checkbox.checked;
-			notify(`${t("error")}: ${error.message}`, true);
-		} finally { checkbox.disabled = false; }
+		const enabled = checkbox.checked;
+		await action(checkbox, async () => {
+			try {
+				await request("/api/settings/winter-mode", json({ enabled }));
+				notify(t("saveOk"));
+			} catch (error) {
+				checkbox.checked = !enabled;
+				throw error;
+			}
+		});
 	});
 	$("[data-seasonal-save]").addEventListener("click", saveSeasonal);
 	$("[data-daily-save]").addEventListener("click", saveDaily);
 	$("[data-mqtt-save]").addEventListener("click", saveMqtt);
-	$("[data-loxone-test]").addEventListener("click", async event => {
-		event.currentTarget.disabled = true;
-		try {
-			await request("/api/setup/test-connection", { method: "POST", headers: { "X-CSRF-Token": csrf } });
-			notify(t("connectionTest"));
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
-		finally { event.currentTarget.disabled = false; }
-	});
-	$("[data-export]").addEventListener("click", async event => {
-		event.currentTarget.disabled = true;
-		try {
-			const result = await request("/api/backup/export", { method: "POST", headers: { "X-CSRF-Token": csrf } });
-			$("[data-export-result]").textContent = result.saved_to || t("saveOk");
-		} catch (error) { notify(`${t("error")}: ${error.message}`, true); }
-		finally { event.currentTarget.disabled = false; }
-	});
-	renderZoneCreate();
+	$("[data-loxone-test]").addEventListener("click", event => action(event.currentTarget, async () => {
+		await request("/api/setup/test-connection", { method: "POST", headers: { "X-CSRF-Token": csrf } });
+		notify(t("connectionOk"));
+	}));
+	// The export stays on the server; the view shows its path (5.9, A18).
+	$("[data-export]").addEventListener("click", event => action(event.currentTarget, async () => {
+		const result = await request("/api/backup/export", { method: "POST", headers: { "X-CSRF-Token": csrf } });
+		$("[data-export-result]").textContent = result.saved_to ? `${t("exportSaved")}: ${result.saved_to}` : t("saveOk");
+	}));
 	load();
 })();
