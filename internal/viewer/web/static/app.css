@@ -96,7 +96,7 @@
 	/* Control heights; 44 px below 75rem (T-1), see "Shell" */
 	--ctl: 34px;
 	--ctl-sm: 32px;
-	font-family: var(--font-sans);
+	font-family: var(--font-sans), sans-serif;
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 }
@@ -148,7 +148,7 @@ button { font: inherit; }
    A sticky header with the top bar, <main>, the status bar fixed to the
    bottom. Below 45rem the pages move into a second header row that scrolls
    sideways (S-6). */
-.app-shell { min-height: 100vh; min-height: 100dvh; }
+.app-shell { min-height: 100dvh; }
 
 .sr-only {
 	position: absolute;
@@ -274,9 +274,9 @@ summary.um-badge, summary.um-plain { padding-left: 8px; }
 }
 .um-who { margin-bottom: 6px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); }
 .um-name { font-size: var(--fs-ui); font-weight: 600; }
-.um-role { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-small); }
+.um-role { color: var(--muted); font-family: var(--font-mono), monospace; font-size: var(--fs-small); }
 .um-text { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-body); }
-.um-text code { color: var(--ink); font-family: var(--font-mono); }
+.um-text code { color: var(--ink); font-family: var(--font-mono), monospace; }
 .um-theme { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: var(--fs-ui); }
 .um-note { margin: 0; padding: 0 10px 6px; color: var(--subtle); font-size: var(--fs-badge); text-align: right; }
 .um-note[hidden] { display: none; }
@@ -452,7 +452,6 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .field input[aria-invalid="true"] { border-color: var(--bad); }
 .dialog {
 	width: min(32rem, calc(100vw - 2 * var(--page-pad)));
-	max-height: min(80vh, 42rem);
 	max-height: min(80dvh, 42rem);
 	padding: 0;
 	overflow: auto;
@@ -552,7 +551,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	border-radius: var(--radius-control);
 	background: var(--surface);
 	color: var(--ink);
-	font: 400 var(--fs-body) / var(--lh-body) var(--font-sans);
+	font: 400 var(--fs-body) / var(--lh-body) var(--font-sans), sans-serif;
 }
 .logs-filter { flex: 1 1 220px; }
 .logs-auto { display: flex !important; min-height: var(--ctl); align-items: center; gap: var(--space-2) !important; }
@@ -560,7 +559,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .logs-feedback { margin: 0; color: var(--muted); }
 .logs-feedback.is-error { color: var(--bad); }
 .logs-list {
-	max-height: min(65vh, 720px);
+	max-height: min(65dvh, 720px);
 	overflow: auto;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-control);
@@ -570,7 +569,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	padding: 5px var(--space-3);
 	border-bottom: 1px solid var(--line);
 	color: var(--ink);
-	font: 400 var(--fs-meta) / 1.5 var(--font-mono);
+	font: 400 var(--fs-meta) / 1.5 var(--font-mono), monospace;
 	overflow-wrap: anywhere;
 }
 .log-line:last-child { border-bottom: 0; }
@@ -616,7 +615,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	color: var(--muted);
 	font-size: var(--fs-small);
 }
-.status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
+.status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono), monospace; white-space: nowrap; }
 .app-shell:has(> .status-bar) .page-body { padding-bottom: calc(var(--sb-h) + 24px); }
 
 @media (max-width: 44.99rem) {
