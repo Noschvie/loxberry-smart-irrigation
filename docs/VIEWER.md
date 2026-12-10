@@ -75,10 +75,10 @@ umgesetzt. Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende A
 unter `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad
 steht noch aus.
 
-Schritt 10 (Images und Deployment) ist umgesetzt; der Nachweis der
-LAN-Begrenzung und der Betrieb hinter dem HTTPS-Proxy erfolgen in der eigenen
-Umgebung (Checkliste unter
-[Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
+Schritt 10 (Images und Deployment) ist umgesetzt; die LAN-Begrenzung hat der
+Product Owner am 2026-12-10 in der eigenen Umgebung geprueft (Checkliste unter
+[Betrieb](#betrieb)). Offen ist noch der Nachweis des Betriebs hinter dem
+HTTPS-Proxy. Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
 Vorabstand.
 
 ## Umgebungsvariablen
@@ -603,7 +603,9 @@ Keycloak und Rollen; das ist die bewusst akzeptierte Ausnahme der Stufe 1
   iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8030 --ctdir ORIGINAL ! -s 192.168.1.0/24 -j DROP
   ```
 
-Nachweis (Checkliste, in der eigenen Umgebung):
+Nachweis (Checkliste, in der eigenen Umgebung; vom Product Owner am
+2026-12-10 durchgefuehrt, Ergebnis in Ordnung; Punkt 3 mit `https://` erst
+zusammen mit dem HTTPS-Nachweis):
 
 1. `ss -tlnp | grep -E ':(8030|3001|8080)\b'` zeigt 8030 nur auf der
    LAN-Adresse, 3001 und 8080 nur auf `127.0.0.1` (bzw. 8080 auf der

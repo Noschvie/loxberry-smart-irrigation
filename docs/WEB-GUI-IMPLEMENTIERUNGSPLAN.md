@@ -443,9 +443,11 @@ HTTPS-Proxy, Root-/Unterpfad, Callback und Keycloak-Client:
 [VIEWER.md](VIEWER.md#betrieb). Festlegungen O-36, O-37 und O-38 (Umfang der
 Image-Pruefung) vom Product Owner bestaetigt 2026-12-10; die Image-Pruefung lief
 beim Product Owner auf einem Raspberry Pi 4 (arm64) mit `edge` erfolgreich, die
-Ports sind ueber `VIEWER_PORT` und `KEYCLOAK_PORT` einstellbar. Offen bis zum Abschluss: erster Push des
-Viewer-Images (Paket auf *Public* stellen) und der Nachweis von LAN-Begrenzung
-und HTTPS-Betrieb in der eigenen Umgebung (Checkliste in VIEWER.md).
+Ports sind ueber `VIEWER_PORT` und `KEYCLOAK_PORT` einstellbar. Die
+LAN-Begrenzung hat der Product Owner am 2026-12-10 in der eigenen Umgebung
+geprueft (Checkliste in VIEWER.md). Offen bis zum Abschluss: Paket des
+Viewer-Images auf *Public* stellen und der Nachweis des HTTPS-Betriebs hinter
+dem Reverse-Proxy in der eigenen Umgebung.
 
 **Referenzen:** [Docker und Betriebsmodell 11.8](WEB-GUI-SPEZIFIKATION.md#118-docker-auslieferung-fuer-amd64-und-arm64),
 [HTTPS und Callback 11.9](WEB-GUI-SPEZIFIKATION.md#119-ssooidc-gegen-keycloak),
