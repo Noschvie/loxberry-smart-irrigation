@@ -5,11 +5,15 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -265,8 +269,8 @@ func TestLogsHelpAndAPIDocumentation(t *testing.T) {
 		}{
 			{"/logs", "de", []string{"data-log-list", "Alle 5 Sekunden", "Die Suche durchsucht nur die geladenen Zeilen"}},
 			{"/logs", "en", []string{"data-log-list", "Every 5 seconds", "Search only covers the loaded lines"}},
-			{"/help", "de", []string{"Loxone-Einrichtung", "MQTT-Einrichtung", "Fehlerbehebung", "/api-docs"}},
-			{"/help", "en", []string{"Loxone setup", "MQTT setup", "Troubleshooting", "/api-docs"}},
+			{"/help", "de", []string{"Loxone-Einrichtung", "/dev/sps/io/", "MQTT-Einrichtung", "/moisture/zone/", "Port 8030", "Fehlerbehebung", "/api-docs"}},
+			{"/help", "en", []string{"Loxone setup", "/dev/sps/io/", "MQTT setup", "/moisture/zone/", "port 8030", "Troubleshooting", "/api-docs"}},
 			{"/api-docs", "de", []string{"swagger-document", "OpenAPI-Datei", "tatsächlich implementierten Backend-Routen"}},
 			{"/api-docs", "en", []string{"swagger-document", "OpenAPI file", "implemented backend routes"}},
 		} {
@@ -291,12 +295,19 @@ func TestLogsHelpAndAPIDocumentation(t *testing.T) {
 		if res.code != http.StatusOK || !strings.Contains(res.body, "swagger-document") {
 			t.Errorf("%s/docs/swagger-ui.html: %d", base, res.code)
 		}
-		if !strings.Contains(res.header.Get("Content-Security-Policy"), "https://unpkg.com") ||
-			!strings.Contains(res.header.Get("Content-Security-Policy"), "connect-src 'self'") {
-			t.Errorf("%s/docs/swagger-ui.html: Swagger UI CSP is missing its scoped asset policy", base)
+		// Swagger UI runs from the viewer's own files under the CSP of
+		// every other page (O-43): no external origin, no inline code.
+		if csp := res.header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") ||
+			!strings.Contains(csp, "style-src 'self';") || strings.Contains(csp, "http") || strings.Contains(csp, "unsafe") {
+			t.Errorf("%s/docs/swagger-ui.html: CSP %q", base, csp)
 		}
-		if dashboard := get(t, h, base+"/"); strings.Contains(dashboard.header.Get("Content-Security-Policy"), "https://unpkg.com") {
-			t.Errorf("%s/: Swagger UI CSP leaked to the rest of the viewer", base)
+		for _, asset := range []string{base + "/static/swagger-ui-bundle.js?v=", base + "/static/swagger-ui.css?v="} {
+			if !strings.Contains(res.body, asset) {
+				t.Errorf("%s/docs/swagger-ui.html: missing local asset %s", base, asset)
+			}
+		}
+		if strings.Contains(res.body, "unpkg.com") {
+			t.Errorf("%s/docs/swagger-ui.html refers to an external origin", base)
 		}
 		res = get(t, h, base+"/docs/openapi.yaml")
 		if res.code != http.StatusOK || !strings.HasPrefix(res.body, "openapi: 3.0.3") ||
@@ -504,7 +515,7 @@ func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, auth.Pending{})
-		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "confirm-dialog.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "confirm-dialog.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt", "logs.js", "swagger.js", "swagger-ui-bundle.js", "swagger-ui.css", "SWAGGER-UI-LICENSE.txt"} {
 			res := get(t, h, base+"/static/"+file+"?v=1")
 			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
 				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))
@@ -536,5 +547,25 @@ func TestAssetVersion(t *testing.T) {
 	}
 	if v := assetVersion("dev", start); v == "dev" || v == "" {
 		t.Errorf("development build: %q", v)
+	}
+}
+
+// TestOpenAPIDocumentMatchesBackend keeps the viewer's copy of the OpenAPI
+// document equal to the one the backend serves under /docs (webfrontend),
+// as long as both exist: the content is taken over unchanged (6.3, O-45).
+func TestOpenAPIDocumentMatchesBackend(t *testing.T) {
+	backend, err := os.ReadFile("../../../webfrontend/docs/openapi.yaml")
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("webfrontend/docs/openapi.yaml removed")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := apiDocsFiles.ReadFile("docs/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backend, viewer) {
+		t.Error("internal/viewer/web/docs/openapi.yaml differs from webfrontend/docs/openapi.yaml; copy it over")
 	}
 }

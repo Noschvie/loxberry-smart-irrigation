@@ -21,7 +21,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -367,13 +366,6 @@ func securityHeaders(next http.Handler, formActionOrigin string) http.Handler {
 		header.Set("Content-Security-Policy",
 			"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "+
 				"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action "+formAction)
-		if strings.HasSuffix(r.URL.Path, "/api-docs") || strings.HasSuffix(r.URL.Path, "/docs/swagger-ui.html") {
-			header.Set("Content-Security-Policy",
-				"default-src 'self'; script-src 'self' https://unpkg.com; "+
-					"style-src 'self' https://unpkg.com 'unsafe-inline'; img-src 'self' data:; "+
-					"font-src 'self' https://unpkg.com data:; connect-src 'self'; "+
-					"frame-ancestors 'none'; base-uri 'none'; form-action "+formAction)
-		}
 		header.Set("X-Content-Type-Options", "nosniff")
 		header.Set("Referrer-Policy", "same-origin")
 		header.Set("X-Frame-Options", "DENY")

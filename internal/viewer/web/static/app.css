@@ -582,6 +582,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .help-page .panel h2 { margin: 0 0 var(--space-2); font-size: var(--fs-h2-lg); }
 .help-page .panel p { margin: 0 0 var(--space-2); }
 .help-page > p { margin: 0; }
+.help-topics { margin: 0 0 var(--space-2); padding-left: var(--space-4); font-family: var(--font-mono), monospace; font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .swagger-document { min-height: 60vh; padding: var(--space-3); border-radius: var(--radius); background: var(--surface); }
 .swagger-error { padding: var(--space-3); border-radius: var(--radius-control); background: var(--bad-soft); color: var(--bad); }
 .dialog-confirm { margin-top: var(--space-3); }

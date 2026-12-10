@@ -70,14 +70,23 @@ templ HelpPage(meta PageMeta) {
 			<section class="panel">
 				<h2>{ i18n.Text(ctx, "help.loxone.title") }</h2>
 				<p>{ i18n.Text(ctx, "help.loxone.text") }</p>
+				<p>{ i18n.Text(ctx, "help.loxone.detail") }</p>
 			</section>
 			<section class="panel">
 				<h2>{ i18n.Text(ctx, "help.mqtt.title") }</h2>
 				<p>{ i18n.Text(ctx, "help.mqtt.text") }</p>
+				<p>{ i18n.Text(ctx, "help.mqtt.topics") }</p>
+				<ul class="help-topics">
+					<li>{ i18n.Text(ctx, "help.mqtt.topic_moisture") }</li>
+					<li>{ i18n.Text(ctx, "help.mqtt.topic_command") }</li>
+					<li>{ i18n.Text(ctx, "help.mqtt.topic_status") }</li>
+					<li>{ i18n.Text(ctx, "help.mqtt.topic_tasmota") }</li>
+				</ul>
 			</section>
 			<section class="panel">
 				<h2>{ i18n.Text(ctx, "help.api.title") }</h2>
 				<p>{ i18n.Text(ctx, "help.api.text") }</p>
+				<p>{ i18n.Text(ctx, "help.api.detail") }</p>
 				if meta.Identity != nil && meta.Identity.IsAdmin() {
 					<p><a href={ appURL(ctx, "/api-docs") } hx-boost="false">{ i18n.Text(ctx, "help.api_link") }</a></p>
 				} else {
@@ -113,6 +122,8 @@ templ APIDocsPage(meta PageMeta) {
 			class="swagger-document"
 			data-base={ basePathFrom(ctx) }
 			data-csrf={ meta.Identity.CSRFToken }
+			data-bundle={ string(assetURL(ctx, meta.AssetVersion, "/static/swagger-ui-bundle.js")) }
+			data-css={ string(assetURL(ctx, meta.AssetVersion, "/static/swagger-ui.css")) }
 		>
 			<p class="swagger-error" role="alert" hidden data-docs-error>{ i18n.Text(ctx, "apidocs.unavailable") }</p>
 			<div id="swagger-ui"></div>

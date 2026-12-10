@@ -147,3 +147,29 @@ test("logs load in order, classify markers, filter locally, and clear only the v
 	assert.equal(ui.requests.length, 2);
 	assert.equal(ui.requests[1], "/irrigation/api/logs?lines=200");
 });
+
+test("log markers are case-sensitive and follow the priority of specification 6.2", async () => {
+	const logs = [
+		"Information: errors=0, warnings=0",
+		"❌ Fehler beim Schalten",
+		"Fehler im Wetterdienst",
+		"⚠️ Regenwahrscheinlichkeit hoch",
+		"SUCCESS WARN warning wins over success",
+		"📡 MQTT verbunden",
+		"🌤️ Wetter aktualisiert",
+		"info lower case is no marker",
+	];
+	const ui = harness(logs);
+	await new Promise(resolve => setImmediate(resolve));
+
+	assert.deepEqual(ui.list.children.map(row => row.className), [
+		"log-line",
+		"log-line log-error",
+		"log-line log-error",
+		"log-line log-warning",
+		"log-line log-warning",
+		"log-line log-info",
+		"log-line log-info",
+		"log-line",
+	]);
+});

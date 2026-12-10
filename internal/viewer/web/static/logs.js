@@ -8,6 +8,17 @@
 	let activeRoot = null;
 	let refreshTimer = null;
 
+	// logKind classifies a line by the text markers of specification 6.2,
+	// in their order and case-sensitive as the existing GUI does: "INFO" is
+	// a marker, "Information" or "errors=0" are not.
+	function logKind(line) {
+		if (line.includes("ERROR") || line.includes("❌") || line.includes("Fehler")) return "error";
+		if (line.includes("WARN") || line.includes("⚠️")) return "warning";
+		if (line.includes("SUCCESS") || line.includes("✅")) return "success";
+		if (line.includes("INFO") || line.includes("📡") || line.includes("🌤️")) return "info";
+		return "";
+	}
+
 	function stopAutoRefresh() {
 		if (refreshTimer !== null) window.clearInterval(refreshTimer);
 		refreshTimer = null;
@@ -46,12 +57,7 @@
 			const fragment = document.createDocumentFragment();
 			for (const line of entries) {
 				const row = document.createElement("div");
-				const value = line.toLowerCase();
-				let kind = "";
-				if (value.includes("error") || value.includes("❌") || value.includes("fehler")) kind = "error";
-				else if (value.includes("warn") || value.includes("⚠️")) kind = "warning";
-				else if (value.includes("success") || value.includes("✅")) kind = "success";
-				else if (value.includes("info") || value.includes("📡") || value.includes("🌤️")) kind = "info";
+				const kind = logKind(line);
 				row.className = `log-line${kind ? ` log-${kind}` : ""}`;
 				row.textContent = line;
 				fragment.append(row);

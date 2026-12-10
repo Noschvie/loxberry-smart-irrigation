@@ -10,11 +10,11 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
 Sitzungen und Rollen), Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51) und Schritt 8 (Logs, Hilfe und API-Dokumentation)**;
-Schritt 9 (Wall-Panel, #52) ist bis auf die Abnahme auf dem iPad umgesetzt,
-Schritt 5 (Design und Komponenten, #53), Schritt 6 (Dashboard und Wetter,
-#55) und Schritt 7 (Planung und Administration, #57) bis auf die visuelle
-Pruefung durch den Product Owner:
+WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
+Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53),
+Schritt 6 (Dashboard und Wetter, #55), Schritt 7 (Planung und
+Administration, #57) und Schritt 8 (Logs, Hilfe und API-Dokumentation, #58)
+bis auf die visuelle Pruefung durch den Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -429,31 +429,59 @@ Product Owner sowie die Gesamtabnahme (Schritt 11).
 
 ## Logs, Hilfe und API-Dokumentation
 
-Schritt 8 des Implementierungsplans. Systemlogs (`BASE_PATH/logs`) laden
-`GET /api/logs?lines=N` mit 50, 100, 200 oder 500 Zeilen. Die Suche filtert
-lokal nur den geladenen Ausschnitt; Auto-Refresh ist optional und laeuft alle
-fuenf Sekunden. „Ansicht leeren“ veraendert weder Backend-Logs noch den
-lokalen Cache. Die Zeilen bleiben in Backend-Reihenfolge, werden als Text
-gerendert und nach den Markern aus Spezifikation 6.2 klassifiziert.
+Schritt 8 des Implementierungsplans (#58). Festlegungen O-43 bis O-45 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
+(vorgeschlagen, Bestaetigung durch den Product Owner ausstehend).
 
-Die Hilfe (`BASE_PATH/help`) deckt Funktionsuebersicht, Loxone, MQTT,
-API-Nutzung, Automatik und Fehlerbehebung auf Deutsch und Englisch ab.
-Swagger UI (`BASE_PATH/api-docs`, alternativ
-`BASE_PATH/docs/swagger-ui.html`) und die vorhandene OpenAPI-Datei
-(`BASE_PATH/docs/openapi.yaml`) sind Administratoren vorbehalten. Das
-bestehende OpenAPI-Schema wird inhaltlich unveraendert uebernommen; seine
-Beispiele koennen veraltet sein und die tatsaechlichen Backend-Routen sowie
-die Viewer-Positivliste haben Vorrang.
-Swagger UI leitet „Try it out“ ueber denselben Viewer und Unterpfad; bei
-Schreibaufrufen wird der CSRF-Token gesetzt. Die UI-Assets werden von
-`unpkg.com` geladen; diese externe CSP-Freigabe gilt nur fuer die
-API-Dokumentationsseiten.
+Systemlogs (`BASE_PATH/logs`, nur Admins) laden `GET /api/logs?lines=N` mit
+50, 100, 200 oder 500 Zeilen (Vorgabe 100). Die Suche filtert lokal und ohne
+Backend-Aufruf nur den geladenen Ausschnitt; Auto-Refresh ist anfangs aus und
+laedt bei Aktivierung alle fuenf Sekunden, beim Verlassen der Seite endet der
+Timer. „Ansicht leeren“ veraendert weder Backend-Logs noch den lokalen Cache;
+erneutes Filtern oder Aktualisieren zeigt die Zeilen wieder. Die Zeilen
+bleiben in Backend-Reihenfolge, werden als Text gerendert (kein HTML) und wie
+im Bestand gross-/kleinschreibungsgenau nach den Markern aus Spezifikation
+6.2 klassifiziert. Nach Sitzungsende (`401`) fuehrt die Seite zur Anmeldung.
 
-Automatisierte Handler-Tests pruefen Sprachen, Admin-Rollen, Root- und
-Unterpfade sowie den geschuetzten OpenAPI-Abruf. Der Browser-Test
-`test/viewer/logs.test.js` deckt Laden, Reihenfolge, Marker, lokales Filtern,
-Leeren des sichtbaren Inhalts und den optionalen Timer ab;
-`test/viewer/swagger.test.js` prueft Unterpfad- und CSRF-Weiterleitung.
+Die Hilfe (`BASE_PATH/help`, beide Rollen) deckt Funktionsuebersicht, Loxone,
+MQTT, API-Nutzung, Automatik und Fehlerbehebung auf Deutsch und Englisch ab
+und beschreibt die Vertraege des Go-Backends (Loxone-Schaltbefehl, MQTT-Topics
+unter dem Basis-Topic, Zugriff ueber `BASE_PATH/api` mit Positivliste, Port
+8030 nur im LAN). Den Link zur API-Dokumentation sehen nur Admins.
+
+Swagger UI (`BASE_PATH/api-docs`, alternativ `BASE_PATH/docs/swagger-ui.html`)
+und die OpenAPI-Datei (`BASE_PATH/docs/openapi.yaml`) sind Admins
+vorbehalten (`403` sonst). Swagger UI 5.36.0 liegt im Viewer
+(`static/swagger-ui-bundle.js`, `static/swagger-ui.css`, Lizenz
+`static/SWAGGER-UI-LICENSE.txt`); es wird nichts von fremden Servern geladen
+und die normale CSP (`'self'`) gilt auch hier (O-43). Die OpenAPI-Datei ist
+eine unveraenderte Kopie von `webfrontend/docs/openapi.yaml`; ein Test haelt
+beide gleich (O-45). Ihre Beispiele koennen veraltet sein, die tatsaechlichen
+Backend-Routen und die Viewer-Positivliste haben Vorrang.
+
+„Try it out“ geht unabhaengig vom `servers`-Eintrag der Datei immer an
+`BASE_PATH/api` desselben Viewers, Schreibaufrufe tragen den CSRF-Token; es
+gelten Positivliste und Rollenpruefung der GUI (O-44). Nicht freigegebene
+Endpunkte liefern deshalb `403`, auch wenn die Dokumentation sie beschreibt.
+
+Swagger UI aktualisieren: `npm pack swagger-ui-dist@<Version>`, daraus
+`swagger-ui-bundle.js` und `swagger-ui.css` unveraendert nach
+`internal/viewer/web/static/` kopieren und Versionsangabe sowie Lizenztexte
+(`LICENSE`, `NOTICE`, `swagger-ui-bundle.js.LICENSE.txt`) in
+`SWAGGER-UI-LICENSE.txt` erneuern.
+
+Automatisierte Pruefungen: Handler-Tests fuer Sprachen, Admin-Rollen, Root-
+und Unterpfad, CSP ohne fremde Herkunft, lokale Swagger-Dateien, den
+geschuetzten OpenAPI-Abruf und den Gleichstand der OpenAPI-Kopie;
+`test/viewer/logs.test.js` fuer Laden, Reihenfolge, Marker (auch
+Gross-/Kleinschreibung), lokales Filtern, Leeren und den optionalen Timer;
+`test/viewer/swagger.test.js` fuer den Abruf der OpenAPI-Datei, das Laden des
+Bundles aus `BASE_PATH/static` und die Umleitung von „Try it out“ mit CSRF.
+Im Browser geprueft (Chrome, 2026-12-10): Swagger UI laedt unter der strikten
+CSP ohne Konsolenfehler und ohne fremde Anfragen, auch nach Navigation aus
+einer anderen Seite; GET und POST ueber „Try it out“ gehen durch den Viewer.
+Offen sind die visuelle Pruefung durch den Product Owner (hell und dunkel)
+und die Bedienung gegen ein echtes Backend.
 
 ## Betrieb
 

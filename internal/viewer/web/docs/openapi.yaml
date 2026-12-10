@@ -3,7 +3,7 @@ info:
   title: Smart Irrigation Service API
   description: |
     REST API des Smart Irrigation Service mit Loxone-Integration, MQTT-Support und Wettersteuerung.
-
+    
     ## Funktionen
     - 🌿 Bewässerungszonen-Steuerung
     - 🔄 Sequenzen und Zeitpläne
@@ -12,7 +12,7 @@ info:
     - ❄️ Wintersperre
     - 📊 Historische Daten und Logs
     - 🔧 System-Konfiguration
-
+    
     ## Authentifizierung
     Aktuell keine Authentifizierung erforderlich (nur lokales Netzwerk).
   version: 2.0.0
