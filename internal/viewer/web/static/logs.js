@@ -71,34 +71,36 @@
 			pending = true;
 			showStatus(labels.labelLoading);
 			try {
-				let response;
 				try {
-					response = await fetch(`${labels.base}/api/logs?lines=${encodeURIComponent(lines.value)}`, {
+					const response = await fetch(`${labels.base}/api/logs?lines=${encodeURIComponent(lines.value)}`, {
 						credentials: "same-origin",
 						cache: "no-store",
 					});
+					if (response.status === 401) {
+						const target = encodeURIComponent(`${window.location.pathname.replace(labels.base, "")}${window.location.search}`);
+						window.location.assign(`${labels.base}/auth/login?return=${target}`);
+						return;
+					}
+					if (!response.ok) {
+						showStatus(`${labels.labelLoadFailed} (${response.status})`, true);
+						return;
+					}
+					let data;
+					try {
+						data = await response.json();
+					} catch {
+						showStatus(labels.labelLoadFailed, true);
+						return;
+					}
+					if (data?.success !== true || !Array.isArray(data.logs) || !data.logs.every(line => typeof line === "string")) {
+						showStatus(labels.labelLoadFailed, true);
+						return;
+					}
+					allLogs = data.logs;
+					renderFiltered();
 				} catch {
-					throw new Error(labels.labelConnectionFailed);
+					showStatus(labels.labelConnectionFailed, true);
 				}
-				if (response.status === 401) {
-					const target = encodeURIComponent(`${window.location.pathname.replace(labels.base, "")}${window.location.search}`);
-					window.location.assign(`${labels.base}/auth/login?return=${target}`);
-					return;
-				}
-				if (!response.ok) throw new Error(`${labels.labelLoadFailed} (${response.status})`);
-				let data;
-				try {
-					data = await response.json();
-				} catch {
-					throw new Error(labels.labelLoadFailed);
-				}
-				if (data?.success !== true || !Array.isArray(data.logs) || !data.logs.every(line => typeof line === "string")) {
-					throw new Error(labels.labelLoadFailed);
-				}
-				allLogs = data.logs;
-				renderFiltered();
-			} catch (error) {
-				showStatus(error.message || labels.labelLoadFailed, true);
 			} finally {
 				pending = false;
 			}
