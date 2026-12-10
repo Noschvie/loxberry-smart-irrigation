@@ -431,7 +431,7 @@ Product Owner sowie die Gesamtabnahme (Schritt 11).
 
 Schritt 8 des Implementierungsplans (#58). Festlegungen O-43 bis O-45 in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
-(vorgeschlagen, Bestaetigung durch den Product Owner ausstehend).
+(vom Product Owner bestaetigt 2026-12-10).
 
 Systemlogs (`BASE_PATH/logs`, nur Admins) laden `GET /api/logs?lines=N` mit
 50, 100, 200 oder 500 Zeilen (Vorgabe 100). Die Suche filtert lokal und ohne

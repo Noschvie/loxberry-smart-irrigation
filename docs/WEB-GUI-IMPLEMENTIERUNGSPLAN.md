@@ -371,8 +371,8 @@ Hilfe auf Deutsch und Englisch mit den Vertraegen des Go-Backends. Swagger UI
 liegt im Viewer (keine fremde Herkunft, normale CSP) und ist wie die
 OpenAPI-Datei nur fuer Admins erreichbar; „Try it out“ laeuft unter
 `BASE_PATH/api` mit CSRF-Token und Positivliste. Festlegungen O-43 bis O-45
-(Swagger lokal, Try it out, OpenAPI-Kopie und Hilfe) vorgeschlagen,
-Bestaetigung durch den Product Owner ausstehend. Automatisiert geprueft:
+(Swagger lokal, Try it out, OpenAPI-Kopie und Hilfe) vom Product Owner
+bestaetigt (2026-12-10). Automatisiert geprueft:
 Handler-, Rollen-, Sprach-, Root-/Unterpfad-, CSP- und Browser-Tests
 (`test/viewer/logs.test.js`, `test/viewer/swagger.test.js`). Offen: visuelle
 Pruefung und Bedienung gegen ein echtes Backend durch den Product Owner.
