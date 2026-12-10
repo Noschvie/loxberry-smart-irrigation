@@ -109,7 +109,7 @@ test("logs load in order, classify markers, filter locally, and clear only the v
 		"INFO started",
 		"WARN ERROR has error precedence",
 		"✅ ready",
-		"<img src=x>",
+		'<img alt="log">',
 	];
 	const ui = harness(logs);
 	await new Promise(resolve => setImmediate(resolve));
