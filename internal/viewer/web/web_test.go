@@ -5,11 +5,15 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -256,6 +260,74 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 	}
 }
 
+func TestLogsHelpAndAPIDocumentation(t *testing.T) {
+	for _, base := range basePaths {
+		h := newHandler(base, fixed{admin})
+		for _, tc := range []struct {
+			path, language string
+			want           []string
+		}{
+			{"/logs", "de", []string{"data-log-list", "Alle 5 Sekunden", "Die Suche durchsucht nur die geladenen Zeilen"}},
+			{"/logs", "en", []string{"data-log-list", "Every 5 seconds", "Search only covers the loaded lines"}},
+			{"/help", "de", []string{"Loxone-Einrichtung", "/dev/sps/io/", "MQTT-Einrichtung", "/moisture/zone/", "Port 8030", "Fehlerbehebung", "/api-docs"}},
+			{"/help", "en", []string{"Loxone setup", "/dev/sps/io/", "MQTT setup", "/moisture/zone/", "port 8030", "Troubleshooting", "/api-docs"}},
+			{"/api-docs", "de", []string{"swagger-document", "OpenAPI-Datei", "tatsächlich implementierten Backend-Routen"}},
+			{"/api-docs", "en", []string{"swagger-document", "OpenAPI file", "implemented backend routes"}},
+		} {
+			res := get(t, h, base+tc.path, "Accept-Language", tc.language)
+			if res.code != http.StatusOK {
+				t.Fatalf("%s (%s): %d", tc.path, tc.language, res.code)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(res.body, want) {
+					t.Errorf("%s (%s): missing %q", tc.path, tc.language, want)
+				}
+			}
+			if tc.path == "/api-docs" && !strings.Contains(res.body, `body hx-boost="false"`) {
+				t.Errorf("%s (%s) must be a full navigation to keep the scoped CSP", tc.path, tc.language)
+			}
+			if strings.Contains(res.body, "page.placeholder") {
+				t.Errorf("%s (%s) still renders the placeholder", tc.path, tc.language)
+			}
+		}
+
+		res := get(t, h, base+"/docs/swagger-ui.html")
+		if res.code != http.StatusOK || !strings.Contains(res.body, "swagger-document") {
+			t.Errorf("%s/docs/swagger-ui.html: %d", base, res.code)
+		}
+		// Swagger UI runs from the viewer's own files under the CSP of
+		// every other page (O-43): no external origin, no inline code.
+		if csp := res.header.Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self';") ||
+			!strings.Contains(csp, "style-src 'self';") || strings.Contains(csp, "http") || strings.Contains(csp, "unsafe") {
+			t.Errorf("%s/docs/swagger-ui.html: CSP %q", base, csp)
+		}
+		for _, asset := range []string{base + "/static/swagger-ui-bundle.js?v=", base + "/static/swagger-ui.css?v="} {
+			if !strings.Contains(res.body, asset) {
+				t.Errorf("%s/docs/swagger-ui.html: missing local asset %s", base, asset)
+			}
+		}
+		if strings.Contains(res.body, "unpkg.com") {
+			t.Errorf("%s/docs/swagger-ui.html refers to an external origin", base)
+		}
+		res = get(t, h, base+"/docs/openapi.yaml")
+		if res.code != http.StatusOK || !strings.HasPrefix(res.body, "openapi: 3.0.3") ||
+			res.header.Get("Content-Type") != "application/yaml; charset=utf-8" {
+			t.Errorf("%s/docs/openapi.yaml: %d %q", base, res.code, res.header.Get("Content-Type"))
+		}
+
+		userHandler := newHandler(base, fixed{user})
+		if help := get(t, userHandler, base+"/help"); !strings.Contains(help.body, "nur für Administratoren") ||
+			strings.Contains(help.body, `href="`+base+`/api-docs"`) {
+			t.Errorf("%s/help exposes administrator-only API documentation", base)
+		}
+		for _, path := range []string{"/api-docs", "/docs/swagger-ui.html", "/docs/openapi.yaml"} {
+			if res := get(t, userHandler, base+path); res.code != http.StatusForbidden {
+				t.Errorf("%s as irrigation-users: %d, want 403", path, res.code)
+			}
+		}
+	}
+}
+
 // duplicateAttribute returns an attribute that a start tag sets twice; the
 // browser keeps only the first.
 func duplicateAttribute(body string) string {
@@ -282,7 +354,7 @@ func TestUserRole(t *testing.T) {
 		if res.code != http.StatusOK {
 			t.Fatalf("dashboard: %d", res.code)
 		}
-		for _, hidden := range []string{"Einstellungen", "/setup", "/logs", "/api-docs"} {
+		for _, hidden := range []string{"Einstellungen", `href="/setup"`, `href="/logs"`, `href="/api-docs"`} {
 			if strings.Contains(res.body, hidden) {
 				t.Errorf("dashboard of irrigation-users shows %s", hidden)
 			}
@@ -443,7 +515,7 @@ func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, auth.Pending{})
-		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "confirm-dialog.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+		for _, file := range []string{"app.css", "app.js", "dashboard.js", "planning.js", "setup.js", "schedule-time.js", "confirm-dialog.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt", "logs.js", "swagger.js", "swagger-ui-bundle.js", "swagger-ui.css", "SWAGGER-UI-LICENSE.txt"} {
 			res := get(t, h, base+"/static/"+file+"?v=1")
 			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
 				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))
@@ -475,5 +547,25 @@ func TestAssetVersion(t *testing.T) {
 	}
 	if v := assetVersion("dev", start); v == "dev" || v == "" {
 		t.Errorf("development build: %q", v)
+	}
+}
+
+// TestOpenAPIDocumentMatchesBackend keeps the viewer's copy of the OpenAPI
+// document equal to the one the backend serves under /docs (webfrontend),
+// as long as both exist: the content is taken over unchanged (6.3, O-45).
+func TestOpenAPIDocumentMatchesBackend(t *testing.T) {
+	backend, err := os.ReadFile("../../../webfrontend/docs/openapi.yaml")
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("webfrontend/docs/openapi.yaml removed")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := apiDocsFiles.ReadFile("docs/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(backend, viewer) {
+		t.Error("internal/viewer/web/docs/openapi.yaml differs from webfrontend/docs/openapi.yaml; copy it over")
 	}
 }

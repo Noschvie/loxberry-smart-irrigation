@@ -34,6 +34,9 @@ import (
 //go:embed static/*
 var staticFiles embed.FS
 
+//go:embed docs/openapi.yaml
+var apiDocsFiles embed.FS
+
 // languageCookieAge keeps the language choice for a year.
 const languageCookieAge = 365 * 24 * time.Hour
 
@@ -105,6 +108,8 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /language", h.language)
 	mux.Handle("/api", h.apiAccess(h.apiProxy))
 	mux.Handle("/api/", h.apiAccess(h.apiProxy))
+	mux.Handle("GET /docs/swagger-ui.html", h.requireAccess(h.adminDocs(http.HandlerFunc(h.swaggerDocs))))
+	mux.Handle("GET /docs/openapi.yaml", h.requireAccess(h.adminDocs(http.HandlerFunc(h.openAPIDocument))))
 	mux.Handle("GET /dashboard/weather-config", h.jsonAccess(h.dashboardWeatherConfig))
 	mux.HandleFunc("GET /ws", h.websocketProxy)
 	if h.SignIn != nil {
@@ -194,8 +199,47 @@ func (h *handler) view(p Page) http.HandlerFunc {
 		case "setup":
 			h.render(w, r, http.StatusOK, SetupPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
+		case "logs":
+			h.render(w, r, http.StatusOK, LogsPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
+		case "help":
+			h.render(w, r, http.StatusOK, HelpPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
+		case "apidocs":
+			h.render(w, r, http.StatusOK, APIDocsPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
 		}
 		h.render(w, r, http.StatusOK, PlaceholderPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p))
+	}
+}
+
+func (h *handler) adminDocs(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := identityFrom(r.Context())
+		if id == nil || !id.IsAdmin() {
+			h.renderError(w, r, http.StatusForbidden, "error.forbidden", id)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *handler) swaggerDocs(w http.ResponseWriter, r *http.Request) {
+	p := Page{Key: "apidocs", Path: "/api-docs", Group: "help", AdminOnly: true, Step: 8}
+	h.render(w, r, http.StatusOK, APIDocsPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, identityFrom(r.Context()))))
+}
+
+func (h *handler) openAPIDocument(w http.ResponseWriter, r *http.Request) {
+	document, err := apiDocsFiles.ReadFile("docs/openapi.yaml")
+	if err != nil {
+		h.Logger.Error("reading OpenAPI document failed", "error", err)
+		http.Error(w, "API documentation unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := w.Write(document); err != nil {
+		h.Logger.Error("writing OpenAPI document failed", "error", err)
 	}
 }
 

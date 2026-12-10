@@ -96,7 +96,7 @@
 	/* Control heights; 44 px below 75rem (T-1), see "Shell" */
 	--ctl: 34px;
 	--ctl-sm: 32px;
-	font-family: var(--font-sans);
+	font-family: var(--font-sans), sans-serif;
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 }
@@ -148,7 +148,7 @@ button { font: inherit; }
    A sticky header with the top bar, <main>, the status bar fixed to the
    bottom. Below 45rem the pages move into a second header row that scrolls
    sideways (S-6). */
-.app-shell { min-height: 100vh; min-height: 100dvh; }
+.app-shell { min-height: 100dvh; }
 
 .sr-only {
 	position: absolute;
@@ -274,9 +274,9 @@ summary.um-badge, summary.um-plain { padding-left: 8px; }
 }
 .um-who { margin-bottom: 6px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); }
 .um-name { font-size: var(--fs-ui); font-weight: 600; }
-.um-role { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-small); }
+.um-role { color: var(--muted); font-family: var(--font-mono), monospace; font-size: var(--fs-small); }
 .um-text { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-body); }
-.um-text code { color: var(--ink); font-family: var(--font-mono); }
+.um-text code { color: var(--ink); font-family: var(--font-mono), monospace; }
 .um-theme { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: var(--fs-ui); }
 .um-note { margin: 0; padding: 0 10px 6px; color: var(--subtle); font-size: var(--fs-badge); text-align: right; }
 .um-note[hidden] { display: none; }
@@ -452,7 +452,6 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .field input[aria-invalid="true"] { border-color: var(--bad); }
 .dialog {
 	width: min(32rem, calc(100vw - 2 * var(--page-pad)));
-	max-height: min(80vh, 42rem);
 	max-height: min(80dvh, 42rem);
 	padding: 0;
 	overflow: auto;
@@ -541,6 +540,51 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .hourly-table tbody th { font-weight: 500; }
 .hourly-table tbody tr:last-child th, .hourly-table tbody tr:last-child td { border-bottom: 0; }
 .rain-detail .field-hint { margin: 0; }
+
+.logs-page { display: grid; gap: var(--space-3); }
+.logs-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.logs-toolbar label { display: grid; gap: var(--space-1); color: var(--muted); font-size: var(--fs-meta); }
+.logs-toolbar input:not([type="checkbox"]), .logs-toolbar select {
+	min-height: var(--ctl);
+	padding: 0 var(--space-2);
+	border: 1px solid var(--control-border);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	color: var(--ink);
+	font: 400 var(--fs-body) / var(--lh-body) var(--font-sans), sans-serif;
+}
+.logs-filter { flex: 1 1 220px; }
+.logs-auto { display: flex !important; min-height: var(--ctl); align-items: center; gap: var(--space-2) !important; }
+.logs-auto input { width: 18px; height: 18px; accent-color: var(--accent); }
+.logs-feedback { margin: 0; color: var(--muted); }
+.logs-feedback.is-error { color: var(--bad); }
+.logs-list {
+	max-height: min(65dvh, 720px);
+	overflow: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+	background: var(--surface-soft);
+}
+.log-line {
+	padding: 5px var(--space-3);
+	border-bottom: 1px solid var(--line);
+	color: var(--ink);
+	font: 400 var(--fs-meta) / 1.5 var(--font-mono), monospace;
+	overflow-wrap: anywhere;
+}
+.log-line:last-child { border-bottom: 0; }
+.log-error { background: var(--bad-soft); color: var(--bad); }
+.log-warning { background: var(--warning-soft); color: var(--warning); }
+.log-success { background: var(--good-soft); color: var(--good); }
+.log-info { color: var(--muted); }
+.logs-empty { margin: 0; padding: var(--space-4); color: var(--muted); }
+.help-page { display: grid; gap: var(--space-3); }
+.help-page .panel h2 { margin: 0 0 var(--space-2); font-size: var(--fs-h2-lg); }
+.help-page .panel p { margin: 0 0 var(--space-2); }
+.help-page > p { margin: 0; }
+.help-topics { margin: 0 0 var(--space-2); padding-left: var(--space-4); font-family: var(--font-mono), monospace; font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.swagger-document { min-height: 60vh; padding: var(--space-3); border-radius: var(--radius); background: var(--surface); }
+.swagger-error { padding: var(--space-3); border-radius: var(--radius-control); background: var(--bad-soft); color: var(--bad); }
 .dialog-confirm { margin-top: var(--space-3); }
 
 .notice {
@@ -572,7 +616,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	color: var(--muted);
 	font-size: var(--fs-small);
 }
-.status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono); white-space: nowrap; }
+.status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono), monospace; white-space: nowrap; }
 .app-shell:has(> .status-bar) .page-body { padding-bottom: calc(var(--sb-h) + 24px); }
 
 @media (max-width: 44.99rem) {

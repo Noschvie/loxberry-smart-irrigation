@@ -9,11 +9,12 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 ## Stand
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
-Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
+Sitzungen und Rollen), Schritt 4 (geschuetzte REST- und
 WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
 Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53),
-Schritt 6 (Dashboard und Wetter, #55) und Schritt 7 (Planung und
-Administration, #57) bis auf die visuelle Pruefung durch den Product Owner:
+Schritt 6 (Dashboard und Wetter, #55), Schritt 7 (Planung und
+Administration, #57) und Schritt 8 (Logs, Hilfe und API-Dokumentation, #58)
+bis auf die visuelle Pruefung durch den Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -65,16 +66,18 @@ Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
 stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
 [Dashboard und Wetter](#dashboard-und-wetter). Planung und Administration
 sind unter `BASE_PATH/sequences`, `BASE_PATH/schedules` und `BASE_PATH/setup`
-umgesetzt ([Planung und Administration](#planung-und-administration)). Logs, Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das
-Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht unter
-`BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
-noch aus.
+umgesetzt ([Planung und Administration](#planung-und-administration)). Logs,
+Hilfe und API-Dokumentation sind unter
+[Logs, Hilfe und API-Dokumentation](#logs-hilfe-und-api-dokumentation)
+umgesetzt. Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
+unter `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad
+steht noch aus.
 
-Noch nicht enthalten: Fachansichten aus Schritt 8. Schritt 10 (Images und
-Deployment) ist umgesetzt; der Nachweis der LAN-Begrenzung und der Betrieb
-hinter dem HTTPS-Proxy erfolgen in der eigenen Umgebung (Checkliste unter
+Schritt 10 (Images und Deployment) ist umgesetzt; der Nachweis der
+LAN-Begrenzung und der Betrieb hinter dem HTTPS-Proxy erfolgen in der eigenen
+Umgebung (Checkliste unter
 [Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
-Vorabstand: Logs und Hilfe sind noch Platzhalter.
+Vorabstand.
 
 ## Umgebungsvariablen
 
@@ -423,6 +426,62 @@ doppelte Attribute; Node-Tests fuer die Anfragevertraege A07 bis A18
 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`). Offen sind
 die visuelle Pruefung und die Bedienung gegen ein echtes Backend durch den
 Product Owner sowie die Gesamtabnahme (Schritt 11).
+
+## Logs, Hilfe und API-Dokumentation
+
+Schritt 8 des Implementierungsplans (#58). Festlegungen O-43 bis O-45 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
+(vom Product Owner bestaetigt 2026-12-10).
+
+Systemlogs (`BASE_PATH/logs`, nur Admins) laden `GET /api/logs?lines=N` mit
+50, 100, 200 oder 500 Zeilen (Vorgabe 100). Die Suche filtert lokal und ohne
+Backend-Aufruf nur den geladenen Ausschnitt; Auto-Refresh ist anfangs aus und
+laedt bei Aktivierung alle fuenf Sekunden, beim Verlassen der Seite endet der
+Timer. „Ansicht leeren“ veraendert weder Backend-Logs noch den lokalen Cache;
+erneutes Filtern oder Aktualisieren zeigt die Zeilen wieder. Die Zeilen
+bleiben in Backend-Reihenfolge, werden als Text gerendert (kein HTML) und wie
+im Bestand gross-/kleinschreibungsgenau nach den Markern aus Spezifikation
+6.2 klassifiziert. Nach Sitzungsende (`401`) fuehrt die Seite zur Anmeldung.
+
+Die Hilfe (`BASE_PATH/help`, beide Rollen) deckt Funktionsuebersicht, Loxone,
+MQTT, API-Nutzung, Automatik und Fehlerbehebung auf Deutsch und Englisch ab
+und beschreibt die Vertraege des Go-Backends (Loxone-Schaltbefehl, MQTT-Topics
+unter dem Basis-Topic, Zugriff ueber `BASE_PATH/api` mit Positivliste, Port
+8030 nur im LAN). Den Link zur API-Dokumentation sehen nur Admins.
+
+Swagger UI (`BASE_PATH/api-docs`, alternativ `BASE_PATH/docs/swagger-ui.html`)
+und die OpenAPI-Datei (`BASE_PATH/docs/openapi.yaml`) sind Admins
+vorbehalten (`403` sonst). Swagger UI 5.36.0 liegt im Viewer
+(`static/swagger-ui-bundle.js`, `static/swagger-ui.css`, Lizenz
+`static/SWAGGER-UI-LICENSE.txt`); es wird nichts von fremden Servern geladen
+und die normale CSP (`'self'`) gilt auch hier (O-43). Die OpenAPI-Datei ist
+eine unveraenderte Kopie von `webfrontend/docs/openapi.yaml`; ein Test haelt
+beide gleich (O-45). Ihre Beispiele koennen veraltet sein, die tatsaechlichen
+Backend-Routen und die Viewer-Positivliste haben Vorrang.
+
+„Try it out“ geht unabhaengig vom `servers`-Eintrag der Datei immer an
+`BASE_PATH/api` desselben Viewers, Schreibaufrufe tragen den CSRF-Token; es
+gelten Positivliste und Rollenpruefung der GUI (O-44). Nicht freigegebene
+Endpunkte liefern deshalb `403`, auch wenn die Dokumentation sie beschreibt.
+
+Swagger UI aktualisieren: `npm pack swagger-ui-dist@<Version>`, daraus
+`swagger-ui-bundle.js` und `swagger-ui.css` unveraendert nach
+`internal/viewer/web/static/` kopieren und Versionsangabe sowie Lizenztexte
+(`LICENSE`, `NOTICE`, `swagger-ui-bundle.js.LICENSE.txt`) in
+`SWAGGER-UI-LICENSE.txt` erneuern.
+
+Automatisierte Pruefungen: Handler-Tests fuer Sprachen, Admin-Rollen, Root-
+und Unterpfad, CSP ohne fremde Herkunft, lokale Swagger-Dateien, den
+geschuetzten OpenAPI-Abruf und den Gleichstand der OpenAPI-Kopie;
+`test/viewer/logs.test.js` fuer Laden, Reihenfolge, Marker (auch
+Gross-/Kleinschreibung), lokales Filtern, Leeren und den optionalen Timer;
+`test/viewer/swagger.test.js` fuer den Abruf der OpenAPI-Datei, das Laden des
+Bundles aus `BASE_PATH/static` und die Umleitung von „Try it out“ mit CSRF.
+Im Browser geprueft (Chrome, 2026-12-10): Swagger UI laedt unter der strikten
+CSP ohne Konsolenfehler und ohne fremde Anfragen, auch nach Navigation aus
+einer anderen Seite; GET und POST ueber „Try it out“ gehen durch den Viewer.
+Offen sind die visuelle Pruefung durch den Product Owner (hell und dunkel)
+und die Bedienung gegen ein echtes Backend.
 
 ## Betrieb
 
