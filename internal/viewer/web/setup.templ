@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+templ SetupPage(meta PageMeta) {
+	@Layout(meta) {
+		<div class="page-heading"><div><h1>{ meta.Title }</h1></div></div>
+		<div class="dashboard setup-page"
+			data-base={ basePathFrom(ctx) }
+			data-csrf={ meta.Identity.CSRFToken }
+			data-locale={ string(meta.Lang) }
+			data-error={ i18n.Text(ctx, "setup.error") }
+			data-loading={ i18n.Text(ctx, "setup.loading") }
+			data-save={ i18n.Text(ctx, "setup.save") }
+			data-test={ i18n.Text(ctx, "setup.test") }
+			data-edit={ i18n.Text(ctx, "setup.edit") }
+			data-delete={ i18n.Text(ctx, "setup.delete") }
+			data-cancel={ i18n.Text(ctx, "setup.cancel") }
+			data-confirm={ i18n.Text(ctx, "setup.confirm") }
+			data-name={ i18n.Text(ctx, "planning.name") }
+			data-zone={ i18n.Text(ctx, "planning.zone") }
+			data-duration={ i18n.Text(ctx, "planning.duration") }
+			data-minutes={ i18n.Text(ctx, "planning.minutes") }
+			data-enabled={ i18n.Text(ctx, "planning.enabled") }
+			data-disabled={ i18n.Text(ctx, "planning.disabled") }
+			data-provider={ i18n.Text(ctx, "setup.provider") }
+			data-api-key={ i18n.Text(ctx, "setup.api_key") }
+			data-api-key-hint={ i18n.Text(ctx, "setup.api_key_hint") }
+			data-latitude={ i18n.Text(ctx, "setup.latitude") }
+			data-longitude={ i18n.Text(ctx, "setup.longitude") }
+			data-threshold={ i18n.Text(ctx, "setup.threshold") }
+			data-forecast-days={ i18n.Text(ctx, "setup.forecast_days") }
+			data-min-temperature={ i18n.Text(ctx, "setup.min_temperature") }
+			data-weather-test={ i18n.Text(ctx, "setup.weather_test") }
+			data-connection-test={ i18n.Text(ctx, "setup.connection_test") }
+			data-host={ i18n.Text(ctx, "setup.host") }
+			data-not-configured={ i18n.Text(ctx, "setup.not_configured") }
+			data-zone-name={ i18n.Text(ctx, "setup.zone_name") }
+			data-default-duration={ i18n.Text(ctx, "setup.default_duration") }
+			data-add-zone={ i18n.Text(ctx, "setup.add_zone") }
+			data-create-zone={ i18n.Text(ctx, "setup.create_zone") }
+			data-control-method={ i18n.Text(ctx, "setup.control_method") }
+			data-loxone-output={ i18n.Text(ctx, "setup.loxone_output") }
+			data-position={ i18n.Text(ctx, "setup.position") }
+			data-winter={ i18n.Text(ctx, "setup.winter") }
+			data-winter-note={ i18n.Text(ctx, "setup.winter_note") }
+			data-seasonal={ i18n.Text(ctx, "setup.seasonal") }
+			data-seasonal-note={ i18n.Text(ctx, "setup.seasonal_note") }
+			data-months={ i18n.Text(ctx, "setup.months") }
+			data-daily={ i18n.Text(ctx, "setup.daily") }
+			data-time={ i18n.Text(ctx, "setup.time") }
+			data-mode={ i18n.Text(ctx, "setup.mode") }
+			data-zones-mode={ i18n.Text(ctx, "setup.zones_mode") }
+			data-sequence-mode={ i18n.Text(ctx, "setup.sequence_mode") }
+			data-sequence={ i18n.Text(ctx, "planning.sequence") }
+			data-mqtt={ i18n.Text(ctx, "setup.mqtt") }
+			data-base-topic={ i18n.Text(ctx, "setup.base_topic") }
+			data-mqtt-status={ i18n.Text(ctx, "setup.mqtt_status") }
+			data-connected={ i18n.Text(ctx, "setup.connected") }
+			data-disconnected={ i18n.Text(ctx, "setup.disconnected") }
+			data-moisture={ i18n.Text(ctx, "setup.moisture") }
+			data-moisture-hint={ i18n.Text(ctx, "setup.moisture_hint") }
+			data-stale={ i18n.Text(ctx, "setup.stale") }
+			data-threshold-moisture={ i18n.Text(ctx, "setup.moisture_threshold") }
+			data-optimal-moisture={ i18n.Text(ctx, "setup.moisture_optimal") }
+			data-auto-water={ i18n.Text(ctx, "setup.auto_water") }
+			data-no-sensor={ i18n.Text(ctx, "setup.no_sensor") }
+			data-export={ i18n.Text(ctx, "setup.export") }
+			data-export-note={ i18n.Text(ctx, "setup.export_note") }
+			data-create-export={ i18n.Text(ctx, "setup.create_export") }
+			data-save-ok={ i18n.Text(ctx, "setup.save_ok") }
+			data-weather-ok={ i18n.Text(ctx, "setup.weather_ok") }
+			data-weather-required={ i18n.Text(ctx, "setup.weather_required") }
+			data-delete-confirm={ i18n.Text(ctx, "setup.delete_confirm") }
+			data-add-success={ i18n.Text(ctx, "setup.add_success") }
+			data-month-1={ i18n.Text(ctx, "setup.month.1") }
+			data-month-2={ i18n.Text(ctx, "setup.month.2") }
+			data-month-3={ i18n.Text(ctx, "setup.month.3") }
+			data-month-4={ i18n.Text(ctx, "setup.month.4") }
+			data-month-5={ i18n.Text(ctx, "setup.month.5") }
+			data-month-6={ i18n.Text(ctx, "setup.month.6") }
+			data-month-7={ i18n.Text(ctx, "setup.month.7") }
+			data-month-8={ i18n.Text(ctx, "setup.month.8") }
+			data-month-9={ i18n.Text(ctx, "setup.month.9") }
+			data-month-10={ i18n.Text(ctx, "setup.month.10") }
+			data-month-11={ i18n.Text(ctx, "setup.month.11") }
+			data-month-12={ i18n.Text(ctx, "setup.month.12") }
+			data-no-zones={ i18n.Text(ctx, "planning.no_zones") }
+			data-duration-invalid={ i18n.Text(ctx, "setup.duration_invalid") }
+			data-delete-title={ i18n.Text(ctx, "setup.delete_title") }
+			data-delete-note={ i18n.Text(ctx, "setup.delete_note") }
+			data-zone-name-required={ i18n.Text(ctx, "setup.zone_name_required") }
+			data-sequence-required={ i18n.Text(ctx, "setup.sequence_required") }
+			data-not-reported={ i18n.Text(ctx, "setup.not_reported") }
+			data-moisture-invalid={ i18n.Text(ctx, "setup.moisture_invalid") }
+			data-connection-ok={ i18n.Text(ctx, "setup.connection_ok") }
+			data-export-saved={ i18n.Text(ctx, "setup.export_saved") }
+		>
+			<div class="dashboard-feedback" role="status" aria-live="polite" data-feedback hidden></div>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.weather_title") }</h2>
+				<p class="field-hint">{ i18n.Text(ctx, "setup.weather_hint") }</p>
+				<form data-weather-form class="setup-grid"></form>
+				<div class="button-row">
+					<button class="button button-secondary" type="button" data-weather-test>{ i18n.Text(ctx, "setup.weather_test") }</button>
+					<button class="button button-primary" type="button" data-weather-save>{ i18n.Text(ctx, "setup.save") }</button>
+				</div>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.loxone_title") }</h2>
+				<p data-loxone-host>{ i18n.Text(ctx, "setup.loading") }</p>
+				<button class="button button-secondary" type="button" data-loxone-test>{ i18n.Text(ctx, "setup.connection_test") }</button>
+			</section>
+			<section class="panel">
+				<div class="section-heading">
+					<div><h2>{ i18n.Text(ctx, "setup.zones_title") }</h2></div>
+					<button class="button button-primary" type="button" data-add-zone>{ i18n.Text(ctx, "setup.add_zone") }</button>
+				</div>
+				<form data-zone-create class="setup-grid" hidden></form>
+				<div data-zones aria-busy="true"><p class="dashboard-empty">{ i18n.Text(ctx, "setup.loading") }</p></div>
+				<button class="button button-primary" type="button" data-zone-names-save>{ i18n.Text(ctx, "setup.save") }</button>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.winter") }</h2>
+				<p class="field-hint">{ i18n.Text(ctx, "setup.winter_note") }</p>
+				<label class="setup-check"><input type="checkbox" data-winter> { i18n.Text(ctx, "setup.winter") }</label>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.seasonal") }</h2>
+				<p class="field-hint">{ i18n.Text(ctx, "setup.seasonal_note") }</p>
+				<form data-seasonal-form class="setup-grid"></form>
+				<button class="button button-primary" type="button" data-seasonal-save>{ i18n.Text(ctx, "setup.save") }</button>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.daily") }</h2>
+				<form data-daily-form class="setup-grid"></form>
+				<button class="button button-primary" type="button" data-daily-save>{ i18n.Text(ctx, "setup.save") }</button>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.mqtt") }</h2>
+				<p data-mqtt-status>{ i18n.Text(ctx, "setup.loading") }</p>
+				<form data-mqtt-form class="setup-grid"></form>
+				<button class="button button-primary" type="button" data-mqtt-save>{ i18n.Text(ctx, "setup.save") }</button>
+				<div data-moisture-zones></div>
+			</section>
+			<section class="panel">
+				<h2>{ i18n.Text(ctx, "setup.export") }</h2>
+				<p class="field-hint">{ i18n.Text(ctx, "setup.export_note") }</p>
+				<button class="button button-secondary" type="button" data-export>{ i18n.Text(ctx, "setup.create_export") }</button>
+				<p data-export-result role="status"></p>
+			</section>
+			@Dialog(DialogSpec{
+				ID:         "setup-confirm-dialog",
+				Title:      i18n.Text(ctx, "setup.delete_title"),
+				CloseLabel: i18n.Text(ctx, "setup.cancel"),
+			}) {
+				<p data-confirm-message></p>
+				<p class="field-hint" data-confirm-hint hidden></p>
+				<div class="dialog-actions dialog-confirm">
+					@Button(ButtonSpec{
+						Variant: ButtonDanger,
+						Label:   i18n.Text(ctx, "setup.delete"),
+						Attrs:   templ.Attributes{"data-confirm-accept": ""},
+					})
+				</div>
+			}
+		</div>
+		<script src={ assetURL(ctx, meta.AssetVersion, "/static/confirm-dialog.js") } defer></script>
+		<script src={ assetURL(ctx, meta.AssetVersion, "/static/setup.js") } defer></script>
+	}
+}

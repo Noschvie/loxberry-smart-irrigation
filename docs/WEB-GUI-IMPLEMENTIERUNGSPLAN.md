@@ -63,7 +63,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
 | 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
-| 7 | Planung und Administration | 4, 5 |
+| 7 | Planung und Administration (in Arbeit, #57, [VIEWER.md](VIEWER.md#planung-und-administration)) | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
 | 10 | Images, Compose und Deployment (in Arbeit, #56, [VIEWER.md](VIEWER.md#betrieb)) | 2 bis 4; endgueltiger Release nach 6 bis 9 |
@@ -316,15 +316,32 @@ beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
 
 ### 4.7 Planung und Administration
 
-- Sequenzen anzeigen, starten, erstellen, bearbeiten und nach Bestaetigung
-  loeschen; Zeitplaene anzeigen, bearbeiten, aktivieren und deaktivieren.
-- Setup fuer Wetter und Loxone-Test, Zonenverwaltung, Wintersperre,
-  Saisonfaktoren, Daily-Check, MQTT/Sensoren und Datenexport portieren.
-- Vorhandene Payloads und Speichergrenzen beibehalten, insbesondere
-  `days` als JSON-String, numerische Aktivflags und getrennte Speicheraktionen.
-  Admin-Aktionen bleiben fuer `irrigation-users` serverseitig gesperrt.
-- Backend-Grenzen wie unvollstaendige physische Rueckmeldung und den
-  tatsaechlichen Exportumfang nicht als behoben darstellen.
+- Sequenzen mit gespeicherter Schrittfolge, Basislaufzeiten, Erstellen,
+  Bearbeiten, Bestaetigung vor Start und Loeschen umsetzen. Schreibaktionen
+  bleiben serverseitig auf `irrigation-admins` begrenzt; beide GUI-Rollen
+  duerfen Sequenzen starten.
+- Zeitplaene mit Sequenzauswahl, JSON-String-Wochentagen, Aktivierung und
+  berechnetem naechstem Termin umsetzen. Die Zeitzone stammt ausschliesslich
+  aus `GET /api/scheduler/timezones`; bei unbekannter Zeitzone wird kein
+  Termin behauptet.
+- Setup fuer Wettertest und -speicherung, lesenden Loxone-Host samt
+  Verbindungstest, Zonenverwaltung, Wintersperre, saisonale Faktoren,
+  Daily-Check, MQTT-/Feuchtigkeitseinstellungen und Datenexport umsetzen.
+- API-Schreibaktionen mit CSRF, Admin-Positivliste und den jeweils getrennten
+  Backend-Vertraegen ausfuehren. Konfigurationsgeheimnisse nicht in
+  Ansichten oder Browser-Storage spiegeln.
+
+**Stand:** In Arbeit (#57). Sequenzen und Zeitplaene sind unter
+`/sequences` und `/schedules` bedienbar, die Einstellungen unter `/setup`
+umfassen die oben genannten Bereiche ([VIEWER.md](VIEWER.md#planung-und-administration)).
+Bestaetigungen nutzen den Dialog nach O-31; Backend-Fehler werden angezeigt,
+die GUI fuehrt keine eigenen Bewaesserungszyklen aus. Festlegungen O-39 bis
+O-42 (Rollen und Bestaetigungen, Editoren, Speichern im Setup, neue Zonen und
+MQTT) sind vom Product Owner bestaetigt (2026-12-10). Automatisiert geprueft: gerenderte Ansichten in beiden Sprachen, Rollen,
+Root-/Unterpfadbetrieb, Uebersetzungsschluessel und die Anfragevertraege A07
+bis A18 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`, CI-Job
+„Viewer wall panel tests“). Offen: Bedienung gegen ein echtes Backend und
+visuelle Pruefung durch den Product Owner.
 
 **Fertig, wenn:** A07 bis A18 einschliesslich Berechtigungen, Bestaetigungen
 und Backend-Fehlerfaellen erfuellt sind.

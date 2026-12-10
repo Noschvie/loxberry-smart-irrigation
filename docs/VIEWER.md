@@ -11,9 +11,9 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
 Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
 WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53) und
-Schritt 6 (Dashboard und Wetter, #55) bis auf die visuelle Pruefung durch den
-Product Owner:
+Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53),
+Schritt 6 (Dashboard und Wetter, #55) und Schritt 7 (Planung und
+Administration, #57) bis auf die visuelle Pruefung durch den Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -63,17 +63,18 @@ Product Owner:
 Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
 Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
 stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
-[Dashboard und Wetter](#dashboard-und-wetter). Planung, Administration, Logs,
-Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das Wall-Panel ist
-als eigenstaendige, angemeldete und rein lesende Ansicht unter
+[Dashboard und Wetter](#dashboard-und-wetter). Planung und Administration
+sind unter `BASE_PATH/sequences`, `BASE_PATH/schedules` und `BASE_PATH/setup`
+umgesetzt ([Planung und Administration](#planung-und-administration)). Logs, Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das
+Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht unter
 `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
 noch aus.
 
-Noch nicht enthalten: Fachansichten (7 und 8). Schritt 10 (Images und
+Noch nicht enthalten: Fachansichten aus Schritt 8. Schritt 10 (Images und
 Deployment) ist umgesetzt; der Nachweis der LAN-Begrenzung und der Betrieb
 hinter dem HTTPS-Proxy erfolgen in der eigenen Umgebung (Checkliste unter
 [Betrieb](#betrieb)). Bis zur Gesamtabnahme (Schritt 11) ist das Image ein
-Vorabstand: Planung, Administration, Logs und Hilfe sind noch Platzhalter.
+Vorabstand: Logs und Hilfe sind noch Platzhalter.
 
 ## Umgebungsvariablen
 
@@ -379,6 +380,50 @@ Regenvorhersage (`test/viewer/rain-forecast.test.js`). Offen sind die
 visuelle Pruefung auf den Referenzgroessen und in beiden Themes durch den
 Product Owner und die Gesamtabnahme (Schritt 11).
 
+## Planung und Administration
+
+Schritt 7 des Implementierungsplans (#57). Festlegungen O-39 bis O-42 in
+[Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen)
+(vom Product Owner bestaetigt 2026-12-10).
+
+- **Sequenzen** (`BASE_PATH/sequences`, 5.1): Schritte in gespeicherter
+  Reihenfolge mit Zonenname (unbekannte Zone als „Zone {id}“), Schrittanzahl
+  und Summe der Basislaufzeiten. Beide Rollen starten eine Sequenz nach einem
+  Bestaetigungsdialog; die Meldung nennt `run_id` und dass der Start nur
+  angenommen ist. Admins erstellen, bearbeiten und loeschen. Jede Zone kommt
+  hoechstens einmal vor, Laufzeit 1 bis 60 Minuten; die Reihenfolge ist die
+  Ausfuehrungsreihenfolge.
+- **Zeitplaene** (`BASE_PATH/schedules`, 5.2): Uhrzeit, Wochentage,
+  Sequenzname, Summe der Basislaufzeiten und Aktivstatus. Admins erstellen,
+  bearbeiten, aktivieren/deaktivieren (partielles `PUT` mit `enabled` 0/1)
+  und loeschen. `days` geht als JSON-String (`"[1,3,5]"`), der Aktivstatus
+  bleibt beim Bearbeiten erhalten. Der naechste Termin steht nur mit
+  bekannter Zeitzone des Zeitplaners (`GET /api/scheduler/timezones`) da,
+  sonst „Unbekannt“. Zeitplaene werden hier nicht manuell gestartet.
+- **Einstellungen** (`BASE_PATH/setup`, nur Admins, 5.3 bis 5.9):
+  Wetter testen und erst nach erfolgreichem Test derselben Werte speichern;
+  leerer API-Schluessel behaelt den gespeicherten (das Backend liefert ihn
+  nie aus, das Feld wird nie vorbelegt). Loxone-Host nur lesend mit
+  Verbindungstest. Zonennamen mit eigener Schaltflaeche (nur `zones`),
+  Standarddauer sofort per `PUT`, neue Loxone-Zone mit Pflicht-Ausgang,
+  Loeschen nach Bestaetigung. Wintersperre sofort (kein globaler Stopp),
+  zwoelf saisonale Faktoren in Prozent, Daily-Check in beiden Modi,
+  MQTT-Basis-Topic (MQTT wird dabei nicht eingeschaltet), Feuchte-Schwellen
+  und Automatik je Feld, Datenexport mit Serverpfad (kein Download, kein
+  Import).
+
+Alle Schreibaufrufe laufen mit CSRF-Token ueber die Positivliste des Viewers
+(Admin-Pfade serverseitig gesperrt fuer `irrigation-users`); Fehler des
+Backends werden angezeigt, nichts wird automatisch wiederholt. Bestaetigungen
+nutzen den nativen Dialog nach O-31 (`static/confirm-dialog.js`).
+
+**Geprueft:** Handler-Tests fuer beide Sprachen, Rollen (keine
+Erstellen-Schaltflaeche fuer `irrigation-users`), Unterpfad, Dialoge und
+doppelte Attribute; Node-Tests fuer die Anfragevertraege A07 bis A18
+(`test/viewer/planning.test.js`, `test/viewer/setup.test.js`). Offen sind
+die visuelle Pruefung und die Bedienung gegen ein echtes Backend durch den
+Product Owner sowie die Gesamtabnahme (Schritt 11).
+
 ## Betrieb
 
 Schritt 10 des Plans (Images, Compose und Deployment). Festlegungen O-36 bis
@@ -524,7 +569,7 @@ Viewer).
 ```sh
 go generate ./internal/viewer/...   # templ-Dateien neu erzeugen (Ergebnis einchecken)
 go test ./cmd/viewer ./internal/viewer/...
-node --test test/viewer/app.test.js test/viewer/wall-panel.test.js test/viewer/dashboard.test.js test/viewer/rain-forecast.test.js
+node --test test/viewer/*.test.js
 go build -o viewer ./cmd/viewer
 
 IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/home \

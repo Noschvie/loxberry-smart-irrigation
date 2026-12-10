@@ -188,6 +188,12 @@ func (h *handler) view(p Page) http.HandlerFunc {
 		case "rain":
 			h.render(w, r, http.StatusOK, RainForecastPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
+		case "sequences", "schedules":
+			h.render(w, r, http.StatusOK, PlanningPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p.Key))
+			return
+		case "setup":
+			h.render(w, r, http.StatusOK, SetupPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
 		}
 		h.render(w, r, http.StatusOK, PlaceholderPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p))
 	}

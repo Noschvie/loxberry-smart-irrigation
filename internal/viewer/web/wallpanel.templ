@@ -16,6 +16,7 @@ templ WallPanel(meta PageMeta) {
 			<title>{ i18n.Text(ctx, "page.wallpanel") }</title>
 			<link rel="icon" href={ assetURL(ctx, meta.AssetVersion, "/static/favicon.svg") } type="image/svg+xml"/>
 			<link rel="stylesheet" href={ assetURL(ctx, meta.AssetVersion, "/static/wall-panel.css") }/>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/schedule-time.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/wall-panel.js") } defer></script>
 		</head>
 		<body

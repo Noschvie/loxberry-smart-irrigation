@@ -112,6 +112,7 @@ function browser() {
     setInterval: (fn, delay) => { intervals.push({ fn, delay }); },
     setTimeout: () => 1, clearTimeout: () => {}
   };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../../internal/viewer/web/static/schedule-time'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(require.resolve('../../internal/viewer/web/static/wall-panel'), 'utf8'), context);
   return {
     options, assigned, get, requests, pending, intervals, sockets, documentEvents, windowEvents, response,
