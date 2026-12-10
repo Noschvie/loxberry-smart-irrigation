@@ -62,7 +62,7 @@ hat die Irrigation-Spezifikation Vorrang.
 | 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
 | 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
-| 6 | Dashboard und Wetter | 4, 5 |
+| 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
 | 7 | Planung und Administration | 4, 5 |
 | 8 | Logs, Hilfe und API-Dokumentation | 4, 5 |
 | 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
@@ -252,18 +252,18 @@ sind. Die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
 (primaer, sekundaer, kritisch), Statusanzeigen, Karten, beschriftete
 Eingabefelder mit zugeordnetem Hinweis und Fehler sowie modale Dialoge
 (`internal/viewer/web/components.templ`). Eine datenfreie Komponentenvorschau
-auf dem Dashboard-Platzhalter dient als Beispielseite (O-29); sie loest keine
-Backend-Aufrufe aus. Neue Tokens fuer Warnung, Abstaende, Radien und
+auf dem Dashboard-Platzhalter diente als Beispielseite (O-29) und loeste keine
+Backend-Aufrufe aus; sie wurde mit der Umsetzung von Schritt 6 durch das
+Dashboard ersetzt. Neue Tokens fuer Warnung, Abstaende, Radien und
 16-px-Eingaben auf Touch-Geraeten (O-30); Dialoge geben den Fokus an den
 Ausloeser zurueck (O-31). Alle Texte liegen auf Deutsch und Englisch vor.
 
 **Geprueft:** Komponententests (Markup, Beschriftung, `aria-describedby`,
-`aria-invalid`, Dialog ohne Schreibaufruf), Handler-Test der Vorschau fuer
-beide Rollen und Sprachen, CSS-Tests fuer Schriftgroessen nur aus Tokens,
-Kontraste beider Themes nach V06 und Touch-Ziele nach V03 sowie Node-Tests
-fuer Oeffnen und Fokus-Rueckgabe der Dialoge. Offen ist die visuelle Pruefung
-der Beispielseite auf den Referenzgroessen und in beiden Themes durch den
-Product Owner; die Abnahme aller fachlichen Ansichten folgt in Schritt 11.
+`aria-invalid`, Dialog ohne Schreibaufruf), CSS-Tests fuer Schriftgroessen nur
+aus Tokens, Kontraste beider Themes nach V06 und Touch-Ziele nach V03 sowie
+Node-Tests fuer Oeffnen und Fokus-Rueckgabe der Dialoge. Offen ist die
+visuelle Pruefung der Fachansichten auf den Referenzgroessen und in beiden
+Themes durch den Product Owner; die Abnahme folgt in Schritt 11.
 
 **Referenzen:** [App-Shell 11.2](WEB-GUI-SPEZIFIKATION.md#112-app-shell-und-navigation),
 [Responsive Layout 11.3](WEB-GUI-SPEZIFIKATION.md#113-responsive-layout-und-geraete),
@@ -285,6 +285,30 @@ Viewer- und TasmoFleet-Referenzen in Abschnitt 2 dieses Plans.
 
 **Fertig, wenn:** A01 bis A06, A19 und A20 sowie die zugehoerigen Live-,
 Fehler- und Responsive-Kriterien fuer diese Ansichten erfuellt sind.
+
+**Umgesetzt (#55):** Dashboard mit allen gelieferten Zonen, manuellem
+Start/Stopp (genau ein `POST`, CSRF, keine Wiederholung), Kennzeichnung
+unklarer Ventile (`valve_state`, BE-02), Geraetebestaetigung (`confirmed`),
+Wintersperre (`423`) und bestaetigungspflichtigem globalem Stopp mit
+Auswertung von `zones_stopped`, `sequences_stopped`, `unconfirmed_zones` und
+`failed_zones`. Getrennte REST-, WebSocket-, Wetter-, MQTT- und
+Wintersperrenanzeigen; Regelstatus aus `restriction` (BE-12) nur fuer die
+Wetterregeln. Wetteruebersicht mit manuellem Aktualisieren, Regenwarnung
+(`>=`), ein-/ausblendbarer 24-h-Uebersicht und Prognosefenstern aus
+`dailyPeriods` (BE-09) bzw. gekennzeichnetem Rueckfall auf `forecast.daily`.
+Regen-Detail `/rain` mit aktuellen Werten, Stundentabelle, Analyse mit echten
+Uhrzeiten und `503` als fehlende Stundendaten. Der geschuetzte
+Viewer-Endpunkt `BASE_PATH/dashboard/weather-config` gibt beiden Rollen nur
+Regen-Schwellwert und Prognosehorizont aus der Konfiguration frei und
+antwortet bei Fehlern wie die REST-Weiterleitung. Aktualisierung nach 8.2,
+Reconnect nach 5 Sekunden mit REST-Abgleich. Festlegungen O-32 bis O-35
+(Spezifikation 11.7, vom Product Owner bestaetigt).
+
+**Geprueft:** Handler-Tests fuer Ansichten, Rollen, Unterpfad,
+Konfigurationsfilter und JSON-Fehler; Node-Tests fuer Dashboard und
+Regenvorhersage (A01 bis A06, A19, A20, A22, A23, A25 soweit ohne Browser
+pruefbar). Offen sind die visuelle Pruefung auf den Referenzgroessen und in
+beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
 
 **Referenzen:** [Dashboard 4](WEB-GUI-SPEZIFIKATION.md#4-dashboard-und-manuelle-steuerung),
 [Regenvorhersage 6.1](WEB-GUI-SPEZIFIKATION.md#61-24h-regenvorhersage),

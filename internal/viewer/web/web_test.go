@@ -178,13 +178,13 @@ func TestShellForAdmin(t *testing.T) {
 	}
 }
 
-func TestDashboardShowsSafeComponentPreview(t *testing.T) {
+func TestDashboardReplacesPreviewWithOperationalView(t *testing.T) {
 	for _, tc := range []struct {
 		accept string
 		want   []string
 	}{
-		{"de", []string{"UI-Komponenten", "führen keine Bewässerungsaktionen aus", "Dialog öffnen", "aria-describedby=\"design-field-hint\""}},
-		{"en", []string{"UI components", "do not perform irrigation actions", "Open dialog", "aria-describedby=\"design-field-hint\""}},
+		{"de", []string{"Zonenübersicht", "Wetterübersicht", "Globaler Stopp", "Regenwarnung"}},
+		{"en", []string{"Zones", "Weather overview", "Global stop", "Rain warning"}},
 	} {
 		res := get(t, newHandler("", fixed{admin}), "/", "Accept-Language", tc.accept)
 		if res.code != http.StatusOK {
@@ -195,35 +195,16 @@ func TestDashboardShowsSafeComponentPreview(t *testing.T) {
 				t.Errorf("dashboard (%s): missing %q", tc.accept, want)
 			}
 		}
-		for _, want := range []string{
-			`<button class="button button-primary" type="button" disabled>`,
-			`<button class="button button-danger" type="button" disabled>`,
-			`<span class="status status-warning">`,
-			`aria-invalid="true"`,
-			`data-dialog-open="design-preview-dialog"`,
-			`<dialog class="dialog" id="design-preview-dialog" aria-labelledby="design-preview-dialog-title">`,
-			`<form method="dialog" class="dialog-actions">`,
-		} {
-			if !strings.Contains(res.body, want) {
-				t.Errorf("dashboard (%s): missing safe component markup %q", tc.accept, want)
-			}
-		}
-		// The preview never reaches the backend: no HTMX request, no form
-		// that posts anywhere.
-		preview := res.body[strings.Index(res.body, `class="panel component-preview"`):]
-		preview = preview[:strings.Index(preview, "</section>")]
-		for _, unwanted := range []string{"hx-get", "hx-post", "hx-put", "hx-delete", "action=", `method="post"`} {
-			if strings.Contains(preview, unwanted) {
-				t.Errorf("dashboard (%s): preview contains %q", tc.accept, unwanted)
-			}
+		if strings.Contains(res.body, "UI-Komponenten") || strings.Contains(res.body, "UI components") ||
+			strings.Contains(res.body, "page.placeholder") || strings.Contains(res.body, "component-preview") {
+			t.Errorf("dashboard (%s) still contains the design placeholder", tc.accept)
 		}
 	}
-	// Only the dashboard placeholder carries the preview (O-29), for both roles.
-	if res := get(t, newHandler("", fixed{user}), "/"); !strings.Contains(res.body, "component-preview") {
-		t.Error("dashboard for irrigation-users lacks the preview")
+	if res := get(t, newHandler("", fixed{user}), "/"); res.code != http.StatusOK || !strings.Contains(res.body, "data-zone-list") {
+		t.Error("dashboard for irrigation-users lacks the zones view")
 	}
-	if res := get(t, newHandler("", fixed{admin}), "/setup"); strings.Contains(res.body, "component-preview") {
-		t.Error("preview shown outside the dashboard")
+	if res := get(t, newHandler("", fixed{admin}), "/setup"); strings.Contains(res.body, "data-zone-list") {
+		t.Error("dashboard shown outside the dashboard route")
 	}
 }
 
@@ -397,7 +378,7 @@ func TestLanguageSwitchRequiresCSRFForSignedInUsers(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, auth.Pending{})
-		for _, file := range []string{"app.css", "app.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
+		for _, file := range []string{"app.css", "app.js", "dashboard.js", "rain-forecast.js", "theme.js", "htmx.min.js", "favicon.svg", "geist-latin.woff2", "geist-OFL.txt", "HTMX-LICENSE.txt"} {
 			res := get(t, h, base+"/static/"+file+"?v=1")
 			if res.code != http.StatusOK || !strings.Contains(res.header.Get("Cache-Control"), "immutable") {
 				t.Errorf("%s: %d %s", file, res.code, res.header.Get("Cache-Control"))

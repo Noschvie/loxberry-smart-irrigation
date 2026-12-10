@@ -11,8 +11,9 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
 Sitzungen und Rollen) und Schritt 4 (geschuetzte REST- und
 WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53) bis
-auf die visuelle Pruefung durch den Product Owner:
+Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53) und
+Schritt 6 (Dashboard und Wetter, #55) bis auf die visuelle Pruefung durch den
+Product Owner:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -57,14 +58,16 @@ auf die visuelle Pruefung durch den Product Owner:
   Dateisystem); die CI baut es fuer `linux/amd64` und `linux/arm64` und prueft
   Start, Konfigurationsfehler und Healthcheck.
 
-Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
-unter `BASE_PATH/wall-panel` integriert; Einzelheiten unter
-[Wall-Panel](#wall-panel). Die Abnahme auf einem echten iPad steht noch aus.
-Die uebrigen Fachansichten sind weiterhin Platzhalter; der Platzhalter des
-Dashboards zeigt die gemeinsamen Komponenten als Vorschau, siehe
-[Design und Komponenten](#design-und-komponenten).
+Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
+Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
+stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
+[Dashboard und Wetter](#dashboard-und-wetter). Planung, Administration, Logs,
+Hilfe und API-Dokumentation sind weiterhin Platzhalter. Das Wall-Panel ist
+als eigenstaendige, angemeldete und rein lesende Ansicht unter
+`BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad steht
+noch aus.
 
-Noch nicht enthalten: Fachansichten (6 bis 8),
+Noch nicht enthalten: Fachansichten (7 und 8),
 Veroeffentlichung des Images im Release-Workflow und Compose-Profil `viewer`
 (10, O-17).
 
@@ -273,10 +276,12 @@ Beschriftung ueberall gleich sind.
 
 Festlegungen (Spezifikation 11.7, vom Product Owner bestaetigt):
 
-- **Beispielseite (O-29):** Eine datenfreie Vorschau aller Komponenten steht
-  unter dem Dashboard-Platzhalter, fuer beide Rollen und Sprachen. Die
-  Beispiele sind deaktiviert (ausser dem Dialog) und rufen das Backend nicht
-  auf. Die Vorschau entfaellt mit Schritt 6.
+- **Beispielseite (O-29):** Eine datenfreie Vorschau aller Komponenten stand
+  bis Schritt 6 unter dem Dashboard-Platzhalter, fuer beide Rollen und
+  Sprachen; die Beispiele waren deaktiviert (ausser dem Dialog) und riefen
+  das Backend nicht auf. Mit Schritt 6 (#55) ist sie entfallen; die
+  visuelle Pruefung der Komponenten erfolgt seitdem am Dashboard und an der
+  Regenvorhersage.
 - **Tokens (O-30):** Statusfarben Erfolg, Warnung und Fehler mit Flaeche und
   Rand fuer beide Themes, Abstaende `--space-1` bis `--space-6` (4 bis 24 px),
   Radien `--radius-control` (7 px), `--radius` (10 px) und `--radius-dialog`
@@ -287,19 +292,95 @@ Festlegungen (Spezifikation 11.7, vom Product Owner bestaetigt):
   ausloesende Schaltflaeche zurueck.
 
 Automatisch geprueft: Markup und Zuordnungen der Komponenten
-(`components_test.go`), die Vorschau ohne Backend-Aufrufe
-(`web_test.go`), Schriftgroessen nur aus `--fs-*`-Tokens, Kontraste beider
-Themes nach V06 und Touch-Regeln nach V03 (`css_test.go`) sowie Oeffnen und
-Fokus-Rueckgabe der Dialoge (`test/viewer/app.test.js`). Die visuelle Pruefung
-auf den Referenzgroessen und in beiden Themes erfolgt durch den Product Owner
-und in der Gesamtabnahme (Schritt 11).
+(`components_test.go`), Schriftgroessen nur aus `--fs-*`-Tokens, Kontraste
+beider Themes nach V06 und Touch-Regeln nach V03 (`css_test.go`) sowie Oeffnen
+und Fokus-Rueckgabe der Dialoge (`test/viewer/app.test.js`). Die visuelle
+Pruefung auf den Referenzgroessen und in beiden Themes erfolgt durch den
+Product Owner und in der Gesamtabnahme (Schritt 11).
+
+## Dashboard und Wetter
+
+Plan Schritt 6 (#55); Festlegungen O-32 bis O-35 (Spezifikation 11.7, vom
+Product Owner bestaetigt). Das Dashboard (`/`) zeigt alle gelieferten Zonen in der
+Reihenfolge des Backends mit Name, Aktivstatus, Ventilbezeichnung, letzter
+Bewaesserung (relativ), Bodenfeuchtigkeit und manuellem Start oder Stopp, dazu
+den globalen Stopp mit Bestaetigungsdialog. Getrennte Statusanzeigen fuer
+REST, Live-Verbindung (WebSocket), Wetterdienst, MQTT und Wintersperre (V07).
+
+- **Start und Stopp:** Start ist genau ein `POST /api/zones/{id}/start` mit
+  `{}` (Backend-Standarddauer), Stopp ein `POST .../stop` ohne Body, jeweils
+  mit CSRF-Header und ohne automatische Wiederholung. Die Rueckmeldung nennt
+  den angenommenen Auftrag, keine Ausfuehrung; liefert das Backend
+  `confirmed`, wird die Geraetebestaetigung bzw. ihr Ausbleiben genannt. HTTP
+  `423` erscheint als Sperre durch die Wintersperre. Ventile mit
+  `valve_state: "uncertain"` (BE-02) sind auf der Zonenkarte gekennzeichnet;
+  `zone_error`-Ereignisse erscheinen als Fehler mit REST-Abgleich.
+- **Globaler Stopp:** nur nach Bestaetigung im Dialog (O-31)
+  `POST /api/operations/stop-all`; die Rueckmeldung wertet `zones_stopped`,
+  `sequences_stopped`, `unconfirmed_zones` und bei `502` `failed_zones` aus.
+  Der Dialog nennt die Grenzen: kein garantierter Not-Aus (O-35).
+- **Wetter:** aktuelle Werte, Standort, Provider, Regen der letzten 24/48 h,
+  Datenstand des Backends und der Regelstatus aus `restriction` von
+  `GET /api/weather/status` (BE-12), ausdruecklich nur fuer die Wetterregeln,
+  getrennt von der Wintersperre. Der Regelstatus bleibt sichtbar, wenn
+  `GET /api/weather/complete` scheitert. Regenwarnung bei
+  `rainAmountForecastMm >= Schwellwert` (Rueckfall `rainAmountNext24h`), mit
+  einer Nachkommastelle und dem Prognosehorizont.
+- **Prognosefenster:** `forecast.dailyPeriods` (BE-09) als rollierende
+  Fenster "Naechste 24 h", "24–48 h", "48–72 h" mit Zeitraum; fehlende Werte
+  "Keine Angabe", nie 0 %; Fenster unter 24 Stunden als unvollstaendig. Ohne
+  `dailyPeriods` (Node-Backend) erscheinen die ersten drei Werte von
+  `forecast.daily` als Heute/Morgen/Uebermorgen mit dem Hinweis, dass sie
+  nicht gekennzeichnet sind (O-34).
+- **24-h-Uebersicht:** ein- und ausblendbar (`<details>`), erste 24 Werte von
+  `forecastHourly.precipitation` mit Uhrzeit, Summe und Einstufung nach 4.4;
+  fehlende Stundenwerte bleiben "—" und die Summe gilt als unvollstaendig.
+- **Manuelles Aktualisieren:** `POST /api/weather/refresh`, danach
+  `GET /api/weather/complete`. Die Oberflaeche verspricht keinen neuen
+  Providerabruf, weil das Backend aus dem Cache antworten kann.
+
+Die Regenkonfiguration liest der Viewer serverseitig aus
+`GET /api/settings/config` (Admin-Endpunkt); `BASE_PATH/dashboard/weather-config`
+gibt beiden Rollen nur `rainThresholdMm` und `forecastDays` weiter, ohne
+Provider- oder Zugangsdaten (O-11, O-32).
+
+Aktualisierung (8.2, O-33): Zonen alle 30 Sekunden, nach Aktionen nach etwa
+2 Sekunden und live per WebSocket (`zone_update`, `moisture_update`); Wetter
+alle 5 Minuten; MQTT-Status und Wintersperre alle 30 Sekunden und MQTT
+zusaetzlich nach `mqtt_status`. Nach Verbindungsabbruch oder Close-Code
+`1013` verbindet sich die Seite nach 5 Sekunden neu und gleicht die Zonen per
+REST ab; nach `1008` oder `401` fuehrt sie zur Anmeldung (O-25). Beim
+Verlassen der Seite (HTMX-Navigation) enden Timer und Verbindung; nach
+Ruhezustand oder Tab-Wechsel wird neu geladen, ohne doppelte Timer.
+
+Die Seite `/rain` (6.1) laedt `GET /api/weather/forecast-hourly` beim
+Einstieg und auf Knopfdruck (vorher `POST /api/weather/refresh`), ohne
+periodischen Abruf; der Knopf ist waehrenddessen gesperrt. Sie zeigt Standort,
+Provider, Datenstand, aktuelle Temperatur, Luftfeuchtigkeit und Wind, die
+Summe der ersten 24 Werte, eine Tabelle mit Niederschlag, Wahrscheinlichkeit,
+Temperatur, Luftfeuchtigkeit und Wind je Stunde sowie den Zeitpunkt der
+letzten Aktualisierung durch die Seite. Die Analyse nennt Summe, Einstufung,
+den ersten Niederschlag ueber 0,1 mm und bei mehr als 5 mm den staerksten
+Wert, jeweils mit der echten Uhrzeit des Eintrags statt eines relativen
+Index. `503` (z. B. OpenWeatherMap ohne Stundenwerte) erscheint als "keine
+stuendlichen Daten", nicht als leere Prognose.
+
+Automatisch geprueft: Handler-Tests fuer beide Ansichten, Rollen,
+Unterpfad und den Konfigurationsfilter einschliesslich JSON-Fehlern ohne
+Backend-Aufruf (`dashboard_test.go`); Browser-Tests mit Node fuer Laden,
+Status, Regenwarnung, Prognosefenster, unklare Ventile, Start/Stopp mit CSRF,
+Wintersperre, globalen Stopp mit Teilergebnissen, Wetter-Refresh und
+`mqtt_status` (`test/viewer/dashboard.test.js`) sowie fuer die
+Regenvorhersage (`test/viewer/rain-forecast.test.js`). Offen sind die
+visuelle Pruefung auf den Referenzgroessen und in beiden Themes durch den
+Product Owner und die Gesamtabnahme (Schritt 11).
 
 ## Entwicklung
 
 ```sh
 go generate ./internal/viewer/...   # templ-Dateien neu erzeugen (Ergebnis einchecken)
 go test ./cmd/viewer ./internal/viewer/...
-node --test test/viewer/app.test.js test/viewer/wall-panel.test.js
+node --test test/viewer/app.test.js test/viewer/wall-panel.test.js test/viewer/dashboard.test.js test/viewer/rain-forecast.test.js
 go build -o viewer ./cmd/viewer
 
 IRRIGATION_OIDC_ISSUER_URL=https://keycloak.example.org/realms/home \
@@ -325,7 +406,7 @@ anonyme REST- und WebSocket-Aufrufe `401` erhalten.
 | `internal/viewer/config` | Umgebungsvariablen und ihre Pruefung |
 | `internal/viewer/auth` | OIDC Authorization-Code-Flow, serverseitige Sitzungen, CSRF, Identitaet und GUI-Rollen |
 | `internal/viewer/i18n` | Sprachdateien und Sprachauswahl |
-| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, gemeinsame Komponenten (`components.templ`), statische Dateien, REST-Weiterleitung (`api.go`) und WebSocket-Weiterleitung (`ws.go`) |
+| `internal/viewer/web` | Routen, Unterpfad, Shell-Templates, Fachansichten (`dashboard.templ`), gemeinsame Komponenten (`components.templ`), statische Dateien, REST-Weiterleitung (`api.go`) und WebSocket-Weiterleitung (`ws.go`) |
 
 ## Herkunft
 

@@ -105,6 +105,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("POST /language", h.language)
 	mux.Handle("/api", h.apiAccess(h.apiProxy))
 	mux.Handle("/api/", h.apiAccess(h.apiProxy))
+	mux.Handle("GET /dashboard/weather-config", h.jsonAccess(h.dashboardWeatherConfig))
 	mux.HandleFunc("GET /ws", h.websocketProxy)
 	if h.SignIn != nil {
 		mux.HandleFunc("GET /auth/login", noStore(h.SignIn.Login))
@@ -178,6 +179,14 @@ func (h *handler) view(p Page) http.HandlerFunc {
 		}
 		if p.Key == "wallpanel" {
 			h.render(w, r, http.StatusOK, WallPanel(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
+		}
+		switch p.Key {
+		case "dashboard":
+			h.render(w, r, http.StatusOK, DashboardPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
+		case "rain":
+			h.render(w, r, http.StatusOK, RainForecastPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
 		}
 		h.render(w, r, http.StatusOK, PlaceholderPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id), p))

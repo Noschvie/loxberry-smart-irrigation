@@ -62,20 +62,9 @@ func (h *handler) apiAccess(proxy http.Handler) http.Handler {
 			return
 		}
 
-		id, err := h.Auth.Identify(r)
+		id, ok := h.apiIdentity(w, r)
 		switch {
-		case errors.Is(err, auth.ErrNotSignedIn):
-			writeAPIError(w, r, http.StatusUnauthorized, "api.error.signedout", h.Logger)
-			return
-		case errors.Is(err, auth.ErrSignInUnavailable):
-			writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
-			return
-		case err != nil:
-			h.Logger.Error("identifying user for backend REST request failed", "path", r.URL.Path, "error", err)
-			writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
-			return
-		case id == nil || !id.HasAccess():
-			writeAPIError(w, r, http.StatusForbidden, "api.error.norole", h.Logger)
+		case !ok:
 			return
 		case adminOnly && !id.IsAdmin():
 			writeAPIError(w, r, http.StatusForbidden, "api.error.admin", h.Logger)
@@ -94,6 +83,40 @@ func (h *handler) apiAccess(proxy http.Handler) http.Handler {
 			return
 		}
 		proxy.ServeHTTP(w, r)
+	})
+}
+
+// apiIdentity identifies the user of a JSON request of the GUI. It
+// answers like the REST forwarding (O-23) and never redirects: without a
+// session 401, sign-in unavailable 503, without a GUI role 403.
+func (h *handler) apiIdentity(w http.ResponseWriter, r *http.Request) (*auth.Identity, bool) {
+	id, err := h.Auth.Identify(r)
+	switch {
+	case errors.Is(err, auth.ErrNotSignedIn):
+		writeAPIError(w, r, http.StatusUnauthorized, "api.error.signedout", h.Logger)
+		return nil, false
+	case errors.Is(err, auth.ErrSignInUnavailable):
+		writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
+		return nil, false
+	case err != nil:
+		h.Logger.Error("identifying user for a JSON request failed", "path", r.URL.Path, "error", err)
+		writeAPIError(w, r, http.StatusServiceUnavailable, "api.error.signin", h.Logger)
+		return nil, false
+	case id == nil || !id.HasAccess():
+		writeAPIError(w, r, http.StatusForbidden, "api.error.norole", h.Logger)
+		return nil, false
+	}
+	return id, true
+}
+
+// jsonAccess guards a viewer endpoint that the browser calls with fetch:
+// errors are JSON in the backend's form instead of a redirect or an HTML
+// page, so the scripts can react to 401 (O-32).
+func (h *handler) jsonAccess(next http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := h.apiIdentity(w, r); ok {
+			next(w, r)
+		}
 	})
 }
 
