@@ -10,11 +10,11 @@ Reihenfolge: [Implementierungsplan](WEB-GUI-IMPLEMENTIERUNGSPLAN.md).
 
 Umgesetzt sind **Schritt 2 (Grundgeruest), Schritt 3 (Keycloak-Anmeldung,
 Sitzungen und Rollen), Schritt 4 (geschuetzte REST- und
-WebSocket-Anbindung, #51)**; Schritt 9 (Wall-Panel, #52) ist bis auf die
-Abnahme auf dem iPad umgesetzt, Schritt 5 (Design und Komponenten, #53),
+WebSocket-Anbindung, #51)** sowie **Schritt 5 (Design und Komponenten, #53),
 Schritt 6 (Dashboard und Wetter, #55), Schritt 7 (Planung und
-Administration, #57) und Schritt 8 (Logs, Hilfe und API-Dokumentation, #58)
-bis auf die visuelle Pruefung durch den Product Owner:
+Administration, #57), Schritt 8 (Logs, Hilfe und API-Dokumentation, #58) und
+Schritt 9 (Wall-Panel, #52, einschliesslich iPad)**, alle vom Product Owner
+am 2026-12-10 abgenommen:
 
 - Programm `cmd/viewer` mit `version` und `healthcheck`, JSON-Log auf stdout.
 - Konfiguration nur ueber Umgebungsvariablen `IRRIGATION_*`; der Viewer prueft
@@ -72,8 +72,8 @@ umgesetzt ([Planung und Administration](#planung-und-administration)). Logs,
 Hilfe und API-Dokumentation sind unter
 [Logs, Hilfe und API-Dokumentation](#logs-hilfe-und-api-dokumentation)
 umgesetzt. Das Wall-Panel ist als eigenstaendige, angemeldete und rein lesende Ansicht
-unter `BASE_PATH/wall-panel` integriert; die Abnahme auf einem echten iPad
-steht noch aus.
+unter `BASE_PATH/wall-panel` integriert und auf einem echten iPad vom
+Product Owner abgenommen (2026-12-10).
 
 Schritt 10 (Images und Deployment) ist umgesetzt; der Nachweis der
 LAN-Begrenzung und der Betrieb hinter dem HTTPS-Proxy erfolgen in der eigenen
@@ -267,7 +267,8 @@ Gestaltung nach [6.4](WEB-GUI-SPEZIFIKATION.md#64-wall-panel).
   und es erscheint nur der Hinweis mit „Erneut anmelden“.
 - iPad: `100dvh`, Safe Areas, kein haftender Hover auf Touch-Geraeten,
   Schaltflaechen mindestens 44 x 44 CSS-px. Die Abnahme W02 in Safari auf
-  iPadOS bei 820 x 1180 und 1180 x 820 CSS-px steht noch aus.
+  iPadOS bei 820 x 1180 und 1180 x 820 CSS-px hat der Product Owner am
+  2026-12-10 bestaetigt.
 
 ## Design und Komponenten
 
@@ -305,8 +306,8 @@ Automatisch geprueft: Markup und Zuordnungen der Komponenten
 (`components_test.go`), Schriftgroessen nur aus `--fs-*`-Tokens, Kontraste
 beider Themes nach V06 und Touch-Regeln nach V03 (`css_test.go`) sowie Oeffnen
 und Fokus-Rueckgabe der Dialoge (`test/viewer/app.test.js`). Die visuelle
-Pruefung auf den Referenzgroessen und in beiden Themes erfolgt durch den
-Product Owner und in der Gesamtabnahme (Schritt 11).
+Pruefung auf den Referenzgroessen und in beiden Themes hat der Product Owner
+am 2026-12-10 abgenommen; die Gesamtabnahme folgt in Schritt 11.
 
 ## Dashboard und Wetter
 
@@ -381,9 +382,9 @@ Backend-Aufruf (`dashboard_test.go`); Browser-Tests mit Node fuer Laden,
 Status, Regenwarnung, Prognosefenster, unklare Ventile, Start/Stopp mit CSRF,
 Wintersperre, globalen Stopp mit Teilergebnissen, Wetter-Refresh und
 `mqtt_status` (`test/viewer/dashboard.test.js`) sowie fuer die
-Regenvorhersage (`test/viewer/rain-forecast.test.js`). Offen sind die
-visuelle Pruefung auf den Referenzgroessen und in beiden Themes durch den
-Product Owner und die Gesamtabnahme (Schritt 11).
+Regenvorhersage (`test/viewer/rain-forecast.test.js`). Die visuelle
+Pruefung auf den Referenzgroessen und in beiden Themes hat der Product Owner
+am 2026-12-10 abgenommen; die Gesamtabnahme folgt in Schritt 11.
 
 ## Planung und Administration
 
@@ -425,9 +426,9 @@ nutzen den nativen Dialog nach O-31 (`static/confirm-dialog.js`).
 **Geprueft:** Handler-Tests fuer beide Sprachen, Rollen (keine
 Erstellen-Schaltflaeche fuer `irrigation-users`), Unterpfad, Dialoge und
 doppelte Attribute; Node-Tests fuer die Anfragevertraege A07 bis A18
-(`test/viewer/planning.test.js`, `test/viewer/setup.test.js`). Offen sind
-die visuelle Pruefung und die Bedienung gegen ein echtes Backend durch den
-Product Owner sowie die Gesamtabnahme (Schritt 11).
+(`test/viewer/planning.test.js`, `test/viewer/setup.test.js`). Die visuelle
+Pruefung und die Bedienung gegen ein echtes Backend hat der Product Owner am
+2026-12-10 abgenommen; die Gesamtabnahme folgt in Schritt 11.
 
 ## Logs, Hilfe und API-Dokumentation
 
@@ -482,8 +483,8 @@ Bundles aus `BASE_PATH/static` und die Umleitung von „Try it out“ mit CSRF.
 Im Browser geprueft (Chrome, 2026-12-10): Swagger UI laedt unter der strikten
 CSP ohne Konsolenfehler und ohne fremde Anfragen, auch nach Navigation aus
 einer anderen Seite; GET und POST ueber „Try it out“ gehen durch den Viewer.
-Offen sind die visuelle Pruefung durch den Product Owner (hell und dunkel)
-und die Bedienung gegen ein echtes Backend.
+Die visuelle Pruefung (hell und dunkel) und die Bedienung gegen ein echtes
+Backend hat der Product Owner am 2026-12-10 abgenommen.
 
 ## Betrieb
 

@@ -61,11 +61,11 @@ hat die Irrigation-Spezifikation Vorrang.
 | 2 | Separates Go-Grundgeruest und Testumgebung (abgeschlossen 2026-12-09, #48, [VIEWER.md](VIEWER.md)) | 1 |
 | 3 | Keycloak-Sitzungen und GUI-Rollen (abgeschlossen 2026-12-09, #50, [VIEWER.md](VIEWER.md#anmeldung-und-sitzungen)) | 2 |
 | 4 | Geschuetzte REST- und WebSocket-Anbindung (abgeschlossen 2026-12-09, #51, [VIEWER.md](VIEWER.md#backend-anbindung)) | 2, 3 |
-| 5 | Gemeinsames Design und UI-Grundkomponenten (in Arbeit, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
-| 6 | Dashboard und Wetter (in Arbeit, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
-| 7 | Planung und Administration (in Arbeit, #57, [VIEWER.md](VIEWER.md#planung-und-administration)) | 4, 5 |
-| 8 | Logs, Hilfe und API-Dokumentation (in Arbeit, #58, [VIEWER.md](VIEWER.md#logs-hilfe-und-api-dokumentation)) | 4, 5 |
-| 9 | Wall-Panel im neuen Viewer (in Arbeit, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
+| 5 | Gemeinsames Design und UI-Grundkomponenten (abgeschlossen 2026-12-10, vom Product Owner abgenommen, #53, [VIEWER.md](VIEWER.md#design-und-komponenten)) | 1, 2 |
+| 6 | Dashboard und Wetter (abgeschlossen 2026-12-10, vom Product Owner abgenommen, #55, [VIEWER.md](VIEWER.md#dashboard-und-wetter)) | 4, 5 |
+| 7 | Planung und Administration (abgeschlossen 2026-12-10, vom Product Owner abgenommen, #57, [VIEWER.md](VIEWER.md#planung-und-administration)) | 4, 5 |
+| 8 | Logs, Hilfe und API-Dokumentation (abgeschlossen 2026-12-10, vom Product Owner abgenommen, #58, [VIEWER.md](VIEWER.md#logs-hilfe-und-api-dokumentation)) | 4, 5 |
+| 9 | Wall-Panel im neuen Viewer (abgeschlossen 2026-12-10, vom Product Owner abgenommen, #52, [VIEWER.md](VIEWER.md#wall-panel)) | 3, 4 |
 | 10 | Images, Compose und Deployment (in Arbeit, #56, [VIEWER.md](VIEWER.md#betrieb)) | 2 bis 4; endgueltiger Release nach 6 bis 9 |
 | 11 | Gesamtabnahme und Einfuehrung von Stufe 1 | 1 bis 10 |
 | 12 | Service-Accounts und Schliessen von Port 8030 | Stufe 1 und Migration der Maschinenzugriffe |
@@ -261,9 +261,12 @@ Ausloeser zurueck (O-31). Alle Texte liegen auf Deutsch und Englisch vor.
 **Geprueft:** Komponententests (Markup, Beschriftung, `aria-describedby`,
 `aria-invalid`, Dialog ohne Schreibaufruf), CSS-Tests fuer Schriftgroessen nur
 aus Tokens, Kontraste beider Themes nach V06 und Touch-Ziele nach V03 sowie
-Node-Tests fuer Oeffnen und Fokus-Rueckgabe der Dialoge. Offen ist die
-visuelle Pruefung der Fachansichten auf den Referenzgroessen und in beiden
-Themes durch den Product Owner; die Abnahme folgt in Schritt 11.
+Node-Tests fuer Oeffnen und Fokus-Rueckgabe der Dialoge. Die visuelle
+Pruefung der Fachansichten auf den Referenzgroessen und in beiden Themes hat
+der Product Owner am 2026-12-10 abgenommen; die Gesamtabnahme folgt in
+Schritt 11.
+
+**Stand: abgeschlossen 2026-12-10 (#53), vom Product Owner abgenommen.**
 
 **Referenzen:** [App-Shell 11.2](WEB-GUI-SPEZIFIKATION.md#112-app-shell-und-navigation),
 [Responsive Layout 11.3](WEB-GUI-SPEZIFIKATION.md#113-responsive-layout-und-geraete),
@@ -307,8 +310,11 @@ Reconnect nach 5 Sekunden mit REST-Abgleich. Festlegungen O-32 bis O-35
 **Geprueft:** Handler-Tests fuer Ansichten, Rollen, Unterpfad,
 Konfigurationsfilter und JSON-Fehler; Node-Tests fuer Dashboard und
 Regenvorhersage (A01 bis A06, A19, A20, A22, A23, A25 soweit ohne Browser
-pruefbar). Offen sind die visuelle Pruefung auf den Referenzgroessen und in
-beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
+pruefbar). Die visuelle Pruefung auf den Referenzgroessen und in beiden
+Themes hat der Product Owner am 2026-12-10 abgenommen; die Gesamtabnahme
+folgt in Schritt 11.
+
+**Stand: abgeschlossen 2026-12-10 (#55), vom Product Owner abgenommen.**
 
 **Referenzen:** [Dashboard 4](WEB-GUI-SPEZIFIKATION.md#4-dashboard-und-manuelle-steuerung),
 [Regenvorhersage 6.1](WEB-GUI-SPEZIFIKATION.md#61-24h-regenvorhersage),
@@ -331,7 +337,7 @@ beiden Themes durch den Product Owner und die Gesamtabnahme (Schritt 11).
   Backend-Vertraegen ausfuehren. Konfigurationsgeheimnisse nicht in
   Ansichten oder Browser-Storage spiegeln.
 
-**Stand:** In Arbeit (#57). Sequenzen und Zeitplaene sind unter
+**Stand: abgeschlossen 2026-12-10 (#57), vom Product Owner abgenommen.** Sequenzen und Zeitplaene sind unter
 `/sequences` und `/schedules` bedienbar, die Einstellungen unter `/setup`
 umfassen die oben genannten Bereiche ([VIEWER.md](VIEWER.md#planung-und-administration)).
 Bestaetigungen nutzen den Dialog nach O-31; Backend-Fehler werden angezeigt,
@@ -340,8 +346,9 @@ O-42 (Rollen und Bestaetigungen, Editoren, Speichern im Setup, neue Zonen und
 MQTT) sind vom Product Owner bestaetigt (2026-12-10). Automatisiert geprueft: gerenderte Ansichten in beiden Sprachen, Rollen,
 Root-/Unterpfadbetrieb, Uebersetzungsschluessel und die Anfragevertraege A07
 bis A18 (`test/viewer/planning.test.js`, `test/viewer/setup.test.js`, CI-Job
-„Viewer wall panel tests“). Offen: Bedienung gegen ein echtes Backend und
-visuelle Pruefung durch den Product Owner.
+„Viewer wall panel tests“). Bedienung gegen ein echtes Backend und visuelle
+Pruefung hat der Product Owner am 2026-12-10 abgenommen; die Gesamtabnahme
+folgt in Schritt 11.
 
 **Fertig, wenn:** A07 bis A18 einschliesslich Berechtigungen, Bestaetigungen
 und Backend-Fehlerfaellen erfuellt sind.
@@ -363,7 +370,7 @@ und Backend-Fehlerfaellen erfuellt sind.
 **Fertig, wenn:** A21 und V09 erfuellt sind und API-Dokumentation nur mit
 Admin-Berechtigung nutzbar ist.
 
-**Stand: in Arbeit (#58).** Systemlogs mit Zeilenwahl 50/100/200/500,
+**Stand: abgeschlossen 2026-12-10 (#58), vom Product Owner abgenommen.** Systemlogs mit Zeilenwahl 50/100/200/500,
 lokaler Suche, manuellem und optionalem 5-Sekunden-Refresh sowie rein
 darstellungsbezogenem Leeren; Logtexte werden als Text gerendert und wie im
 Bestand gross-/kleinschreibungsgenau nach den Markern aus 6.2 klassifiziert.
@@ -374,23 +381,25 @@ OpenAPI-Datei nur fuer Admins erreichbar; „Try it out“ laeuft unter
 (Swagger lokal, Try it out, OpenAPI-Kopie und Hilfe) vom Product Owner
 bestaetigt (2026-12-10). Automatisiert geprueft:
 Handler-, Rollen-, Sprach-, Root-/Unterpfad-, CSP- und Browser-Tests
-(`test/viewer/logs.test.js`, `test/viewer/swagger.test.js`). Offen: visuelle
-Pruefung und Bedienung gegen ein echtes Backend durch den Product Owner.
+(`test/viewer/logs.test.js`, `test/viewer/swagger.test.js`). Visuelle
+Pruefung und Bedienung gegen ein echtes Backend hat der Product Owner am
+2026-12-10 abgenommen; die Gesamtabnahme folgt in Schritt 11.
 
 **Referenzen:** [Systemlogs 6.2](WEB-GUI-SPEZIFIKATION.md#62-systemlogs),
 [Hilfe und API-Dokumentation 6.3](WEB-GUI-SPEZIFIKATION.md#63-hilfe-und-interaktive-api-dokumentation).
 
 ### 4.9 Wall-Panel integrieren
 
-**Stand: in Arbeit (#52).** Festlegungen O-26 bis O-28, vom Product Owner am 2026-12-09 bestaetigt, in
+**Stand: abgeschlossen 2026-12-10 (#52), vom Product Owner abgenommen.** Festlegungen O-26 bis O-28, vom Product Owner am 2026-12-09 bestaetigt, in
 [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
 Einzelheiten in [VIEWER.md](VIEWER.md#wall-panel). Die eigenstaendige
 Ansicht ist unter `BASE_PATH/wall-panel` integriert und automatisch
 getestet (Go-Handler, Sprachen, Rollen; Skript mit `node --test` fuer
 Wiederaufnahme, Sitzungsende und Zeitplaene). `GET /api/scheduler/timezones`
 ist fuer den Viewer freigegeben; naechste Zeitplaene werden in der
-Zeitzone des Zeitplaners berechnet. Offen bis zum Abschluss: Abnahme W02
-in Safari auf einem echten iPad und W03 im Dauerbetrieb.
+Zeitzone des Zeitplaners berechnet. Die Abnahme W02 in Safari auf einem
+echten iPad und W03 im Dauerbetrieb hat der Product Owner am 2026-12-10
+bestaetigt.
 
 - Bestehendes Erscheinungsbild und rein lesenden Umfang erhalten;
   normale Keycloak-Anmeldung und die bestehenden GUI-Rollen verwenden.
