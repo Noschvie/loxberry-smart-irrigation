@@ -1,5 +1,12 @@
 # Umstellung vom Node- auf das Go-Backend
 
+**Historische Anleitung:** Nach der Stilllegung in Schritt 10 sind das
+Node-Backend, `docker-compose.node.yml`, die Node-Probe und der automatische
+Umstellungstest nicht mehr in diesem Stand enthalten. Fuer den unveraenderten
+Stand vor der Stilllegung siehe Commit `2968276`. Diese Aenderung belegt weder
+den Abschluss des Probelaufs noch die produktive Bewaehrung; diese bleiben
+Voraussetzungen fuer die Freigabe von Schritt 10.
+
 Anleitung fuer Schritt 9 des
 [Backend-Implementierungsplans](BACKEND-IMPLEMENTIERUNGSPLAN.md) (Abschnitt
 5.9, Issue [#20](https://github.com/Noschvie/smart-irrigation-service/issues/20)):
@@ -76,7 +83,7 @@ Jeder Pull Request nach `development` faehrt in
   Go-Backend, auch auf der anonymisierten Bestandsdatenbank, und die
   zeitabhaengigen Tests (Zeitplaene, Daily-Check, Globalstopp);
 - den **Umstellungstest** (Job `handover`,
-  [`test/conformance/env/handover.sh`](../test/conformance/env/handover.sh)):
+  [`test/conformance/env/handover.sh`](https://github.com/Noschvie/smart-irrigation-service/blob/2968276/test/conformance/env/handover.sh)):
   Node, Go, wieder Node und wieder Go laufen nacheinander auf denselben
   Verzeichnissen, angelegt wie in einer produktiven Installation und
   ausgehend von einer Kopie der Bestandsdatenbank. Jede Phase prueft, dass

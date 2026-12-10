@@ -24,10 +24,8 @@ name: Release
 #                              newest release tag (same tag, new digest),
 #                              so base image security updates arrive
 #
-# The backend image is the Go backend (cmd/irrigationd, Dockerfile). The frozen
-# Node backend is not published from GitHub any more: it is built only
-# locally inside the conformance tests as their reference (Dockerfile.node);
-# Node images are built outside this repository.
+# The backend image is the Go backend (cmd/irrigationd, Dockerfile).
+# Node images are no longer built or published from this repository.
 #
 # main only ever receives releases: the release job pushes the released
 # commit to main as a fast-forward. The job stops before building if main

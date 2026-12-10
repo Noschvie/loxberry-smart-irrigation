@@ -13,8 +13,8 @@ Es braucht nur Python 3, keine weiteren Pakete.
 
    ```sh
    docker stop smart-irrigation
-   docker cp smart-irrigation:/app/data/irrigation.db ./irrigation-kopie.db
-   docker cp smart-irrigation:/app/config/config.json ./config-kopie.json   # optional
+   docker cp smart-irrigation:/data/irrigation.db ./irrigation-kopie.db
+   docker cp smart-irrigation:/config/config.json ./config-kopie.json   # optional
    docker start smart-irrigation
    ```
 

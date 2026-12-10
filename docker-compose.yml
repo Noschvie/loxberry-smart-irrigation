@@ -7,8 +7,7 @@
 # Before every start of the Go backend after the Node backend ran on these
 # directories, hand them to the user of the image (docs/UMSTELLUNG.md):
 #   sudo chown -R 10001:10001 volumes/data volumes/config
-# Fallback to the Node backend: docker-compose.node.yml on the same
-# directories.
+# The retired Node backend is available only in the repository history.
 #
 # docker compose up -d
 # docker compose pull && docker compose up -d     (new image)

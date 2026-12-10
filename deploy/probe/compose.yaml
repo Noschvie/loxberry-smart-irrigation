@@ -2,8 +2,8 @@
 # on a copy of the productive database and configuration, prepared with
 # tools/prepare-probe.py. It reaches only simulated devices: Loxone at
 # devicesim:8081, Tasmota and generic MQTT through the probe broker. The
-# weather service is the real one. The productive Node backend keeps
-# running; both never switch the same valves.
+# weather service is the real one. The probe must never switch productive
+# valves.
 #
 #   PROBE_DIR=/srv/irrigation-probe docker compose -f deploy/probe/compose.yaml up -d --build
 #
@@ -57,31 +57,6 @@ services:
     volumes:
       - ${PROBE_DIR:?PROBE_DIR}/data:/data
       - ${PROBE_DIR:?PROBE_DIR}/config:/config
-    ports:
-      - "8031:3000"
-      - "3002:3002"
-    depends_on:
-      devicesim:
-        condition: service_healthy
-
-  # Fallback rehearsal (docs/UMSTELLUNG.md): the Node image on the same
-  # probe directories. Never together with irrigationd:
-  #   docker compose -f deploy/probe/compose.yaml stop irrigationd
-  #   docker compose -f deploy/probe/compose.yaml --profile node up -d node
-  node:
-    profiles: [node]
-    image: ${IRRIGATION_NODE_IMAGE:-smart-irrigation-node}
-    build:
-      context: ../..
-      dockerfile: Dockerfile.node
-    environment:
-      NODE_ENV: production
-      TZ: Europe/Vienna
-      PORT: "3000"
-      WS_PORT: "3002"
-    volumes:
-      - ${PROBE_DIR:?PROBE_DIR}/data:/app/data
-      - ${PROBE_DIR:?PROBE_DIR}/config:/app/config
     ports:
       - "8031:3000"
       - "3002:3002"

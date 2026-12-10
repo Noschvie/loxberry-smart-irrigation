@@ -131,7 +131,7 @@ greift nicht direkt auf den phylax-syslog-service zu.
 | 7 | Restliche Routen und Vollstaendigkeit der API | 3 bis 6 | [#19](https://github.com/Noschvie/smart-irrigation-service/issues/19) | erledigt | [#35](https://github.com/Noschvie/smart-irrigation-service/pull/35) |
 | 8 | Additive Erweiterungen (BE-09, BE-11, BE-12, BE-10-Lesezugriff) | 7; BE-11 nach 4 | #9 bis #12 | erledigt | [#39](https://github.com/Noschvie/smart-irrigation-service/pull/39), [#40](https://github.com/Noschvie/smart-irrigation-service/pull/40), [#41](https://github.com/Noschvie/smart-irrigation-service/pull/41), [#42](https://github.com/Noschvie/smart-irrigation-service/pull/42) |
 | 9 | Paritaet, Umstellung und Rueckfall | 7 (Viewer-Abnahme nicht mehr noetig, siehe 5.9) | [#20](https://github.com/Noschvie/smart-irrigation-service/issues/20) | in Arbeit | [#36](https://github.com/Noschvie/smart-irrigation-service/pull/36) |
-| 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/smart-irrigation-service/issues/21) | offen | – |
+| 10 | Node-Backend stilllegen | 9 und Bewaehrung im Betrieb | [#21](https://github.com/Noschvie/smart-irrigation-service/issues/21) | Entwurf; Freigabe erst nach Voraussetzung | – |
 
 Die Backend-Portierung kann parallel zum Viewer laufen, da beide nur ueber
 die bestehende API-Spezifikation gekoppelt sind. Der Viewer wird gegen das Node-Backend
@@ -229,8 +229,8 @@ aus BE-01 bis BE-08 als markierte Abweichungen sichtbar sind.
   Transaktionen, insbesondere die zwoelf Saisonfaktoren (BE-08).
 - Dockerfile und Release-Workflow nach PMSS-Muster; Multi-Arch-Image
   `linux/amd64` und `linux/arm64`. Das `Dockerfile` baut das Go-Backend, das
-  Release-Image enthaelt nur noch dieses; das Node-Backend wird aus
-  `Dockerfile.node` nur noch fuer die API-Konformitaetstests gebaut.
+  Release-Image enthaelt nur noch dieses; die Node-Referenz der
+  API-Konformitaetstests wurde in Schritt 10 entfernt.
 
 **Unit-Tests:** Konfiguration laden/speichern mit simuliertem Schreibfehler,
 Migrationen auf leerer und auf Bestandsdatenbank, Transaktionsabbruch bei
@@ -478,6 +478,11 @@ und jede Abweichung zum Node-Backend einem entschiedenen BE-Item zugeordnet ist.
 und bestehende Felder unveraendert bleiben.
 
 ### 5.9 Paritaet, Umstellung und Rueckfall
+
+Historischer Umsetzungsstand: Die genannten Node-Dateien und der
+Umstellungstest sind nach Schritt 10 nur noch im Repository-Stand `2968276`
+verfuegbar. Der Entwurf fuer Schritt 10 ersetzt nicht die ausstehende
+Abnahme und Bewaehrung.
 
 - Zwei Backends steuern nie gleichzeitig dieselben Ventile. Paritaet wird mit
   der API-Konformitaetssuite, simulierten Geraeten und Datenbankkopien geprueft, nicht

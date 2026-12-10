@@ -2,14 +2,16 @@
 
 Stand: 2026-12-08. Grundlage sind die API-Konformitaetstests (Issue #14,
 `test/conformance`) und die OpenAPI-Pruefung (`test/openapi/check.py`).
+Dies ist eine historische Gegenueberstellung; die Node-Referenz und ihre
+Baseline wurden in Schritt 10 entfernt. Aktuell prueft die Suite das
+Go-Backend gegen die OpenAPI-Spezifikation.
 
 **Entscheidung (2026-12-08):** Wo `webfrontend/docs/openapi.yaml` und das
 Node-Backend auseinanderliegen, gelten die Pfade des Node-Backends. Die
 GUI-Spezifikation und die bestehenden Clients verwenden sie bereits. Das
-Dokument wurde entsprechend korrigiert; es beschreibt jetzt 45 Pfade mit 56
-Operationen, und jede vom Node-Backend aufgezeichnete Antwort passt dazu
-(`test/openapi/baseline-node.txt` ist leer). E-10 bezieht sich auf dieses
-korrigierte Dokument.
+Dokument wurde entsprechend korrigiert; damals beschrieb es 45 Pfade mit 56
+Operationen, und jede vom Node-Backend aufgezeichnete Antwort passte dazu.
+E-10 bezieht sich auf dieses korrigierte Dokument.
 
 ## 1. Pfade
 

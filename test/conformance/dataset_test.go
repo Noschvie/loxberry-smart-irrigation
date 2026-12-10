@@ -12,7 +12,7 @@ import (
 
 // DatasetBestand is the anonymised database of a real installation in
 // env/testdata/bestand.db (see README). The backend starts with a copy of it
-// when the compose overlay env/compose.bestand.yaml is used.
+// when the compose overlay env/compose.go-bestand.yaml is used.
 const DatasetBestand = "bestand"
 
 // Facts about env/testdata/bestand.db. Names are not asserted: the tests

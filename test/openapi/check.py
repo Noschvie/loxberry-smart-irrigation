@@ -5,10 +5,7 @@
 """Check webfrontend/docs/openapi.yaml against the backend.
 
 1. The document is valid OpenAPI.
-2. Its Node operations match the routes of the frozen Node backend
-   (src/routes/*.js, src/server.js). Additive Go-only operations are marked
-   with x-backends: [go].
-3. Every response recorded by the API conformance tests
+2. Every response recorded by the API conformance tests
    (IRRIGATION_TEST_RECORD_DIR, see test/conformance/client.go) matches the
    document: status and body schema.
 
@@ -20,7 +17,7 @@ document is aligned. Responses that a test
 marked as expected deviation (deviations.go) or as undocumented are
 reported apart.
 
-Usage: check.py [--records DIR] [--backend node] [--require-all]
+Usage: check.py [--records DIR] [--backend go] [--require-all]
                 [--update-baseline]
   --require-all       fail if an operation of the document was never recorded
   --update-baseline   write the current differences as the new baseline
@@ -29,7 +26,6 @@ Usage: check.py [--records DIR] [--backend node] [--require-all]
 import argparse
 import glob
 import json
-import re
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -42,8 +38,6 @@ from openapi_spec_validator import validate
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "webfrontend" / "docs" / "openapi.yaml"
-ROUTES = sorted((ROOT / "src" / "routes").glob("*.js"))
-SERVER = ROOT / "src" / "server.js"
 METHODS = {"get", "put", "post", "delete", "patch"}
 HOST = "http://localhost:3000"
 
@@ -63,37 +57,6 @@ def operations(doc, backend):
             if method in METHODS and backend in op.get("x-backends", ["node", "go"]):
                 ops[(method.upper(), path)] = op
     return ops
-
-
-def node_routes():
-    """Routes of the Node backend: router.<m>('<p>') per router file, which
-    is mounted at /<file name> (src/routes/api.js), plus app.<m>('/api/...')."""
-    routes = set()
-    for f in ROUTES:
-        if f.stem == "api":
-            continue
-        for m, p in re.findall(r"router\.(get|post|put|delete|patch)\(\s*'([^']*)'", f.read_text()):
-            p = "/" + f.stem + ("" if p == "/" else p)
-            routes.add((m.upper(), re.sub(r":(\w+)", r"{\1}", p)))
-    for m, p in re.findall(r"app\.(get|post|put|delete|patch)\(\s*'/api(/[^']*)'", SERVER.read_text()):
-        routes.add((m.upper(), p))
-    return routes
-
-
-def normalise(path):
-    """Path with neutral parameter names, so {id} and {month} compare."""
-    return re.sub(r"\{[^}]+\}", "{}", path)
-
-
-def check_routes(ops, baseline, current):
-    routes = node_routes()
-    spec = {(m, normalise(p)): (m, p) for m, p in ops}
-    node = {(m, normalise(p)): (m, p) for m, p in routes}
-    for k in sorted(set(node) - set(spec)):
-        report(f"route {node[k][0]} {node[k][1]} is not in the OpenAPI document", baseline, current)
-    for k in sorted(set(spec) - set(node)):
-        report(f"operation {spec[k][0]} {spec[k][1]} has no route in the Node backend", baseline, current)
-    print(f"routes: {len(routes)}, operations: {len(ops)}")
 
 
 def report(msg, baseline, current):
@@ -181,7 +144,7 @@ def check_records(openapi, ops, directory, backend, require_all, baseline, curre
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--records")
-    ap.add_argument("--backend", default="node")
+    ap.add_argument("--backend", choices=["go"], default="go")
     ap.add_argument("--require-all", action="store_true")
     ap.add_argument("--update-baseline", action="store_true")
     args = ap.parse_args()
@@ -189,16 +152,14 @@ def main():
     baseline_file = Path(__file__).with_name(f"baseline-{args.backend}.txt")
     baseline = set()
     if baseline_file.exists():
-        baseline = {l.strip() for l in baseline_file.read_text().splitlines()
+        baseline = {l.strip() for l in baseline_file.read_text(encoding="utf-8").splitlines()
                     if l.strip() and not l.startswith("#")}
     current = set()
 
-    doc = yaml.safe_load(SPEC.read_text())
+    doc = yaml.safe_load(SPEC.read_text(encoding="utf-8"))
     validate(doc)
     print(f"{SPEC.relative_to(ROOT)}: valid OpenAPI {doc['openapi']}")
     ops = operations(doc, args.backend)
-    if args.backend == "node":
-        check_routes(ops, baseline, current)
     if args.records:
         check_records(OpenAPI.from_dict(doc), ops, args.records, args.backend,
                       args.require_all, baseline, current)
@@ -207,7 +168,7 @@ def main():
         header = ("# Known differences between openapi.yaml and the backend "
                   f"\"{args.backend}\".\n# Written by test/openapi/check.py "
                   "--update-baseline; entries are removed as the document is aligned.\n")
-        baseline_file.write_text(header + "".join(f"{m}\n" for m in sorted(current)))
+        baseline_file.write_text(header + "".join(f"{m}\n" for m in sorted(current)), encoding="utf-8")
         print(f"baseline written: {baseline_file.relative_to(ROOT)} ({len(current)} entries)")
         return
     if args.records:

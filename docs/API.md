@@ -60,8 +60,8 @@ The two fields independently report the scheduler's effective IANA time zones,
 including when schedules or the daily check are disabled. An unknown or
 unresolvable identifier is explicitly `null`, never omitted or replaced with a
 browser/server zone or an offset. `success` confirms only retrieval of metadata.
-The frozen Node backend does not provide this endpoint (404); clients must treat
-that as unavailable metadata, not assume a time zone.
+Clients must treat an unavailable endpoint as unavailable metadata, not assume
+a time zone.
 
 The Go backend already uses `IRRIGATION_TIMEZONE` for both fields (E-08,
 default `Europe/Vienna`). This endpoint does not change that configuration or

@@ -15,14 +15,17 @@ import (
 func TestMain(m *testing.M) {
 	e := loadEnv()
 	if e != nil {
+		if e.Backend != BackendGo {
+			fmt.Fprintln(os.Stderr, "IRRIGATION_TEST_BACKEND must be go")
+			os.Exit(1)
+		}
 		if err := waitHealthy(e, 90*time.Second); err != nil {
 			fmt.Fprintln(os.Stderr, "backend not ready:", err)
 			os.Exit(1)
 		}
 	}
 	code := m.Run()
-	// The handover test (TestHandover) exercises no deviation.
-	if e != nil && os.Getenv("IRRIGATION_TEST_HANDOVER") == "" {
+	if e != nil {
 		fmt.Println()
 		fmt.Print(deviationSummary(e.Backend))
 	}

@@ -1,2 +1,0 @@
-// broadcast.js
-// WebSocket Broadcasting

@@ -27,9 +27,7 @@ fuer `linux/amd64` und `linux/arm64` gebaut, gepusht und geprueft.
 
 Das Image enthaelt das Go-Backend (`cmd/irrigationd`,
 [GO-BACKEND.md](GO-BACKEND.md)) aus dem `Dockerfile`. Node-Images werden von
-GitHub nicht mehr veroeffentlicht (festgelegt 2026-12-08): das eingefrorene
-Node-Backend entsteht ausserhalb dieses Repositorys und wird hier nur aus
-`Dockerfile.node` als Referenz der API-Konformitaetstests gebaut. Release-Tags
+GitHub nicht mehr gebaut oder veroeffentlicht. Release-Tags
 aus der Zeit vor dem Go-Backend werden beim woechentlichen Lauf nicht neu
 gebaut. Bis zum Abschluss der Portierung (Plan 4) ist das Go-Image nicht fuer
 den Betrieb gedacht; `edge` und ein Release `vYYYY.MM.DD` zeigen den jeweiligen
@@ -107,8 +105,6 @@ loest das geplante SemVer `v4.0.0` ab):
   Folgenummern richtig ordnet (`v2026.12.09.10` nach `v2026.12.09.2`).
   Docker-Tags erlauben die Zeichen ohne Einschraenkung; `docker/metadata-action`
   mit `type=semver` wuerde sie ablehnen und wird hier nicht verwendet.
-- Das eingefrorene Node-Backend behaelt seine Version 3.0.0 in
-  `package.json`.
 
 ## Image-Name
 
@@ -125,10 +121,10 @@ pruefen.
 ## Wartung
 
 - `.github/dependabot.yml`: woechentlich Go-Module, Actions und Basis-Images
-  (`Dockerfile`, `Dockerfile.node`, `test/devicesim/Dockerfile`), monatlich Mosquitto der
+  (`Dockerfile`, `Dockerfile.viewer`, `test/devicesim/Dockerfile`), monatlich Mosquitto der
   Testumgebung und die Python-Pakete der OpenAPI-Pruefung. Alle Pull Requests
-  gehen nach `development`. npm ist ausgenommen, solange das Node-Backend
-  eingefroren ist.
+  gehen nach `development`. Die Viewer-Tests und das Release-Skript nutzen
+  Node.js ohne npm-Abhaengigkeiten.
 - `.github/workflows/maintenance.yml` (Montag): prueft, dass `go.mod` und das
   golang-Build-Image dieselbe, aktuelle Go-Minor-Version nutzen, und fuehrt
   `govulncheck` aus. Ein fehlgeschlagener Lauf ist die Benachrichtigung.

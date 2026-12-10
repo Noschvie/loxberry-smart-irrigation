@@ -4,8 +4,7 @@
 # Not covered here: the go directive in go.mod and the switch to the next
 # Go minor version. maintenance.yml checks those (go-version job).
 #
-# npm is left out on purpose: the Node backend is frozen until the Go
-# backend replaces it (plan 5.1).
+# The viewer's JavaScript tests and release script need no npm dependencies.
 
 version: 2
 updates:
@@ -32,8 +31,8 @@ updates:
       github-actions:
         patterns: ["*"]
 
-  # Base images: Dockerfile (Go backend, published image), Dockerfile.node
-  # (Node reference of the conformance tests) and the device simulator
+  # Base images: Dockerfile (Go backend, published image), Dockerfile.viewer
+  # and the device simulator
   # (golang:1.27-trixie, debian:trixie-slim). A pull request for
   # golang:1.28-trixie is the reminder for the switch; go.mod has to be
   # changed in the same pull request.
