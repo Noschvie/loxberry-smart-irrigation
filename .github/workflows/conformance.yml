@@ -136,8 +136,12 @@ jobs:
       - name: Start check (linux/amd64)
         working-directory: ${{ runner.temp }}
         run: $GITHUB_WORKSPACE/test/viewer/image-check.sh smart-irrigation-viewer:ci-amd64 linux/amd64 ci
-      - name: Start check (linux/arm64, emulated)
+      # Non-default ports, as on a host where 8080 is taken.
+      - name: Start check (linux/arm64, emulated, ports 8090/18082)
         working-directory: ${{ runner.temp }}
+        env:
+          VIEWER_PORT: "8090"
+          KEYCLOAK_PORT: "18082"
         run: $GITHUB_WORKSPACE/test/viewer/image-check.sh smart-irrigation-viewer:ci-arm64 linux/arm64 ci
       # Compose example (docker-compose.yml, profile viewer, .env.example):
       # valid, and with the template the backend WebSocket port and the
