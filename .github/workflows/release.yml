@@ -367,13 +367,17 @@ jobs:
           docker buildx imagetools inspect "$VIEWER_IMAGE@$DIGEST"
           for p in linux/amd64 linux/arm64; do
             arch="${p#linux/}"
-            docker buildx imagetools inspect "$VIEWER_IMAGE@$DIGEST" \
+            # Pull the platform manifest by its own digest. With the
+            # containerd image store of the runner a pull of the index
+            # digest keeps the whole multi-platform image, and
+            # "docker image inspect" then reports the host architecture
+            # (amd64) also for the arm64 check.
+            platform_digest=$(docker buildx imagetools inspect "$VIEWER_IMAGE@$DIGEST" \
               --format '{{json .Manifest}}' |
-              jq -e --arg arch "$arch" \
-                'any(.manifests[]; .platform.os == "linux" and .platform.architecture == $arch)' \
-                > /dev/null
-            docker pull -q --platform "$p" "$VIEWER_IMAGE@$DIGEST"
-            docker tag "$VIEWER_IMAGE@$DIGEST" "viewer-check:$arch"
+              jq -er --arg arch "$arch" \
+                'first(.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest)')
+            docker pull -q "$VIEWER_IMAGE@$platform_digest"
+            docker tag "$VIEWER_IMAGE@$platform_digest" "viewer-check:$arch"
             "$GITHUB_WORKSPACE/test/viewer/image-check.sh" "viewer-check:$arch" "$p" "$VERSION"
           done
       - name: Summary
