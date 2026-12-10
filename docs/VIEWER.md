@@ -43,8 +43,10 @@ bis auf die visuelle Pruefung durch den Product Owner:
   `nonce`, PKCE, Signatur-/Issuer-/Audience-Pruefung und Client-Rollen aus
   `resource_access`. Ohne Sitzung werden geschuetzte Seiten zur Anmeldung
   umgeleitet; Konten ohne GUI-Rolle sehen keinen fachlichen Inhalt.
-- Opaque `HttpOnly`, `SameSite=Lax` Sitzungscookies (bei HTTPS `Secure`) und
-  ausschliesslich serverseitig gehaltene Tokens. Sitzungen laufen unabhaengig
+- `HttpOnly`, `SameSite=Lax` Sitzungscookies (bei HTTPS `Secure`), die nur
+  eine zufaellige Sitzungskennung ohne inhaltliche Bedeutung tragen (keine
+  Benutzer- oder Token-Daten), und ausschliesslich serverseitig gehaltene
+  Tokens. Sitzungen laufen unabhaengig
   von Aktivitaet nach 48 Stunden ab; Access-Tokens werden bei Bedarf
   serverseitig erneuert, fehlgeschlagene Erneuerung beendet die Sitzung.
   Abmelden loescht die lokale Sitzung und leitet zum Keycloak-End-Session-
