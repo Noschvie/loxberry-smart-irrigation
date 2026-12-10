@@ -382,8 +382,9 @@ Product Owner und die Gesamtabnahme (Schritt 11).
 ## Betrieb
 
 Schritt 10 des Plans (Images, Compose und Deployment). Festlegungen O-36 bis
-O-38 in [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen),
-Vorschlag, Bestaetigung durch den Product Owner ausstehend.
+O-38 in [Spezifikation 11.7](WEB-GUI-SPEZIFIKATION.md#117-festgelegte-und-offene-entscheidungen);
+O-36 (Compose und Hostbindungen) und O-37 (Veroeffentlichung) vom Product
+Owner bestaetigt 2026-12-10, O-38 (Umfang der Image-Pruefung) Vorschlag.
 
 ### Images
 
