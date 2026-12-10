@@ -50,8 +50,14 @@ trap cleanup EXIT
 run() { docker run --rm --platform "$platform" "$@"; }
 
 log "image, version and user"
-test "$(run "$image" version)" = "$version"
-test "$(docker image inspect -f '{{.Architecture}}' "$image")" = "$arch"
+got=$(docker image inspect -f '{{.Architecture}}' "$image")
+if [ "$got" != "$arch" ]; then
+  echo "image architecture is '$got', expected '$arch'" >&2; exit 1
+fi
+got=$(run "$image" version)
+if [ "$got" != "$version" ]; then
+  echo "image version is '$got', expected '$version'" >&2; exit 1
+fi
 user=$(docker image inspect -f '{{.Config.User}}' "$image")
 case "$user" in
   "" | root | 0 | 0:* | root:*) echo "image runs as root ('$user')" >&2; exit 1 ;;
