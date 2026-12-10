@@ -177,8 +177,11 @@ Die Startantworten von `POST /api/sequences/{id}/start` und
 `success`, Meldung, Zaehler und Statuscodes bleiben erhalten.
 `success:true` beim Start bedeutet weiterhin nur Annahme.
 
-Jeder Start hat eine eigene opake `id`, auch wiederholte Starts derselben
-Sequenz. Der Snapshot enthaelt `kind` (`manual`, `sequence`, `daily_check`,
+Jeder Start erhaelt eine eigene, eindeutige `id`, auch wiederholte Starts
+derselben Sequenz. Die `id` ist eine zufaellige Zeichenkette ohne inhaltliche
+Bedeutung (derzeit 26 Zeichen Base32): Clients duerfen sie nur speichern,
+vergleichen und an `GET /api/runs/{id}` zurueckgeben, aber weder Datum,
+Sequenz noch Reihenfolge daraus ablesen oder selbst IDs zusammenbauen. Der Snapshot enthaelt `kind` (`manual`, `sequence`, `daily_check`,
 `moisture`, `schedule`), gegebenenfalls `sequence_id`, `trigger_type` und
 `trigger_source`, `started_at` (Annahme inklusive Vorbereitung),
 `finished_at` (bis zum Ende `null`), `state`, `steps` sowie
