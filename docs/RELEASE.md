@@ -6,12 +6,20 @@ API-Konformitaetstests.
 
 ## Images (`.github/workflows/release.yml`)
 
+Der Workflow baut zwei Images aus demselben Commit mit denselben Tags:
+`ghcr.io/noschvie/smart-irrigation-service` (Go-Backend, `Dockerfile`) und
+`ghcr.io/noschvie/smart-irrigation-viewer` (Web-GUI, `Dockerfile.viewer`,
+[VIEWER.md](VIEWER.md#betrieb)). Viewer und Backend mit gleichem Tag gehoeren
+zusammen; die Release-Notizen nennen beide. Staende ohne `Dockerfile.viewer`
+(Release `v2026.12.09`) erhalten kein Viewer-Image. Die Tabelle nennt die
+Tags am Beispiel des Backend-Images; fuer den Viewer gelten dieselben.
+
 | Ausloeser | Images in `ghcr.io/noschvie/smart-irrigation-service` |
 |---|---|
 | Push auf `development` | `edge`, `sha-<commit>`, `development` |
 | manueller Lauf mit `version` = `vYYYY.MM.DD` (z. B. `v2026.12.09`) | `YYYY.MM.DD` (ohne `v`, z. B. `2026.12.09`), `latest`; vorher CHANGELOG-Commit auf `development`, dazu Tag `vYYYY.MM.DD`, `main` per Fast-Forward auf den Stand, GitHub-Release mit generierten Notizen |
 | woechentlich (Montag) oder manueller Lauf ohne `version` | Neubau von `edge` und des neuesten Release-Tags (gleicher Tag, neuer Digest) |
-| Pull Request, der `release.yml` oder `Dockerfile` aendert | Probelauf ohne Push |
+| Pull Request, der `release.yml`, `Dockerfile`, `Dockerfile.viewer` oder `test/viewer/image-check.sh` aendert | Probelauf ohne Push |
 
 Jeder Lauf fuehrt zuerst `conformance.yml` (Go-Pruefungen und
 API-Konformitaetstests) fuer den zu bauenden Stand aus. Danach wird das Image
@@ -30,6 +38,13 @@ Stand der Portierung.
 Geprueft wird jedes gepushte Image: beide Architekturen im Manifest, Version,
 Benutzer-ID 10001 und ein Start mit read-only Root-Dateisystem und leerem
 Volume, nach dem `GET /api/health` antwortet.
+
+Das Viewer-Image wird nach dem Push auf beiden Plattformen (arm64 emuliert)
+mit `test/viewer/image-check.sh` gestartet und gegen eine simulierte
+Keycloak-Gegenstelle geprueft (Version, Benutzer ohne Root, Konfigurationsfehler,
+`/healthz`, Anmeldeweiterleitung, `401` ohne Anmeldung, Healthcheck).
+Nach dem ersten Push das ghcr-Paket `smart-irrigation-viewer` einmalig auf
+*Public* stellen.
 
 Release erstellen: Actions → Release → Run workflow, Branch `development`,
 Version eintragen (z. B. `v2026.12.09`). Der Lauf bricht vor dem Bauen ab,
