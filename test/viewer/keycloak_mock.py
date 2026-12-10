@@ -2,11 +2,17 @@
 # Copyright (c) 2026 Noschvie
 # Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
+# Simulated Keycloak realm "test" for test/viewer/image-check.sh: serves only
+# the OpenID discovery document. Usage: keycloak_mock.py [PORT] (default 18081).
+
 import json
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-ISSUER = "http://127.0.0.1:18081/realms/test"
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18081
+BASE = "http://127.0.0.1:%d" % PORT
+ISSUER = BASE + "/realms/test"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -17,10 +23,10 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(
             {
                 "issuer": ISSUER,
-                "authorization_endpoint": "http://127.0.0.1:18081/authorize",
+                "authorization_endpoint": BASE + "/authorize",
                 "token_endpoint": ISSUER + "/token",
                 "jwks_uri": ISSUER + "/keys",
-                "end_session_endpoint": "http://127.0.0.1:18081/logout",
+                "end_session_endpoint": BASE + "/logout",
             }
         ).encode()
         self.send_response(200)
@@ -33,4 +39,4 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-ThreadingHTTPServer(("0.0.0.0", 18081), Handler).serve_forever()
+ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
