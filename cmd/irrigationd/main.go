@@ -42,7 +42,6 @@ import (
 	"github.com/Noschvie/smart-irrigation-service/internal/store"
 	"github.com/Noschvie/smart-irrigation-service/internal/weather"
 	"github.com/Noschvie/smart-irrigation-service/internal/ws"
-	"github.com/Noschvie/smart-irrigation-service/webfrontend"
 )
 
 // version is set at build time: -ldflags "-X main.version=2026.12.09"
@@ -213,7 +212,6 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		Loxone:             loxone,
 		ExportDir:          cfg.ExportDir,
 		DatabaseReset:      cfg.DatabaseReset,
-		Static:             webfrontend.FS,
 	})
 	wsSrv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", cfg.WSPort),

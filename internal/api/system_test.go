@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/Noschvie/smart-irrigation-service/internal/actuator"
@@ -383,31 +382,20 @@ func TestTasmotaQueryAll(t *testing.T) {
 	}
 }
 
-func TestStaticPagesAndHeaders(t *testing.T) {
+func TestNoLegacyPagesAndHeaders(t *testing.T) {
 	e := newEnv(t)
-	o := e.opts
-	o.Static = fstest.MapFS{
-		"html/index.html":       {Data: []byte("<h1>GUI</h1>")},
-		"html/js/app.js":        {Data: []byte("js")},
-		"wall-panel/index.html": {Data: []byte("<h1>Panel</h1>")},
-		"static/favicon.ico":    {Data: []byte("ico")},
-		"docs/openapi.yaml":     {Data: []byte("openapi: 3.0.3")},
-	}
-	e.h = NewHandler(o)
-	for path, want := range map[string]string{
-		"/": "<h1>GUI</h1>", "/wall-panel/": "<h1>Panel</h1>", "/static/favicon.ico": "ico", "/docs/openapi.yaml": "openapi: 3.0.3",
+	for _, path := range []string{
+		"/", "/index.html", "/setup.html", "/rain-forecast.html",
+		"/wall-panel", "/wall-panel/", "/wall-panel/index.html",
+		"/static/favicon.ico", "/docs/swagger-ui.html", "/docs/openapi.yaml",
 	} {
-		r := expect(t, e.do("GET", path, nil), 200)
-		if string(r.body) != want {
-			t.Errorf("%s: %q", path, r.body)
+		for _, method := range []string{"GET", "HEAD"} {
+			t.Run(method+" "+path, func(t *testing.T) {
+				expect(t, e.do(method, path, nil), http.StatusNotFound)
+			})
 		}
 	}
-	if r := e.do("GET", "/wall-panel", nil); (r.status != http.StatusMovedPermanently && r.status != http.StatusTemporaryRedirect) || r.header.Get("Location") != "/wall-panel/" {
-		t.Errorf("/wall-panel: %d %v", r.status, r.header)
-	}
 	expect(t, e.do("GET", "/missing.html", nil), 404)
-	expect(t, e.do("GET", "/js/", nil), 404) // no directory listing
-	expect(t, e.do("GET", "/js/app.js", nil), 200)
 	expect(t, e.do("POST", "/", nil), 404)
 	expect(t, e.do("POST", "/api/does-not-exist", nil), 404)
 	expect(t, e.do("DELETE", "/api/health", nil), 404)

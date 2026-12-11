@@ -7,9 +7,7 @@ package web
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -550,14 +548,10 @@ func TestAssetVersion(t *testing.T) {
 	}
 }
 
-// TestOpenAPIDocumentMatchesBackend keeps the viewer's copy of the OpenAPI
-// document equal to the one the backend serves under /docs (webfrontend),
-// as long as both exist: the content is taken over unchanged (6.3, O-45).
+// TestOpenAPIDocumentMatchesBackend keeps the viewer's embedded copy equal
+// to the canonical document in the repository (6.3, O-45).
 func TestOpenAPIDocumentMatchesBackend(t *testing.T) {
 	backend, err := os.ReadFile("../../../webfrontend/docs/openapi.yaml")
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("webfrontend/docs/openapi.yaml removed")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

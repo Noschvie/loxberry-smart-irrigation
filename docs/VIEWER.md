@@ -459,7 +459,8 @@ vorbehalten (`403` sonst). Swagger UI 5.36.0 liegt im Viewer
 `static/SWAGGER-UI-LICENSE.txt`); es wird nichts von fremden Servern geladen
 und die normale CSP (`'self'`) gilt auch hier (O-43). Die OpenAPI-Datei ist
 eine unveraenderte Kopie von `webfrontend/docs/openapi.yaml`; ein Test haelt
-beide gleich (O-45). Ihre Beispiele koennen veraltet sein, die tatsaechlichen
+beide gleich (O-45). Das Backend liefert die Datei nicht mehr aus. Ihre
+Beispiele koennen veraltet sein, die tatsaechlichen
 Backend-Routen und die Viewer-Positivliste haben Vorrang.
 
 „Try it out“ geht unabhaengig vom `servers`-Eintrag der Datei immer an
@@ -562,7 +563,7 @@ docker compose --profile viewer up -d
 | Variable in `.env` | Standard | Bedeutung |
 |---|---|---|
 | `IRRIGATION_IMAGE_TAG` | `latest` | Tag beider Images (gleiche Version) |
-| `IRRIGATION_LAN_ADDR` | `0.0.0.0` | Hostadresse fuer Port 8030 (REST und alte GUI, **ohne Anmeldung**); auf die LAN-Adresse des Hosts setzen |
+| `IRRIGATION_LAN_ADDR` | `0.0.0.0` | Hostadresse fuer Port 8030 (REST, **ohne Anmeldung**); auf die LAN-Adresse des Hosts setzen |
 | `IRRIGATION_WS_HOST_ADDR` | `0.0.0.0` | Hostadresse fuer den Backend-WebSocket 3001; mit Viewer `127.0.0.1` |
 | `IRRIGATION_VIEWER_HOST_ADDR` | `127.0.0.1` | Hostadresse des Viewers fuer den Reverse-Proxy |
 | `IRRIGATION_VIEWER_HOST_PORT` | `8080` | Hostport des Viewers |
@@ -572,22 +573,21 @@ docker compose --profile viewer up -d
 Der Viewer erreicht REST (`http://smart-irrigation:3000`) und WebSocket
 (`ws://smart-irrigation:3001`) des Backends im Container-Netz
 `irrigation-network`; der Browser spricht nur mit dem Viewer (same origin).
-Die Standardwerte der Hostbindungen lassen eine bestehende Installation ohne
-Viewer unveraendert. Die Vorlage `.env.example` zeigt den Betrieb mit Viewer:
+Ohne Viewer-Profil ist nur die API erreichbar, keine Oberflaeche.
+Die Vorlage `.env.example` zeigt den Betrieb mit Viewer:
 WebSocket-Port nur auf dem Host selbst (aus dem Netz nicht erreichbar,
 Abnahme D03), Port 8030 nur auf der LAN-Adresse, Viewer nur fuer einen Proxy
 auf demselben Host. Laeuft der Proxy auf einem anderen Rechner,
 `IRRIGATION_VIEWER_HOST_ADDR` auf die LAN-Adresse setzen und den Port per
 Firewall auf den Proxy beschraenken.
 
-Folge fuer die alte GUI auf Port 8030: Ohne veroeffentlichten WS-Port zeigt
-sie keine Live-Aktualisierung mehr (nur noch ihre periodischen Abrufe), das
-Wall-Panel unter `:8030/wall-panel/` ebenso. Das neue Wall-Panel unter
-`BASE_PATH/wall-panel` des Viewers ist davon nicht betroffen.
+Das Backend liefert keine alte GUI oder altes Wall-Panel mehr aus. Bestehende
+Links muessen auf die Viewer-Routen umgestellt werden; das Wall-Panel liegt
+unter `BASE_PATH/wall-panel`.
 
 ### Ungeschuetzter LAN-Zugang (Stufe 1)
 
-**Port 8030 hat keine Anmeldung.** REST-API und alte GUI umgehen dort
+**Port 8030 hat keine Anmeldung.** Die REST-API umgeht dort
 Keycloak und Rollen; das ist die bewusst akzeptierte Ausnahme der Stufe 1
 (Spezifikation 11.8, O-10, O-13). Sie endet erst mit Schritt 12
 (Service-Accounts). Bis dahin gilt:
