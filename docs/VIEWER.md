@@ -431,6 +431,9 @@ Alle Schreibaufrufe laufen mit CSRF-Token ueber die Positivliste des Viewers
 (Admin-Pfade serverseitig gesperrt fuer `irrigation-users`); Fehler des
 Backends werden angezeigt, nichts wird automatisch wiederholt. Bestaetigungen
 nutzen den nativen Dialog nach O-31 (`static/confirm-dialog.js`).
+Die Planungsseiten werden beim direkten Aufruf und nach HTMX-Navigation
+initialisiert; wiederholte Navigationsereignisse starten keine doppelten
+Ladevorgaenge.
 
 **Geprueft:** Handler-Tests fuer beide Sprachen, Rollen (keine
 Erstellen-Schaltflaeche fuer `irrigation-users`), Unterpfad, Dialoge und

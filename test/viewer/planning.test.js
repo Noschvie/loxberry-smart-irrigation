@@ -8,8 +8,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const model = require("../../internal/viewer/web/static/planning.js");
 const confirm = require("../../internal/viewer/web/static/confirm-dialog.js");
+const scheduleTime = require("../../internal/viewer/web/static/schedule-time.js");
 
 test("sequence payload keeps the step order and integer values (A07)", () => {
 	const result = model.sequencePayload(" Morgenrunde ", [
@@ -58,6 +62,122 @@ test("total and proposed zone", () => {
 	const zones = [{ id: 1 }, { id: 2 }, { id: 3 }];
 	assert.equal(model.nextZone(zones, ["1", "2"]), 3);
 	assert.equal(model.nextZone(zones, ["1", "2", "3"]), 1);
+});
+
+class FakeElement {
+	constructor() { this.children = []; this.listeners = {}; this.dataset = {}; this.attributes = {}; }
+	addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+	setAttribute(name, value) { this.attributes[name] = value; }
+	append(...children) { this.children.push(...children); }
+	replaceChildren(...children) { this.children = children; }
+	get childElementCount() { return this.children.length; }
+}
+
+function planningPage(kind) {
+	const root = new FakeElement();
+	root.dataset = {
+		base: "/irrigation", kind, admin: "true", locale: "de", empty: "Keine Zeitplaene",
+		emptySequences: "Keine Sequenzen", failed: "Fehler", error: "Ladefehler",
+	};
+	const parts = {
+		"[data-list]": new FakeElement(), "[data-editor]": new FakeElement(),
+		"[data-form]": new FakeElement(), "[data-feedback]": new FakeElement(),
+		"#planning-confirm-dialog": new FakeElement(), "[data-create]": new FakeElement(),
+	};
+	root.querySelector = selector => parts[selector];
+	return { root, ...parts };
+}
+
+function navigationEnvironment(initialPage = null) {
+	const listeners = {};
+	let page = initialPage;
+	const document = {
+		addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+		querySelector() { return page?.root || null; },
+		createElement() { return new FakeElement(); },
+	};
+	const calls = [];
+	const replies = {
+		"/api/sequences": [], "/api/zones": [], "/api/schedules": [],
+		"/api/scheduler/timezones": { weekly_schedules: "Europe/Vienna" },
+	};
+	const fetch = async url => {
+		const endpoint = url.slice("/irrigation".length);
+		calls.push(endpoint);
+		if (replies[endpoint] instanceof Error) throw replies[endpoint];
+		return { status: 200, ok: true, json: async () => replies[endpoint] };
+	};
+	const source = fs.readFileSync(path.join(__dirname, "../../internal/viewer/web/static/planning.js"), "utf8");
+	vm.runInNewContext(source, { document, fetch, ScheduleTime: scheduleTime });
+	return {
+		calls, replies,
+		navigate(next) { page = next; },
+		dispatch(type) { for (const fn of listeners[type] || []) fn(); },
+	};
+}
+
+const settlePlanning = () => new Promise(resolve => setImmediate(resolve));
+
+test("direct and boosted planning navigation initializes each page exactly once", async () => {
+	const sequences = planningPage("sequences");
+	const env = navigationEnvironment(sequences);
+	env.dispatch("DOMContentLoaded");
+	await settlePlanning();
+	assert.deepEqual(env.calls, ["/api/sequences", "/api/zones"]);
+	assert.equal(sequences["[data-list]"].attributes["aria-busy"], "false");
+	assert.equal(sequences["[data-list]"].children[0].textContent, "Keine Sequenzen");
+
+	env.dispatch("htmx:afterSettle");
+	assert.equal(env.calls.length, 2);
+	assert.equal(sequences["[data-form]"].listeners.submit.length, 1);
+
+	const schedules = planningPage("schedules");
+	env.navigate(schedules);
+	env.dispatch("htmx:afterSettle");
+	await settlePlanning();
+	assert.deepEqual(env.calls.slice(2), ["/api/schedules", "/api/sequences", "/api/scheduler/timezones"]);
+	assert.equal(schedules["[data-list]"].children[0].textContent, "Keine Zeitplaene");
+	assert.equal(schedules["[data-list]"].attributes["aria-busy"], "false");
+
+	env.navigate(null);
+	env.dispatch("htmx:afterSettle");
+	const again = planningPage("sequences");
+	env.navigate(again);
+	env.dispatch("htmx:afterSettle");
+	await settlePlanning();
+	assert.equal(env.calls.length, 7);
+	assert.equal(again["[data-list]"].children[0].textContent, "Keine Sequenzen");
+});
+
+test("planning navigation reports loading errors instead of remaining busy", async () => {
+	const env = navigationEnvironment();
+	env.dispatch("DOMContentLoaded");
+	env.replies["/api/zones"] = new Error("offline");
+	const page = planningPage("sequences");
+	env.navigate(page);
+	env.dispatch("htmx:afterSettle");
+	await settlePlanning();
+	assert.equal(page["[data-list]"].attributes["aria-busy"], "false");
+	assert.equal(page["[data-list]"].children[0].textContent, "Ladefehler");
+	assert.match(page["[data-feedback]"].textContent, /offline/);
+});
+
+test("boosted schedules render entries using the time helpers", async () => {
+	const env = navigationEnvironment();
+	env.dispatch("DOMContentLoaded");
+	env.replies["/api/schedules"] = [{ id: 2, name: "Morgen", sequence_id: 1, days: "[1]", time: "06:00", enabled: 0 }];
+	env.replies["/api/sequences"] = [{ id: 1, name: "Garten" }];
+	const page = planningPage("schedules");
+	page.root.dataset.monday = "Montag";
+	page.root.dataset.sequence = "Sequenz";
+	env.navigate(page);
+	env.dispatch("htmx:afterSettle");
+	await settlePlanning();
+	const card = page["[data-list]"].children[0].children[0];
+	assert.equal(card.children[0].children[0].textContent, "Morgen");
+	assert.equal(card.children[1].textContent, "06:00 · Montag");
+	assert.match(card.children[2].textContent, /Garten/);
+	assert.equal(page["[data-list]"].attributes["aria-busy"], "false");
 });
 
 class FakeDialog {
