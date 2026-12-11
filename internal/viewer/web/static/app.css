@@ -472,7 +472,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
 
 .dashboard { display: grid; gap: var(--space-4); }
-.dashboard .panel { margin-bottom: 0; }
+.dashboard .panel { min-width: 0; margin-bottom: 0; }
 .planning-card { display: grid; align-content: start; gap: var(--space-3); }
 .planning-card h3 { margin: 0; }
 .planning-card p, .planning-steps { margin: 0; color: var(--muted); font-size: var(--fs-body); }
@@ -498,7 +498,7 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 .dashboard-feedback[hidden] { display: none; }
 .dashboard-empty { margin: 0; padding: var(--space-4); color: var(--muted); }
 .dashboard-zones .field-hint, .dashboard-weather .field-hint { margin: var(--space-3) 0 0; }
-.zone-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.zone-grid { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
 .zone-card { display: grid; min-width: 0; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-soft); }
 .zone-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .zone-card-heading h3 { margin: 0; font-size: var(--fs-h2); font-weight: 600; overflow-wrap: anywhere; }

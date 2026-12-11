@@ -162,6 +162,7 @@ func TestShellScrollsContentWithoutOuterScrollbar(t *testing.T) {
 			t.Errorf("shell scrolling rules lack %q", want)
 		}
 	}
+
 	start := strings.Index(css, ".main-content {")
 	if start < 0 {
 		t.Fatal("main scrolling rules missing")
@@ -176,6 +177,21 @@ func TestShellScrollsContentWithoutOuterScrollbar(t *testing.T) {
 	} {
 		if !strings.Contains(main, want) {
 			t.Errorf("main scrolling rules lack %q", want)
+		}
+	}
+}
+
+func TestDashboardZoneGridCanShrinkWithinPanel(t *testing.T) {
+	css := appCSS(t)
+	for _, selector := range []string{".dashboard .panel", ".zone-grid"} {
+		start := strings.Index(css, selector+" {")
+		if start < 0 {
+			t.Fatalf("no %s rule", selector)
+		}
+		rule := css[start:]
+		rule = rule[:strings.Index(rule, "}")]
+		if !strings.Contains(rule, "min-width: 0;") {
+			t.Errorf("%s must be allowed to shrink within its grid", selector)
 		}
 	}
 }
