@@ -20,6 +20,14 @@ permissions:
   contents: read
 
 jobs:
+  line-endings:
+    name: Script line endings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check LF line endings
+        run: python3 tools/check-line-endings.py
+
   go:
     name: Go checks and unit tests
     runs-on: ubuntu-latest
