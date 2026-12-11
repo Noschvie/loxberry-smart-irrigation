@@ -39,6 +39,7 @@ function load() {
   const document = new Events();
   document.documentElement = { dataset: {} };
   document.querySelectorAll = () => [];
+  document.querySelector = (selector) => elements[selector] || null;
   document.getElementById = (id) => elements[id] || null;
   const context = {
     document, Node, Element, HTMLElement, HTMLDialogElement,
@@ -87,4 +88,15 @@ test('focus is not moved to a trigger that left the page', () => {
   trigger.isConnected = false;
   dialog.close();
   assert.equal(trigger.focused, 0);
+});
+
+test('only a body swap resets the new page scroll position', () => {
+  const { document, elements } = load();
+  document.body = {};
+  const main = { scrollTop: 200 };
+  elements['.main-content'] = main;
+  document.dispatch('htmx:afterSwap', { detail: { target: {} } });
+  assert.equal(main.scrollTop, 200);
+  document.dispatch('htmx:afterSwap', { detail: { target: document.body } });
+  assert.equal(main.scrollTop, 0);
 });

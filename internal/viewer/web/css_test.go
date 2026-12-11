@@ -148,3 +148,32 @@ func TestCSSTouchTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestShellScrollsContentWithoutOuterScrollbar(t *testing.T) {
+	css := appCSS(t)
+	for _, want := range []string{
+		".app-shell { display: flex; height: 100vh; height: 100dvh;",
+		"html { scrollbar-width: none; }",
+		"html::-webkit-scrollbar, .main-content::-webkit-scrollbar { display: none; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("shell scrolling rules lack %q", want)
+		}
+	}
+	start := strings.Index(css, ".main-content {")
+	if start < 0 {
+		t.Fatal("main scrolling rules missing")
+	}
+	main := css[start:]
+	main = main[:strings.Index(main, "}")]
+	for _, want := range []string{
+		"min-height: 0;",
+		"flex: 1 1 auto;",
+		"overflow-y: auto;",
+		"scrollbar-width: none;",
+	} {
+		if !strings.Contains(main, want) {
+			t.Errorf("main scrolling rules lack %q", want)
+		}
+	}
+}

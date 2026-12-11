@@ -181,6 +181,30 @@ func TestShellForAdmin(t *testing.T) {
 	}
 }
 
+func TestUserButtonPreservedOnlyForSameIdentityAndLanguage(t *testing.T) {
+	button := regexp.MustCompile(`<summary id="(user-button-[a-f0-9]+)" hx-preserve="true"`)
+	getID := func(h http.Handler, path, language string) string {
+		t.Helper()
+		res := get(t, h, path, "Accept-Language", language)
+		match := button.FindStringSubmatch(res.body)
+		if len(match) != 2 {
+			t.Fatalf("%s: preserved user button missing", path)
+		}
+		return match[1]
+	}
+	h := newHandler("/irrigation", fixed{admin})
+	first := getID(h, "/irrigation/", "de")
+	if got := getID(h, "/irrigation/help", "de"); got != first {
+		t.Errorf("same user and language: %q != %q", got, first)
+	}
+	if got := getID(h, "/irrigation/", "en"); got == first {
+		t.Error("language change must replace the button")
+	}
+	if got := getID(newHandler("/irrigation", fixed{user}), "/irrigation/", "de"); got == first {
+		t.Error("identity change must replace the button")
+	}
+}
+
 func TestDashboardReplacesPreviewWithOperationalView(t *testing.T) {
 	for _, tc := range []struct {
 		accept string

@@ -105,13 +105,13 @@ templ subnav(group NavGroup, current *Page) {
 templ userMenu(meta PageMeta) {
 	<details class="usermenu" data-menu>
 		if meta.Identity != nil {
-			<summary class="um-btn" aria-label={ i18n.Text(ctx, "menu.account", meta.Identity.DisplayName()) }>
+			<summary id={ meta.userButtonID() } hx-preserve="true" class="um-btn" aria-label={ i18n.Text(ctx, "menu.account", meta.Identity.DisplayName()) }>
 				<span class="avatar" aria-hidden="true">{ meta.Identity.Initials() }</span>
 				<span class="um-first">{ meta.Identity.FirstName() }</span>
 				<span class="um-caret" aria-hidden="true">▼</span>
 			</summary>
 		} else {
-			<summary class="um-btn um-plain">
+			<summary id={ meta.userButtonID() } hx-preserve="true" class="um-btn um-plain">
 				<span>{ i18n.Text(ctx, "menu.theme") } · { i18n.Text(ctx, "menu.language") }</span>
 				<span class="um-caret" aria-hidden="true">▼</span>
 			</summary>

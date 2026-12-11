@@ -90,7 +90,6 @@
 	   content width 1640 px as in TasmoFleet (O-02) */
 	--container: 1640px;
 	--page-pad: clamp(12px, 2.4vw, 32px);
-	--header-h: 53px; /* top bar 52 px and the header's bottom hairline */
 	--sb-h: 40px; /* status bar */
 	--shadow-lg: 0 14px 44px rgb(16 24 32 / 18%), 0 2px 6px rgb(16 24 32 / 8%);
 	/* Control heights; 44 px below 75rem (T-1), see "Shell" */
@@ -145,10 +144,10 @@ button { font: inherit; }
 
 /* Shell: TasmoFleet design v2 (responsive-web-gui-v0.5.md section 4.1),
    ported from TasmoFleet ui.Shell and app.css at commit 7431709 (AGPL-3.0).
-   A sticky header with the top bar, <main>, the status bar fixed to the
+   A header with the top bar, a scrollable <main>, the status bar fixed to the
    bottom. Below 45rem the pages move into a second header row that scrolls
    sideways (S-6). */
-.app-shell { min-height: 100dvh; }
+.app-shell { display: flex; height: 100vh; height: 100dvh; min-height: 260px; flex-direction: column; }
 
 .sr-only {
 	position: absolute;
@@ -181,15 +180,22 @@ button { font: inherit; }
 	font-weight: 500;
 }
 main[tabindex="-1"] { outline: none; }
-/* Visible keyboard focus on every control (A-4); specific rules below win.
-   Focused elements never hide under the sticky header. */
+/* Visible keyboard focus on every control (A-4); specific rules below win. */
 :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-html { scroll-padding-top: calc(var(--header-h) + 8px); scroll-padding-bottom: calc(var(--sb-h) + 8px); }
+html { scrollbar-width: none; }
+html::-webkit-scrollbar, .main-content::-webkit-scrollbar { display: none; }
+.main-content {
+	min-height: 0;
+	flex: 1 1 auto;
+	overflow-y: auto;
+	scroll-padding: 8px 0 calc(var(--sb-h) + 8px);
+	scrollbar-width: none;
+}
 
 header.top {
-	position: sticky;
+	position: relative;
 	z-index: 30;
-	top: 0;
+	flex: 0 0 auto;
 	padding-top: env(safe-area-inset-top);
 	border-bottom: 1px solid var(--line);
 	background: var(--surface);
@@ -329,9 +335,6 @@ summary.um-badge, summary.um-plain { padding-left: 8px; }
 .subnav-item[aria-current] { box-shadow: inset 0 -2px 0 var(--accent); color: var(--ink); }
 .subnav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) { .subnav-item:hover { color: var(--ink); } }
-/* the group row adds 41 px to the sticky header (scroll padding) */
-html:has(.subnav) { --header-h: 94px; }
-
 /* Tablet and phone: 44 px touch targets for the shell (T-1). */
 @media (max-width: 74.99rem) {
 	:root { --ctl: 44px; --ctl-sm: 44px; --sb-h: 45px; }
@@ -346,8 +349,6 @@ html:has(.subnav) { --header-h: 94px; }
 /* Phone (S-6): brand and user menu on the first line, the pages in a second
    row that scrolls sideways; the current page is underlined. */
 @media (max-width: 44.99rem) {
-	:root { --header-h: 97px; }
-	html:has(.subnav) { --header-h: 142px; }
 	.tb-in { height: auto; flex-wrap: wrap; column-gap: 12px; row-gap: 0; padding-top: 4px; }
 	.tb-brand { height: 48px; }
 	.tb-fill { display: none; }
