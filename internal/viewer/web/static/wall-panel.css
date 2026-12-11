@@ -11,40 +11,57 @@
   --ink-3:   #A09890;
   --accent:  #C0392B;
   --blue:    #2980B9;
+  --focus:   #3569C8;
   --green:   #27AE60;
   --orange:  #E67E22;
   --purple:  #8E44AD;
   --border:  rgba(26,23,20,.10);
   --radius:  16px;
   --shadow:  0 2px 16px rgba(26,23,20,.06), 0 1px 4px rgba(26,23,20,.08);
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
 }
 
 @font-face {
-  font-family: 'DM Mono';
-  src: url('geist-mono-latin.woff2') format('woff2');
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("geist-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("geist-mono-latin.woff2") format("woff2");
 }
 
 .accent-blue { background: var(--blue); }
 .accent-orange { background: var(--orange); }
 .accent-green { background: var(--green); }
-.wall-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.wall-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .wall-actions a, .wall-actions button, .session-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  padding: 4px 8px;
+  padding: 0 12px;
   font: inherit;
   color: var(--ink);
-  background: var(--bg2);
-  border: 1px solid var(--ink-2);
-  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+  background: #fff;
+  border: 1px solid #808a94;
+  border-radius: 7px;
   cursor: pointer;
 }
 .session-link[hidden] { display: none; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -58,7 +75,7 @@ html {
 }
 
 body {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-sans);
   background: var(--bg);
   color: var(--ink);
   height: 100vh;
@@ -97,14 +114,15 @@ header {
 }
 
 .date-day {
-  font-family: 'DM Serif Display', serif;
+  font-family: var(--font-sans);
   font-size: clamp(1.5rem, 4vw, 3.4rem);
+  font-weight: 500;
   line-height: 1;
   letter-spacing: -0.02em;
 }
 
 .date-full {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -114,7 +132,7 @@ header {
 .kw-badge {
   background: #D8D3CB;
   color: var(--ink);
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   padding: 2px 7px;
@@ -150,8 +168,9 @@ main {
 }
 
 .clock-time {
-  font-family: 'DM Serif Display', serif;
+  font-family: var(--font-sans);
   font-size: clamp(3rem, 12vw, 11rem);
+  font-weight: 500;
   line-height: 0.88;
   letter-spacing: -0.04em;
   user-select: none;
@@ -172,15 +191,15 @@ main {
 
 footer {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   padding: 0 44px 20px;
 }
 
-/* iPad Hochformat (768px - 1024px) */
-@media (min-width: 768px) and (max-width: 1024px) {
+/* Tablet- und iPad-Hochformat: readable cards without nested scroll areas. */
+@media (min-width: 601px) and (max-width: 1023px) {
   footer {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     padding: 0 16px 16px;
   }
@@ -195,14 +214,15 @@ footer {
 
   .panel {
     padding: 12px 14px;
-    max-height: calc(100vh - 280px);
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
-/* iPad Querformat (1024px+) */
+/* iPad landscape and larger screens retain the four-panel overview. */
 @media (min-width: 1024px) {
   footer {
-    grid-template-columns: 1fr 1fr 1fr 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
     padding: 0 44px 20px;
   }
@@ -249,13 +269,15 @@ footer {
   overflow-x: hidden;
   transition: box-shadow .2s;
   min-height: 0;
+  min-width: 0;
   max-height: calc(100vh - 280px);
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .panel {
     padding: 12px 14px;
-    max-height: calc(100vh - 260px);
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
@@ -271,9 +293,10 @@ footer {
     max-height: calc(100dvh - 280px);
   }
 
-  @media (max-width: 1024px) {
+  @media (max-width: 1023px) {
     .panel {
-      max-height: calc(100dvh - 260px);
+      max-height: none;
+      overflow-y: visible;
     }
   }
 
@@ -302,7 +325,7 @@ footer {
 }
 
 .panel-label {
-  font-size: 0.58rem;
+  font-size: 0.78rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -310,8 +333,9 @@ footer {
 }
 
 .panel-main {
-  font-family: 'DM Serif Display', serif;
+  font-family: var(--font-sans);
   font-size: 2rem;
+  font-weight: 500;
   line-height: 1;
   letter-spacing: -0.02em;
 }
@@ -329,13 +353,13 @@ footer {
 }
 
 .panel-sub {
-  font-size: 0.68rem;
+  font-size: 0.8125rem;
   color: var(--ink-2);
   line-height: 1.5;
 }
 
 .temp-unit {
-  font-family: 'DM Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   color: var(--ink-3);
 }
@@ -371,7 +395,7 @@ footer {
   background: var(--bg2);
   border-radius: 6px;
   padding: 4px 8px;
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -382,7 +406,7 @@ footer {
 .rain-chip .rc-val {
   font-weight: 500;
   color: var(--ink);
-  font-size: 0.72rem;
+  font-size: 0.8125rem;
 }
 
 .rain-chip .rc-lbl {
@@ -408,11 +432,11 @@ footer {
   background: var(--bg2);
   border-radius: 5px;
   padding: 3px 7px;
-  font-size: 0.64rem;
+  font-size: 0.78rem;
 }
 
 .h-item .h-time  {
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   color: var(--ink-2);
   width: 32px;
   flex-shrink: 0;
@@ -427,22 +451,23 @@ footer {
 
 .h-item .h-temp  {
   flex: 1;
+  min-width: 0;
   font-weight: 500;
   color: var(--ink);
 }
 
 .h-item .h-rain  {
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   color: var(--blue);
-  width: 36px;
+  width: auto;
   text-align: right;
   flex-shrink: 0;
 }
 
 .h-item .h-wind  {
-  font-size: 0.58rem;
+  font-size: 0.78rem;
   color: var(--ink-3);
-  width: 36px;
+  width: auto;
   text-align: right;
   flex-shrink: 0;
 }
@@ -481,14 +506,15 @@ footer {
 }
 
 .d-item .d-date  {
-  font-size: 0.6rem;
+  font-size: 0.78rem;
   color: var(--ink-2);
-  width: 28px;
+  min-width: 2rem;
   flex-shrink: 0;
 }
 
 .d-item .d-temps {
   display: flex;
+  min-width: 0;
   gap: 4px;
   align-items: baseline;
   flex: 1;
@@ -500,22 +526,22 @@ footer {
 }
 
 .d-item .d-temp-min {
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   color: var(--ink-3);
 }
 
 .d-item .d-precip {
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   color: var(--blue);
-  width: 36px;
+  width: auto;
   text-align: right;
   flex-shrink: 0;
 }
 
 .d-item .d-wind {
-  font-size: 0.58rem;
+  font-size: 0.78rem;
   color: var(--ink-3);
-  width: 36px;
+  width: auto;
   text-align: right;
   flex-shrink: 0;
 }
@@ -525,7 +551,7 @@ footer {
    ───────────────────────────────────────────────────────────────────────────── */
 
 .irr-section-label {
-  font-size: 0.58rem;
+  font-size: 0.78rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-3);
@@ -542,7 +568,7 @@ footer {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.64rem;
+  font-size: 0.78rem;
   padding: 3px 7px;
   background: var(--bg2);
   border-radius: 5px;
@@ -570,12 +596,14 @@ footer {
 
 .zone-name {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ink);
 }
 
 .zone-moisture {
   color: var(--ink-3);
-  font-size: 0.62rem;
+  font-size: 0.78rem;
 }
 
 .schedule-list {
@@ -588,7 +616,7 @@ footer {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.64rem;
+  font-size: 0.78rem;
   padding: 3px 7px;
   background: var(--bg2);
   border-radius: 5px;
@@ -600,19 +628,21 @@ footer {
 
 .schedule-time {
   font-weight: 500;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   flex-shrink: 0;
   width: 36px;
 }
 
 .schedule-name {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ink-2);
 }
 
 .schedule-dur  {
   color: var(--ink-3);
-  font-size: 0.62rem;
+  font-size: 0.78rem;
   flex-shrink: 0;
 }
 
