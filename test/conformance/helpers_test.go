@@ -130,17 +130,6 @@ func (e *Env) waitLoxone(t *testing.T, sim *Sim, output, want string) {
 	})
 }
 
-// restartMQTT makes the backend reconnect to the broker (POST /mqtt/config
-// with the current settings) and waits until it is connected again.
-func (e *Env) restartMQTT(t *testing.T) {
-	t.Helper()
-	e.Call(t, "POST /mqtt/config", map[string]any{"enabled": true, "baseTopic": "irrigation"}).Expect(t, 200)
-	Eventually(t, 15*time.Second, "MQTT connected", func() bool {
-		v, _ := e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t).Get("connected")
-		return v == true
-	})
-}
-
 // fullSeason sets the seasonal factor of the current month to 1.0, so that
 // sequences and schedules run with their base durations, and restores the
 // previous factor at the end of the test.

@@ -2,26 +2,21 @@
 // Copyright (c) 2026 Noschvie
 // Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
-// Package appconfig holds application settings changed through the API.
-// Weather settings are persisted in JSON; Loxone and MQTT values are runtime
-// settings supplied by environment variables and are never serialized.
-//
-// The file is written atomically (temporary file and rename) and write
-// errors reach the caller (BE-07). The settings in memory change only after
-// the file has been written.
+// Package appconfig holds application settings persisted in the database.
+// Loxone and MQTT values are runtime settings supplied by environment
+// variables and are never stored in the application configuration table.
 package appconfig
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"sync"
+
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
 // Defaults of the Node backend (src/config/loader.js, constants.js).
@@ -86,7 +81,7 @@ type MQTT struct {
 	BaseTopic string `json:"baseTopic"`
 }
 
-// Config is the content of the configuration file.
+// Config is the application and runtime configuration.
 type Config struct {
 	Initialized bool
 	Loxone      Loxone
@@ -109,41 +104,6 @@ func Default() Config {
 func (c Config) Clone() Config {
 	c.Extra = maps.Clone(c.Extra)
 	return c
-}
-
-// MarshalJSON writes the known keys first, then the other keys sorted.
-func (c Config) MarshalJSON() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	write := func(k string, v any) error {
-		if b.Len() > 1 {
-			b.WriteByte(',')
-		}
-		kb, _ := json.Marshal(k)
-		b.Write(kb)
-		b.WriteByte(':')
-		vb, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		b.Write(vb)
-		return nil
-	}
-	for _, kv := range []struct {
-		k string
-		v any
-	}{{"initialized", c.Initialized}, {"weather", c.Weather}} {
-		if err := write(kv.k, kv.v); err != nil {
-			return nil, err
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(c.Extra)) {
-		if err := write(k, c.Extra[k]); err != nil {
-			return nil, err
-		}
-	}
-	b.WriteByte('}')
-	return b.Bytes(), nil
 }
 
 // Parse reads the file content. rewrite reports legacy values that require
@@ -265,55 +225,19 @@ func Truthy(v any) bool {
 	}
 }
 
-// Store holds the configuration and its file.
+// Store holds the current configuration loaded from SQLite.
 type Store struct {
-	mu   sync.Mutex
-	path string
-	cfg  Config
-	// writeFile writes the file; tests replace it to simulate errors.
-	writeFile func(path string, data []byte) error
+	mu  sync.Mutex
+	db  *store.Store
+	cfg Config
 }
 
-// LoadResult says what Load did besides reading.
+// LoadResult reports legacy file migration performed at startup.
 type LoadResult struct {
-	Created               bool // the file did not exist and was written with defaults
-	Migrated              bool // a legacy format was rewritten
-	DeviceSettingsRemoved bool // file-based Loxone/MQTT settings were discarded
+	Migrated              bool
+	DeviceSettingsRemoved bool
+	LegacyFileRemoved     bool
 }
-
-// Load reads the file at path. A missing file is created with the
-// defaults; a file in the old weather format is converted and written back.
-// An unreadable or invalid file is an error: the backend does not start with
-// settings it could not read.
-func Load(path string) (*Store, LoadResult, error) {
-	s := &Store{path: path, writeFile: writeAtomic}
-	var res LoadResult
-	data, err := os.ReadFile(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		s.cfg = Default()
-		res.Created = true
-	case err != nil:
-		return nil, res, fmt.Errorf("read configuration: %w", err)
-	default:
-		cfg, legacy, deviceSettingsRemoved, err := Parse(data)
-		if err != nil {
-			return nil, res, fmt.Errorf("configuration %s: %w", path, err)
-		}
-		s.cfg = cfg
-		res.Migrated = legacy
-		res.DeviceSettingsRemoved = deviceSettingsRemoved
-	}
-	if res.Created || res.Migrated {
-		if err := s.write(s.cfg); err != nil {
-			return nil, res, err
-		}
-	}
-	return s, res, nil
-}
-
-// Path returns the file path.
-func (s *Store) Path() string { return s.path }
 
 // Get returns a copy of the configuration.
 func (s *Store) Get() Config {
@@ -322,12 +246,10 @@ func (s *Store) Get() Config {
 	return s.cfg.Clone()
 }
 
-// ErrWrite marks a failed write of the configuration file.
-var ErrWrite = errors.New("configuration file not written")
+// ErrWrite marks a failed settings write.
+var ErrWrite = errors.New("application settings not saved")
 
-// Update changes a copy of the configuration with fn and writes it. Only
-// if the file has been written does the new configuration replace the old
-// one; otherwise the error (ErrWrite) is returned and nothing changes.
+// Update changes settings in SQLite before publishing the new in-memory copy.
 func (s *Store) Update(fn func(*Config) error) (Config, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -335,66 +257,9 @@ func (s *Store) Update(fn func(*Config) error) (Config, error) {
 	if err := fn(&next); err != nil {
 		return s.cfg.Clone(), err
 	}
-	if err := s.write(next); err != nil {
-		return s.cfg.Clone(), err
+	if err := s.db.SaveAppConfig(context.Background(), next.Settings()); err != nil {
+		return s.cfg.Clone(), fmt.Errorf("%w: %v", ErrWrite, err)
 	}
 	s.cfg = next
 	return next.Clone(), nil
-}
-
-func (s *Store) write(cfg Config) error {
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrWrite, err)
-	}
-	if err := s.writeFile(s.path, data); err != nil {
-		return fmt.Errorf("%w: %v", ErrWrite, err)
-	}
-	return nil
-}
-
-// writeAtomic writes data to a temporary file in the same directory and
-// renames it over path, so a reader sees the old or the new file, never a
-// partial one. The directory must be writable: mount the directory of the
-// file into the container, not the file itself.
-func writeAtomic(path string, data []byte) (err error) {
-	dir := filepath.Dir(path)
-	perm := os.FileMode(0o600) // the file holds passwords
-	if fi, err := os.Stat(path); err == nil {
-		perm = fi.Mode().Perm()
-	}
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() {
-		if err != nil {
-			os.Remove(tmp)
-		}
-	}()
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = os.Chmod(tmp, perm); err != nil {
-		return err
-	}
-	if err = os.Rename(tmp, path); err != nil {
-		return err
-	}
-	// Persist the rename; not every file system supports syncing a
-	// directory, so errors are ignored.
-	if d, derr := os.Open(dir); derr == nil {
-		_ = d.Sync()
-		d.Close()
-	}
-	return nil
 }

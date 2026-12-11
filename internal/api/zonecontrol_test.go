@@ -99,6 +99,26 @@ func TestZoneStartFailure(t *testing.T) {
 	expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/stop", id), nil), 502)
 }
 
+func TestZoneStartMQTTNotConnected(t *testing.T) {
+	mqtt := &fakeMQTT{}
+	e := newEnvWith(t, actuator.Set{"mqtt": &actuator.GenericMQTT{Pub: mqtt}})
+	o := expect(t, e.do("POST", "/api/zones", map[string]any{
+		"name": "MQTT zone", "position": 900, "control_method": "mqtt",
+		"mqtt_control_topic": "ct/valve", "mqtt_payload_format": "text",
+	}), 200).object(t)
+	id := int64(o["id"].(float64))
+	o = expect(t, e.do("POST", fmt.Sprintf("/api/zones/%d/start", id), map[string]any{"duration": 1}), 502).object(t)
+	if o["success"] != false || o["error"] == nil {
+		t.Fatalf("failed start: %v", o)
+	}
+	if e.zoneField(id, "is_active") != 0.0 || e.zoneField(id, "valve_state") != "off" {
+		t.Fatal("zone or valve state changed after an unsent MQTT command")
+	}
+	if len(mqtt.messages()) != 0 {
+		t.Fatal("unexpected MQTT message")
+	}
+}
+
 func TestZoneStartUnconfirmed(t *testing.T) {
 	act := actuatortest.New()
 	e := newEnvWith(t, act)

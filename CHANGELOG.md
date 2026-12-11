@@ -12,13 +12,23 @@ backend) used [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** Wetterkonfiguration und `initialized` werden nicht mehr in
+  `config.json`, sondern als `app.*`-Key/Value-Eintraege in SQLite gespeichert.
+  Eine vorhandene Datei wird beim ersten Start einmalig migriert und nach
+  erfolgreicher Uebernahme geloescht; neue Installationen benoetigen keine
+  Konfigurationsdatei. Zonennamen und Wetterwerte werden gemeinsam
+  transaktional gespeichert.
+- Backup-Export und -Import enthalten nun auch die Anwendungseinstellungen
+  einschliesslich Wetter-API-Key. Exportdateien werden nur fuer den Besitzer
+  lesbar angelegt; alte Backups ohne Einstellungen lassen die bestehenden
+  Werte beim Import unveraendert. Loxone-/MQTT-Werte aus Env bleiben aussen vor.
 - **Breaking:** Loxone- und MQTT-Verbindungsdaten, MQTT-Aktivierung und
   Basis-Topic werden nur noch ueber `IRRIGATION_LOXONE_*` bzw.
-  `IRRIGATION_MQTT_*` konfiguriert. Alte `loxone`-/`mqtt`-Abschnitte in
-  `config.json` werden beim Start entfernt und nicht uebernommen; vor dem
-  Upgrade benoetigte Werte in `.env` eintragen. Die Setup-Seite zeigt MQTT-
-  Status und Basis-Topic nur noch an. Schreibversuche fuer Loxone- oder MQTT-
-  Laufzeitwerte ueber die API werden mit HTTP 409 abgelehnt.
+  `IRRIGATION_MQTT_*` konfiguriert. Vor dem Upgrade benoetigte Werte in `.env`
+  eintragen; sie werden weder migriert noch im Backup gespeichert. Die
+  Setup-Seite zeigt MQTT-Status und Basis-Topic nur noch an. Schreibversuche
+  fuer Loxone- oder MQTT-Laufzeitwerte ueber die API werden mit HTTP 409
+  abgelehnt.
 - CI schneller: Die API-Konformitaetstests laufen nach einem Merge nur noch
   einmal (ueber den Release-Workflow statt zusaetzlich direkt), die vier
   zeitabhaengigen Tests parallel statt nacheinander, und der Probelauf eines

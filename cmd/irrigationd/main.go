@@ -115,22 +115,17 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		logger.Info("database opened", "path", cfg.DBPath, "schema_version", v)
 	}
 
-	appCfg, res, err := appconfig.Load(cfg.ConfigFile)
+	appCfg, res, err := appconfig.LoadDatabase(ctx, db, cfg.ConfigFile)
 	if err != nil {
-		logger.Error("configuration file", "path", cfg.ConfigFile, "error", err)
+		logger.Error("application configuration", "error", err)
 		return 1
 	}
 	appCfg.SetRuntimeSettings(cfg.Loxone, cfg.MQTT)
-	switch {
-	case res.Created:
-		logger.Warn("configuration file created with defaults", "path", cfg.ConfigFile)
-	case res.DeviceSettingsRemoved:
-		logger.Warn("file-based Loxone/MQTT settings removed; configure device settings with IRRIGATION_* environment variables",
-			"path", cfg.ConfigFile)
-	case res.Migrated:
-		logger.Info("legacy configuration migrated", "path", cfg.ConfigFile)
-	default:
-		logger.Info("configuration loaded", "path", cfg.ConfigFile)
+	if res.Migrated {
+		logger.Warn("legacy configuration migrated into database", "device_settings_removed", res.DeviceSettingsRemoved,
+			"legacy_file_removed", res.LegacyFileRemoved)
+	} else {
+		logger.Info("application configuration loaded from database")
 	}
 
 	// Valves are switched only by the run control (plan 5.4). Tasmota

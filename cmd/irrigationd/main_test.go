@@ -130,7 +130,7 @@ func TestServe(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&logs)
 	resp.Body.Close()
 	joined := strings.Join(logs.Logs, "\n")
-	if !strings.Contains(joined, "INFO  backend started") || !strings.Contains(joined, "WARN  configuration file created") {
+	if !strings.Contains(joined, "INFO  backend started") || !strings.Contains(joined, "INFO  application configuration loaded from database") {
 		t.Errorf("logs %q", logs.Logs)
 	}
 

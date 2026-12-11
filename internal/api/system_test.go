@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -47,9 +48,10 @@ func TestBackupExport(t *testing.T) {
 		ExportedAt string `json:"exported_at"`
 		App        string `json:"app"`
 		Data       struct {
-			Zones     []map[string]any `json:"zones"`
-			Sequences []map[string]any `json:"sequences"`
-			Schedules []map[string]any `json:"schedules"`
+			Zones     []map[string]any  `json:"zones"`
+			Sequences []map[string]any  `json:"sequences"`
+			Schedules []map[string]any  `json:"schedules"`
+			Settings  map[string]string `json:"settings"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &file); err != nil {
@@ -67,6 +69,15 @@ func TestBackupExport(t *testing.T) {
 	}
 	if _, ok := file.Data.Zones[0]["moisture_updated_at"]; !ok {
 		t.Errorf("zone columns incomplete: %v", file.Data.Zones[0])
+	}
+	if file.Data.Settings["app.weather.api_key"] != "owm-key" ||
+		file.Data.Settings["app.initialized"] != "true" || file.Data.Settings["app.schema_version"] != "" {
+		t.Errorf("application settings not backed up as expected: %v", file.Data.Settings)
+	}
+	if info, err := os.Stat(want); err != nil {
+		t.Fatal(err)
+	} else if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		t.Errorf("backup permissions %v expose secrets", info.Mode().Perm())
 	}
 
 	r := expect(t, e.do("POST", "/api/backup/export?download=1", nil), 200)
@@ -117,6 +128,12 @@ func TestBackupImportRoundTrip(t *testing.T) {
 	backup := e.exportData()
 
 	// Change everything, then restore.
+	expect(t, e.do("POST", "/api/settings/config", map[string]any{
+		"weather": map[string]any{"provider": "openweathermap", "apiKey": "changed-key",
+			"location":    map[string]any{"latitude": 10, "longitude": 20},
+			"rain":        map[string]any{"thresholdMm": 7, "forecastDays": 2},
+			"temperature": map[string]any{"minimumCelsius": 8}},
+	}), 200)
 	expect(t, e.do("PUT", "/api/zones/2", map[string]any{"name": "renamed"}), 200)
 	expect(t, e.do("DELETE", fmt.Sprintf("/api/sequences/%v", seq), nil), 200)
 	data := backup["data"].(map[string]any)
@@ -133,6 +150,10 @@ func TestBackupImportRoundTrip(t *testing.T) {
 	}
 	if e.reloads.Load() != reloads+1 {
 		t.Error("scheduler not reloaded after import")
+	}
+	if got := e.cfg.Get().Weather; got.APIKey != "owm-key" || got.Location.Latitude != 48.2 ||
+		got.Rain.ThresholdMm != 2 || got.Temperature.MinimumCelsius != 5 {
+		t.Errorf("application settings not restored from backup: %+v", got)
 	}
 	if e.zoneField(2, "name") != "Zone 2" {
 		t.Error("zone 2 not restored")
@@ -169,6 +190,12 @@ func TestBackupImportInvalid(t *testing.T) {
 		"zones missing":          func(m map[string]any) { delete(m["data"].(map[string]any), "zones") },
 		"schedules not an array": func(m map[string]any) { m["data"].(map[string]any)["schedules"] = "x" },
 		"entry not an object":    func(m map[string]any) { m["data"].(map[string]any)["zones"] = []any{1} },
+		"settings not object":    func(m map[string]any) { m["data"].(map[string]any)["settings"] = "invalid" },
+		"settings invalid": func(m map[string]any) {
+			m["data"].(map[string]any)["settings"] = map[string]any{
+				"app.initialized": "true", "app.weather.provider": "unknown",
+			}
+		},
 		"id not a number": func(m map[string]any) {
 			m["data"].(map[string]any)["zones"] = []any{map[string]any{"id": "a", "name": "x"}}
 		},

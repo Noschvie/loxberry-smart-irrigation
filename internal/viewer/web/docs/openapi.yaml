@@ -1469,22 +1469,46 @@ paths:
       tags:
         - Backup
       summary: Backup erstellen
-      description: Erstellt ein vollständiges Backup aller Daten
+      description: >-
+        Exportiert Zonen, Sequenzen, Zeitpläne und Anwendungseinstellungen
+        einschließlich Wetter-API-Key. Loxone-/MQTT-Umgebungsvariablen und
+        Logs sind nicht enthalten. Exportdateien werden mit Dateimodus 0600
+        geschrieben. Mit ?download=1 wird die Datei zusätzlich heruntergeladen.
       operationId: createBackup
+      parameters:
+        - name: download
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1"]
+          description: Liefert den Backup-Inhalt zusätzlich als JSON-Download.
       responses:
         '200':
-          description: Backup erfolgreich erstellt
+          description: Backup gespeichert oder als Download zurückgegeben
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  saved_to:
-                    type: string
-                    description: Pfad zum Backup
-                  timestamp:
-                    type: string
-                    format: date-time
+                oneOf:
+                  - type: object
+                    required: [success, saved_to]
+                    properties:
+                      success:
+                        type: boolean
+                      saved_to:
+                        type: string
+                        description: Pfad zur gespeicherten Backup-Datei
+                  - type: object
+                    required: [exported_at, app, data]
+                    properties:
+                      exported_at:
+                        type: string
+                        format: date-time
+                      app:
+                        type: string
+                        enum: [smart-irrigation]
+                      data:
+                        $ref: '#/components/schemas/BackupData'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1493,7 +1517,10 @@ paths:
       tags:
         - Backup
       summary: Backup wiederherstellen
-      description: Stellt Daten aus einem Backup wieder her
+      description: >-
+        Stellt Zonen, Sequenzen und Zeitpläne wieder her. Enthält data.settings
+        Anwendungseinstellungen, werden diese ebenfalls wiederhergestellt;
+        fehlt das optionale Feld, bleiben die aktuellen Einstellungen erhalten.
       operationId: restoreBackup
       requestBody:
         required: true
@@ -1501,10 +1528,10 @@ paths:
           application/json:
             schema:
               type: object
+              required: [data]
               properties:
                 data:
-                  type: object
-                  description: Backup-Daten
+                  $ref: '#/components/schemas/BackupData'
       responses:
         '200':
           description: Backup erfolgreich wiederhergestellt
@@ -1851,6 +1878,32 @@ paths:
 # ============================================
 components:
   schemas:
+    BackupData:
+      type: object
+      required: [zones, sequences, schedules]
+      properties:
+        zones:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        sequences:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        schedules:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        settings:
+          type: object
+          description: >-
+            Optionale Anwendungseinstellungen als Key/Value-Map,
+            einschließlich Wetter-API-Key.
+          additionalProperties:
+            type: string
     IrrigationRun:
       type: object
       required: [id, kind, state, trigger_type, trigger_source, started_at, finished_at, current_zone_id, current_step, device_confirmed, steps]

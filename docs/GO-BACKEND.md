@@ -2,8 +2,8 @@
 
 Das Go-Backend ersetzt das fruehere Node-Backend
 ([Backend-Implementierungsplan](BACKEND-IMPLEMENTIERUNGSPLAN.md)). Es behaelt
-REST-API, Datenbank und Konfigurationsdatei des Node-Backends, sodass eine
-bestehende Installation ohne Migration umziehen kann.
+die REST-API und Datenbank; die alte Konfigurationsdatei wird beim ersten
+Start einmalig in SQLite migriert.
 
 Stand: Schritt 7 ([#19](https://github.com/Noschvie/smart-irrigation-service/issues/19)),
 restliche Routen, auf Schritt 6
@@ -29,7 +29,7 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 |---|---|
 | `cmd/irrigationd` | Programm: Start, Graceful Shutdown, Unterkommandos `healthcheck` und `version` |
 | `internal/config` | Betriebsparameter aus Umgebungsvariablen `IRRIGATION_*` (E-11) |
-| `internal/appconfig` | Aenderbare Fachkonfiguration in der JSON-Datei des Node-Backends (Wetter); atomar geschrieben (BE-07). Loxone-/MQTT-Laufzeitwerte kommen aus `internal/config` |
+| `internal/appconfig` | Fachkonfiguration (Wetter und Einrichtungsstatus) als Key/Value-Eintraege in SQLite; Loxone-/MQTT-Laufzeitwerte kommen aus `internal/config` |
 | `internal/store` | SQLite-Datenbank mit dem Schema des Node-Backends, versionierte Migrationen, Repository-Funktionen, Transaktionen (BE-08) |
 | `internal/logbuf` | `slog`-Handler: JSON auf stdout und Ringpuffer der letzten 2000 Zeilen fuer `GET /api/logs` (E-12) |
 | `internal/api` | REST-API unter `/api` mit `net/http` und `http.ServeMux` |
@@ -50,7 +50,7 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 | `IRRIGATION_LISTEN_ADDR` | `:3000` | Adresse der REST-API |
 | `IRRIGATION_WS_PORT` | `3001` | Port des WebSocket-Servers, gemeldet von `GET /api/config/ws-port` |
 | `IRRIGATION_DB_PATH` | `/data/irrigation.db` | SQLite-Datenbank |
-| `IRRIGATION_CONFIG_FILE` | `/data/config.json` | Konfigurationsdatei |
+| `IRRIGATION_CONFIG_FILE` | `/data/config.json` | Quelle fuer die einmalige Migration aus einer alten Konfigurationsdatei; danach nicht mehr verwendet |
 | `IRRIGATION_TIMEZONE` | `Europe/Vienna` | Zeitzone fuer Zeitplaene, Daily-Check, Intervalle, aktuellen Monat und Logzeilen (E-08) |
 | `IRRIGATION_LOG_LEVEL` | `info` | `debug`, `info`, `warn` oder `error` |
 | `IRRIGATION_SHUTDOWN_TIMEOUT` | `10s` | Wartezeit fuer offene Anfragen beim Beenden |
@@ -70,7 +70,8 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 
 Ungueltige Werte verhindern den Start; alle Fehler werden gemeinsam gemeldet.
 Loxone- und MQTT-Einstellungen werden ausschliesslich aus diesen
-Umgebungsvariablen geladen und nicht in `config.json` gespeichert.
+Umgebungsvariablen geladen und weder in der App-Konfiguration noch im Backup
+gespeichert.
 
 ## Container
 
@@ -96,14 +97,12 @@ services:
       - "3001:3001"
 ```
 
-Datenbank und Konfiguration liegen im Volume `/data`. Eine bestehende
-Installation bindet statt einer Kopie ihre Verzeichnisse ein
-(`volumes/data` als `/data`, `volumes/config` als `/config` mit
-`IRRIGATION_CONFIG_FILE=/config/config.json`, Besitzer 10001), wie die
-`docker-compose.yml` des Repositorys; Einzelheiten in
-[UMSTELLUNG.md](UMSTELLUNG.md). Verzeichnisse einbinden, nicht einzelne
-Dateien: die Konfiguration wird ueber eine temporaere Datei und Umbenennen
-geschrieben.
+Die Datenbank liegt im Volume `/data`. Fuer die erste Migration bindet die
+Compose-Datei weiterhin `volumes/config` als `/config` ein und setzt
+`IRRIGATION_CONFIG_FILE=/config/config.json`. Das Backend importiert die
+bekannten Wetter- und Einrichtungswerte transaktional in SQLite und entfernt
+die alte Datei erst nach erfolgreicher Migration. Neue Installationen benoetigen
+keine Konfigurationsdatei.
 `TZ` bestimmt die Ortszeit der SQLite-Funktion `datetime('now','localtime')`
 (etwa `updated_at` der Saisonfaktoren) wie beim Node-Backend.
 
@@ -130,34 +129,32 @@ den phylax-syslog-service (Plan 3.1).
   Zonenantworten mit aus (`SELECT *`), aktualisiert sie aber nicht
   (Umstellungstest, [UMSTELLUNG.md](UMSTELLUNG.md) "Rueckfall").
 - Datumsspalten werden wie gespeichert als Zeichenkette ausgeliefert.
-- Mehrfachschreibvorgaenge laufen in Transaktionen: die zwoelf Saisonfaktoren
-  werden vorab vollstaendig geprueft und gemeinsam geschrieben (BE-08), die
-  Zonennamen des Setups gemeinsam mit der Konfigurationsdatei (BE-07).
+- Wetterwerte und `initialized` liegen als einzelne `app.*`-Schluessel in der
+  bestehenden `config`-Key/Value-Tabelle. Der Migrationsmarker verhindert,
+  dass eine alte Datei spaeter erneut importiert wird.
+- Setup-Aenderungen an Wetter und Zonennamen werden gemeinsam in einer
+  Datenbanktransaktion geschrieben; ein Fehler uebernimmt weder die
+  Zonennamen noch die Konfiguration.
 
-## Konfigurationsdatei (BE-04, BE-07)
+## Einmalige Migration der Konfigurationsdatei
 
-- Fehlt die Datei, wird sie mit den Standardwerten angelegt (Modus 0600, sie
-  enthaelt Passwoerter). Eine Datei im alten Wetterformat (`lat`, `lon`,
-  `rainAmountThreshold`) wird wie beim Node-Backend umgewandelt und
-  zurueckgeschrieben. Eine unlesbare oder ungueltige Datei verhindert den
-  Start; das Node-Backend lief in diesem Fall mit leerer Konfiguration weiter.
-- Alte `loxone`- und `mqtt`-Abschnitte werden beim Laden aus `config.json`
-  entfernt und die Datei wird bereinigt; ihre Werte werden nicht als Fallback
-  verwendet. Der Start protokolliert die Migration. Vor dem Start muessen
-  benoetigte Zugangsdaten daher als `IRRIGATION_LOXONE_*` bzw.
-  `IRRIGATION_MQTT_*` gesetzt werden.
-- Unbekannte Schluessel auf oberster Ebene (etwa `setup_complete`) bleiben
-  erhalten.
-- Geschrieben wird atomar. Erst nach erfolgreichem Schreiben gilt die neue
-  Konfiguration auch im Speicher. Schlaegt das Schreiben fehl, antwortet die
-  API mit HTTP 500, `success:false` und
-  `error: "Konfiguration konnte nicht gespeichert werden"`, ohne Pfad oder
-  Inhalt.
-- `POST /api/settings/config`: Zonennamen und Datei werden zusammen
-  gespeichert; die Transaktion der Zonennamen wird erst nach dem Schreiben der
-  Datei bestaetigt, ein Schreibfehler aendert also nichts. Scheitert danach
-  ausnahmsweise die Bestaetigung der Transaktion, meldet die API einen Fehler
-  (Datei gespeichert, Zonennamen nicht) statt Erfolg.
+- Wenn in der Datenbank noch kein `app.schema_version` vorhanden ist, liest
+  das Backend die durch `IRRIGATION_CONFIG_FILE` angegebene Datei. Fehlt sie,
+  werden sichere Standardwerte gespeichert. Eine unlesbare oder ungueltige
+  Datei verhindert den Start.
+- Wetterwerte und `initialized` werden als validierte `app.*`-Key/Value-Werte
+  atomar in die Datenbank geschrieben. Das alte Wetterformat (`lat`, `lon`,
+  `rainAmountThreshold`) wird beim Import normalisiert. Alte `loxone`- und
+  `mqtt`-Abschnitte werden verworfen; Zugangsdaten muessen vorher in
+  `IRRIGATION_LOXONE_*` bzw. `IRRIGATION_MQTT_*` gesetzt sein.
+- Erst nach erfolgreicher Datenbankmigration wird die alte Datei geloescht.
+  Bei einem Fehler bleibt sie erhalten und der Start wird abgebrochen. Nach
+  der Migration ist sie nicht mehr erforderlich oder lesbar.
+- Neue Installationen erstellen keine `config.json`. Wetterkonfiguration und
+  Einrichtungsstatus werden ausschliesslich in SQLite gespeichert; der
+  Wetter-API-Key wird nicht in API-Antworten oder Logs ausgegeben.
+- `POST /api/settings/config` schreibt Wetterwerte und Zonennamen zusammen in
+  einer SQLite-Transaktion. Ein Fehler laesst beide unveraendert.
 - `POST /api/mqtt/config` wird aus Kompatibilitaetsgruenden registriert, aendert
   aber keine Einstellungen und antwortet mit HTTP 409: MQTT wird ausschliesslich
   ueber `IRRIGATION_MQTT_*` konfiguriert. Der MQTT-Status zeigt den effektiven
@@ -757,14 +754,20 @@ CORS-Preflight-Anfragen (`OPTIONS`) werden mit 204 beantwortet.
 
 **Export.** Der Export enthaelt Zonen (alle Spalten, also auch
 `moisture_updated_at`), Sequenzen und Zeitplaene wie im Node-Backend, wird
-in einer Lesetransaktion gelesen und als
+zusaetzlich die Anwendungseinstellungen unter `settings` (ohne internen
+Migrationsmarker) einschliesslich Wetter-API-Key. Loxone-/MQTT-Umgebungswerte
+sind nicht enthalten. Die Daten werden in einer Lesetransaktion gelesen und als
 `export_<Zeitstempel>.json` in `IRRIGATION_EXPORT_DIR` geschrieben (ueber
 eine temporaere Datei, damit nie ein halber Export unter dem endgueltigen
-Namen liegt). `?download=1` liefert den Export zusaetzlich als Download.
-Alte Exportdateien werden wie im Node-Backend nicht aufgeraeumt.
+Namen liegt; Dateimodus 0600). `?download=1` liefert den Export zusaetzlich
+als Download. Alte Exportdateien werden wie im Node-Backend nicht aufgeraeumt.
 
 **Import.** Der Import ersetzt Zonen, Sequenzen und Zeitplaene in einer
-Transaktion und behaelt die IDs. Abweichend vom Node-Backend:
+Transaktion und behaelt die IDs. Wenn `data.settings` enthalten ist, werden
+die validierten App-Einstellungen in derselben Transaktion wiederhergestellt
+und anschliessend im laufenden Prozess aktualisiert. Backups ohne dieses
+optionale Feld behalten die aktuellen App-Einstellungen. Abweichend vom
+Node-Backend:
 
 1. `data.zones`, `data.sequences` und `data.schedules` muessen Arrays sein,
    jeder Eintrag ein Objekt, IDs positive ganze Zahlen ohne Doppelte und die
@@ -788,8 +791,8 @@ Transaktion und behaelt die IDs. Abweichend vom Node-Backend:
 Go-Backend bietet die Route nur mit `IRRIGATION_DATABASE_RESET=true` an
 (fuer Test- und Entwicklungsumgebungen), sonst 404. Sie loescht dieselben
 Tabellen wie das Node-Backend und legt sie mit den Standardzeilen neu an;
-die Saisonfaktoren bleiben wie im Node-Backend erhalten. Waehrend einer
-Bewaesserung 409.
+die Saisonfaktoren und App-Einstellungen in der `config`-Tabelle bleiben
+erhalten. Waehrend einer Bewaesserung 409.
 
 **Loxone-Verbindungstest.** `POST /api/setup/test-connection` prueft die
 gespeicherten Zugangsdaten mit `GET /dev/cfg/api` und Basic Auth
@@ -825,10 +828,10 @@ der Zonen und der aktivierten Zonen je Steuerungsart, `mqtt_required` und
 |---|---|---|
 | `GET /api/logs` | Zeilen aus `logs/app.log` seit Anlage der Datei | Ringpuffer seit dem letzten Start (E-12); nur INFO, WARN und ERROR, Debug-Ausgaben nur auf stdout |
 | Saisonfaktoren `POST /bulk` | Teilaenderung bei ungueltigem Wert (BE-08) | 400, kein Monat geaendert |
-| Konfiguration speichern | Erfolg auch bei Schreibfehler (BE-07) | Fehlerantwort, nichts geaendert |
-| `POST /api/mqtt/config` | Werte nach Neustart verloren (BE-04) | in der Datei gespeichert |
+| Konfiguration speichern | Fachkonfiguration in JSON-Datei | Wetter-/Setup-Einstellungen in SQLite |
+| `POST /api/mqtt/config` | Laufzeitwerte nicht dauerhaft gespeichert | Schreibversuch abgelehnt (HTTP 409); Werte nur aus Env |
 | `GET /api/settings/control-methods` | HTTP 500 (NODE-01) | 200 wie dokumentiert |
-| Ungueltige Konfigurationsdatei | Start mit leerer Konfiguration | kein Start |
+| Ungueltige Konfigurationsdatei | Start mit leerer Konfiguration | Fehler bei ungueltiger Legacy-Migration; neue Installationen benoetigen keine Datei |
 | Aktueller Monat der Saisonfaktoren | Zeitzone des Containers (`TZ`) | `IRRIGATION_TIMEZONE` (E-08) |
 | Schaltfehler beim Start/Stopp | Erfolg, Zone als aktiv gespeichert (BE-02) | HTTP 502, `success:false`, Zone bleibt inaktiv |
 | Schaltfehler automatischer Ablaeufe | nur im Log | zusaetzlich WebSocket `zone_error` (BE-02) |

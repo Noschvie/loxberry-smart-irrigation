@@ -530,9 +530,13 @@ Messung vorliegt; siehe BE-05.
 Aktion "Backup jetzt erstellen" ruft `POST /api/backup/export` ohne Body auf.
 Erfolg: serverseitigen Pfad `saved_to` anzeigen.
 
-Backend-Grenze: Der Export enthaelt Zonen, Sequenzen und Zeitplaene, aber nicht
-die gesamte Anwendungskonfiguration, Winter-/Daily-Check-Einstellungen,
-Saisonfaktoren oder Logs. Er ist ein Datenexport, kein vollstaendiges Backup.
+Der Export enthaelt Zonen, Sequenzen, Zeitplaene und die Wetter-/Setup-
+Einstellungen als `data.settings` Key/Value-Objekt einschliesslich Wetter-API-
+Key und `initialized`. Die Exportdatei wird mit restriktiven Dateirechten
+geschrieben. Loxone-/MQTT-Umgebungsvariablen, Winter-/Daily-Check-Einstellungen,
+Saisonfaktoren und Logs sind nicht enthalten. Der Import stellt die
+Anwendungseinstellungen zusammen mit den Daten wieder her; alte Backups ohne
+`data.settings` lassen die aktuellen Einstellungen unveraendert.
 Die aktuelle GUI laedt keine Datei herunter und bietet keinen Import an.
 
 ## 6. Weitere Ansichten
