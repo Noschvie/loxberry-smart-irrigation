@@ -64,7 +64,7 @@ function browser() {
     unavailable: 'unavailable', stale: 'stale', session: 'session ended', today: 'today', week: 'week',
     updated: 'updated', active: 'active', noSchedules: 'no schedules', zone: 'zone',
     zoneError: 'switching error', conditionClear: 'clear', conditionUnknown: 'unknown',
-    scheduleTimezone: 'approximation', scheduleZone: 'scheduler zone'
+    scheduleTimezone: 'approximation'
   };
   get('signIn').href = '/irrigation/auth/login?return=%2Fwall-panel';
   const documentEvents = {};
@@ -186,7 +186,7 @@ test('next schedules use the scheduler zone when the backend reports it', async 
   b.documentEvents.visibilitychange();
   await settle();
   assert.ok(b.requests.includes('/irrigation/api/scheduler/timezones'));
-  assert.equal(b.get('scheduleNote').textContent, 'scheduler zone Europe/Vienna');
+  assert.equal(b.get('scheduleNote').textContent, '');
   const row = b.get('scheduleList').children[0];
   const next = wallNextSchedule(b.options.schedules[0], new Date(), 'Europe/Vienna');
   assert.equal(row.children[0].textContent.slice(0, 5), next.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));

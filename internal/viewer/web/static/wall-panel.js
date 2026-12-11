@@ -264,7 +264,7 @@ if (typeof document !== "undefined") {
 					return row;
 				}));
 				if (!next.length) text("scheduleList", labels.noSchedules);
-				text("scheduleNote", zone ? `${labels.scheduleZone} ${zone}` : labels.scheduleTimezone);
+				text("scheduleNote", zone ? "" : labels.scheduleTimezone);
 			});
 		}
 

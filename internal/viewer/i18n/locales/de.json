@@ -237,7 +237,6 @@
   "wall.condition.snow": "Schnee",
   "wall.condition.thunderstorm": "Gewitter",
   "wall.condition.unknown": "Unbekannt",
-  "wall.schedule_zone": "Termine in Browserzeit, berechnet in der Zeitzone des Zeitplaners:",
   "dashboard.weather_ok": "Verfügbar",
   "dashboard.weather_refreshed": "Wetterdaten neu geladen.",
   "dashboard.weather_refresh_failed": "Wetterdaten konnten nicht aktualisiert werden",
