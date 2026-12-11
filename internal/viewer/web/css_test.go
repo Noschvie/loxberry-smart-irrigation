@@ -21,6 +21,46 @@ func appCSS(t *testing.T) string {
 	return string(b)
 }
 
+func wallPanelCSS(t *testing.T) string {
+	t.Helper()
+	b, err := staticFiles.ReadFile("static/wall-panel.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestWallPanelIpadLayoutAndTouchTargets(t *testing.T) {
+	css := wallPanelCSS(t)
+	for _, want := range []string{
+		`src: url("geist-latin.woff2")`,
+		`font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;`,
+		`grid-template-columns: repeat(2, minmax(0, 1fr));`,
+		`grid-template-columns: repeat(4, minmax(0, 1fr));`,
+		`@media (min-width: 601px) and (max-width: 1023px)`,
+		`max-height: none;`,
+		`overflow-y: visible;`,
+		`height: 100dvh;`,
+		`overflow-x: hidden;`,
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("wall panel styles lack %q", want)
+		}
+	}
+
+	start := strings.Index(css, ".wall-actions a, .wall-actions button, .session-link {")
+	if start < 0 {
+		t.Fatal("wall panel action styles missing")
+	}
+	rule := css[start:]
+	rule = rule[:strings.Index(rule, "}")]
+	for _, want := range []string{"min-width: 44px;", "min-height: 44px;", "border-radius: 7px;"} {
+		if !strings.Contains(rule, want) {
+			t.Errorf("wall panel action styles lack %q", want)
+		}
+	}
+}
+
 // Every font size in app.css is a --fs-* token (11.4: sizes are kept as
 // central tokens), so a view cannot drift from the type scale.
 func TestCSSFontSizesUseTokens(t *testing.T) {
