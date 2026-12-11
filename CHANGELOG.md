@@ -12,6 +12,13 @@ backend) used [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- CI schneller: Die API-Konformitaetstests laufen nach einem Merge nur noch
+  einmal (ueber den Release-Workflow statt zusaetzlich direkt), die vier
+  zeitabhaengigen Tests parallel statt nacheinander, und der Probelauf eines
+  Pull Requests wiederholt die Tests nicht. Image-Builds nutzen bei Pushes auf
+  `development` den Layer-Cache von GitHub Actions wie phylax-syslog-service;
+  Releases und der woechentliche Neubau bauen weiter ohne Cache. Ein neuer
+  Push auf einen Pull Request bricht den vorigen Lauf ab.
 - **Breaking:** Das Backend liefert die alte GUI, das alte Wall-Panel sowie
   Swagger UI und OpenAPI unter `/docs/` nicht mehr aus. Fuer die Oberflaeche
   und API-Dokumentation den separaten Viewer mit Keycloak konfigurieren und

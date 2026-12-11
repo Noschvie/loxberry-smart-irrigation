@@ -21,9 +21,19 @@ Tags am Beispiel des Backend-Images; fuer den Viewer gelten dieselben.
 | woechentlich (Montag) oder manueller Lauf ohne `version` | Neubau von `edge` und des neuesten Release-Tags (gleicher Tag, neuer Digest) |
 | Pull Request, der `release.yml`, `Dockerfile`, `Dockerfile.viewer` oder `test/viewer/image-check.sh` aendert | Probelauf ohne Push |
 
-Jeder Lauf fuehrt zuerst `conformance.yml` (Go-Pruefungen und
-API-Konformitaetstests) fuer den zu bauenden Stand aus. Danach wird das Image
-fuer `linux/amd64` und `linux/arm64` gebaut, gepusht und geprueft.
+Jeder Lauf ausser dem Probelauf eines Pull Requests fuehrt zuerst
+`conformance.yml` (Go-Pruefungen und API-Konformitaetstests) fuer den zu
+bauenden Stand aus. Danach wird das Image fuer `linux/amd64` und `linux/arm64`
+gebaut, gepusht und geprueft. Pull Requests testet `conformance.yml` selbst;
+ein Push auf `development` startet die Tests nur ueber diesen Workflow, nicht
+ein zweites Mal direkt.
+
+Laufzeit: Die zeitabhaengigen Tests (`TestTiming*`) laufen als vier parallele
+Jobs mit je eigener Testumgebung. Pushes auf `development` und Probelaeufe
+bauen die Images mit dem Layer-Cache von GitHub Actions (`type=gha`, wie in
+phylax-syslog-service); Releases und der woechentliche Neubau bauen ohne Cache
+und frischen ihn auf. Basis-Images werden immer neu gezogen. Ein neuer Push auf
+einen Pull Request bricht den laufenden Lauf des vorigen Commits ab.
 
 Das Image enthaelt das Go-Backend (`cmd/irrigationd`,
 [GO-BACKEND.md](GO-BACKEND.md)) aus dem `Dockerfile`. Node-Images werden von
@@ -133,4 +143,5 @@ pruefen.
 
 `docker-publish.yml` (Images ohne Tests) und `ci.yml` (Jest-Tests des
 eingefrorenen Node-Backends, dauerhaft rot) sind entfernt. Pruefungen fuer
-Pull Requests laufen ueber `conformance.yml`.
+Pull Requests laufen ueber `conformance.yml`, fuer Pushes auf `development`
+ueber `release.yml`, das `conformance.yml` aufruft.
