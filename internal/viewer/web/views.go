@@ -5,6 +5,9 @@
 package web
 
 import (
+	"crypto/sha256"
+	"fmt"
+
 	"github.com/Noschvie/smart-irrigation-service/internal/viewer/auth"
 	"github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
 )
@@ -59,6 +62,17 @@ func (m PageMeta) groupCurrent(g NavGroup) string {
 // roleLabel is the role shown in the user menu, e.g. "irrigation-admins".
 func (m PageMeta) roleLabel() string {
 	return string(m.Identity.Role())
+}
+
+// userButtonID changes when the visible identity or language changes, so
+// htmx preserves the button only while its server-rendered content matches.
+func (m PageMeta) userButtonID() string {
+	identity := "anonymous"
+	if m.Identity != nil {
+		identity = "signed-in\x00" + m.Identity.DisplayName()
+	}
+	sum := sha256.Sum256([]byte(string(m.Lang) + "\x00" + identity))
+	return fmt.Sprintf("user-button-%x", sum)
 }
 
 func boolString(b bool) string {

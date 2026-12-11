@@ -65,6 +65,14 @@
 	});
 })();
 
+// Boosted navigation replaces the page inside the shell; start its own
+// scroll container at the top just as a full page navigation does.
+document.addEventListener("htmx:afterSwap", (event) => {
+	if (event.detail.target !== document.body) return;
+	const main = document.querySelector(".main-content");
+	if (main) main.scrollTop = 0;
+});
+
 // Menus (S-4): <details data-menu> opens without JavaScript; this closes it
 // on Escape (focus back on its button) and on a click outside it.
 (() => {

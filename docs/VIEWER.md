@@ -26,7 +26,9 @@ am 2026-12-10 abgenommen:
 - App-Shell mit den Navigationsgruppen aus 11.2 (Uebersicht, Planung,
   Einstellungen, System, Hilfe), zweiter Zeile mit den Seiten der aktuellen
   Gruppe, Benutzermenue rechts oben (Name und Rolle, Darstellung
-  Hell/Dunkel/Auto, Sprache, Abmelden) und Statusleiste.
+  Hell/Dunkel/Auto, Sprache, Abmelden) und Statusleiste. Der Seiteninhalt
+  bleibt ohne aeusseren Scrollbalken per Maus, Tastatur und Touch scrollbar;
+  die Benutzerkachel bleibt bei HTMX-Seitenwechseln erhalten.
 - Deutsch und Englisch von Anfang an: Sprachdateien
   `internal/viewer/i18n/locales/de.json` und `en.json` mit englischen
   Schluesseln. Auswahl: gespeicherte Wahl aus dem Benutzermenue (Cookie
