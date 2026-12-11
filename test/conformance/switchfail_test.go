@@ -102,31 +102,6 @@ func TestZoneStartTasmotaStuck(t *testing.T) {
 	e.valveState(t, id, "off")
 }
 
-func TestZoneStartMQTTNotConnected(t *testing.T) {
-	e := setup(t)
-	e.Sim(t).Reset(t)
-	e.stopAllAtEnd(t)
-	id := e.newZone(t, zoneSpec{Method: MethodMQTT, MQTTTopic: "ct/" + unique("valve")})
-	if e.Deviates(t, "BE-02-MQTT-NOT-CONNECTED") {
-		// Node publishes nothing without a connection, but reports success
-		// and stores the zone as active. Its MQTT connection is left alone
-		// here: disabling it is not reliably applied (BE-04).
-		return
-	}
-	e.Call(t, "POST /mqtt/config", map[string]any{"enabled": false, "baseTopic": "irrigation"}).Expect(t, 200)
-	t.Cleanup(func() { e.restartMQTT(t) })
-	Eventually(t, 15*time.Second, "MQTT disconnected", func() bool {
-		v, _ := e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t).Get("connected")
-		return v == false
-	})
-
-	r := e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id)
-	r.Expect(t, 502).Object(t).Failure(t)
-	e.zone(t, id).Equal(t, "is_active", 0)
-	// Nothing was sent: the valve keeps its state.
-	e.valveState(t, id, "off")
-}
-
 func TestOperationsStopAllFailure(t *testing.T) {
 	e := setup(t)
 	sim := e.Sim(t)

@@ -33,18 +33,15 @@ See [docs/GO-BACKEND.md](docs/GO-BACKEND.md).
 
 ## Quick Installation
 
-### 1. Create Configuration
+### 1. Prepare the installation
 
 ```bash
 mkdir -p volumes/data volumes/config
-cp config/config.example.json volumes/config/config.json
-nano volumes/config/config.json
 ```
 
-Adjust:
-- Loxone Miniserver URL or host, username and password (in `.env`)
-- Required for automatic irrigation: weather provider, location, rain threshold and minimum temperature
-- Optional: MQTT broker details (in `.env`; MQTT is disabled by default)
+Configure Loxone and optional MQTT settings in `.env`. Weather provider,
+location and watering restrictions are configured later in the authenticated
+viewer. New installations do not need a `config.json`.
 
 ### 2. Start the service
 
@@ -81,14 +78,19 @@ Configure:
 
 The Weather Service is required for automatic irrigation. If weather data has not yet been received after startup, or has been unavailable for two hours, scheduled and moisture-based automatic watering is suspended. Manual watering remains independent of weather restrictions; the winter lock still blocks all watering.
 
-Existing weather settings are migrated automatically: legacy `lat`/`lon` become `location.latitude`/`location.longitude`, and `rainAmountThreshold` is retained as `rain.thresholdMm` because the existing scheduler interpreted it as millimeters of forecast precipitation over the next 24 hours. The old `rainThreshold` setting was a rain-probability percentage and is not reused as a millimeter threshold.
+Existing `config.json` settings are migrated once into SQLite on first startup.
+The legacy file is removed only after the database migration succeeds. Legacy
+`lat`/`lon` become `location.latitude`/`location.longitude`, and
+`rainAmountThreshold` is retained as `rain.thresholdMm` because the scheduler
+interpreted it as millimeters of forecast precipitation over the next 24
+hours. The old `rainThreshold` setting was a rain-probability percentage and
+is not reused as a millimeter threshold. `initialized` is migrated as well.
 
 Loxone and MQTT connection settings are supplied only through the
 `IRRIGATION_LOXONE_*` and `IRRIGATION_MQTT_*` variables in `.env`; they are no
-longer read from `config.json`. On startup, legacy `loxone` and `mqtt` entries
-are removed from that file and logged. Set the environment variables before
-starting the service; the Setup page displays device status but does not edit
-these settings.
+longer read from application settings or included in backups. Set the
+environment variables before starting the service; the Setup page displays
+device status but does not edit these settings.
 
 ## Loxone Configuration
 
@@ -280,7 +282,12 @@ Upload the required files to the Tasmota device's file system and ensure the cor
 
 ## Backup & Updates
 
-### Create backup
+Backups include zones, sequences, schedules, and application settings,
+including the weather API key. Keep exported files protected; the service
+creates them with owner-only permissions. Loxone and MQTT environment
+variables, logs, and other database tables are not part of the backup.
+Importing an older backup without application settings leaves current settings
+unchanged.
 
 ### Perform update
 
@@ -373,7 +380,8 @@ backend at port 8030 serves the API only.
 `docker-compose.yml` runs the Go backend ([docs/GO-BACKEND.md](docs/GO-BACKEND.md)):
 
 - `./volumes/data` -> `/data` - SQLite database, exports in `exports/`
-- `./volumes/config` -> `/config` - configuration file `config.json`
+- `./volumes/config` -> `/config` - temporary source for one-time migration
+  from an existing `config.json`; the service removes that file after import
 
 Logs go to stdout (`docker compose logs`). The migration and former fallback
 procedure are documented historically in [docs/UMSTELLUNG.md](docs/UMSTELLUNG.md).

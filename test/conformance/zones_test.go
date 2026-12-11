@@ -214,10 +214,6 @@ func TestZoneStartTasmota(t *testing.T) {
 	e.stopAllAtEnd(t)
 	device := unique("tasmota")
 	id := e.newZone(t, zoneSpec{Method: MethodTasmota, TasmotaTopic: device, TasmotaRelay: 2})
-	if e.Deviates(t, "NEW-01-TASMOTA-SUBSCRIBE") {
-		e.restartMQTT(t)
-	}
-
 	r := e.Call(t, "POST /zones/{id}/start", map[string]any{"duration": 1}, id).Expect(t, 200)
 	o := r.Object(t).Success(t)
 	if e.Backend != BackendNode {

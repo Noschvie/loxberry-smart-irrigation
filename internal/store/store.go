@@ -170,9 +170,7 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Tx is a write transaction for callers outside the package that combine
-// database changes with other steps (BE-07: the setup writes zone names and
-// the configuration file together).
+// Tx is a write transaction for callers combining database changes.
 type Tx struct {
 	tx *sql.Tx
 }

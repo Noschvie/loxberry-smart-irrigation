@@ -124,7 +124,7 @@ func newEnvWith(t *testing.T, act actuator.Actuator) *env {
 	if err := os.WriteFile(cfgPath, []byte(testConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := appconfig.Load(cfgPath)
+	cfg, _, err := appconfig.LoadDatabase(context.Background(), db, cfgPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,19 +375,25 @@ func TestSettingsConfigSave(t *testing.T) {
 		t.Errorf("zone 1 %v", z)
 	}
 	// Persisted: a restart reads the same.
-	again, _, err := appconfig.Load(e.cfgPath)
+	again, _, err := appconfig.LoadDatabase(context.Background(), e.db, "")
 	if err != nil || again.Get().Weather.Rain.ThresholdMm != 4 {
-		t.Errorf("after restart %+v %v", again.Get().Weather, err)
+		t.Errorf("after restart: config=%+v err=%v", again.Get().Weather, err)
 	}
 }
 
-// TestSettingsConfigWriteError: the file cannot be written; the API reports
-// the error without secrets and the zone names are rolled back (BE-07).
+// TestSettingsConfigWriteError: a settings table failure rolls back the zone
+// name update and leaves the in-memory configuration unchanged.
 func TestSettingsConfigWriteError(t *testing.T) {
 	e := newEnv(t)
-	if err := os.RemoveAll(filepath.Dir(e.cfgPath)); err != nil {
+	raw, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer raw.Close()
+	if _, err := raw.Exec(`DROP TABLE config`); err != nil {
+		t.Fatal(err)
+	}
+	before := e.cfg.Get()
 	r := expect(t, e.do("POST", "/api/settings/config", map[string]any{
 		"weather": map[string]any{"provider": "open-meteo"},
 		"zones":   []any{map[string]any{"id": 1, "name": "Rasen"}},
@@ -396,13 +402,15 @@ func TestSettingsConfigWriteError(t *testing.T) {
 	if o["success"] != false || o["error"] != msgConfigNotSaved {
 		t.Errorf("error body %v", o)
 	}
-	if bytes.Contains(r.body, []byte("secret")) || bytes.Contains(r.body, []byte(e.cfgPath)) {
+	if bytes.Contains(r.body, []byte("secret")) {
 		t.Errorf("error leaks details: %s", r.body)
 	}
-	if z := expect(t, e.do("GET", "/api/zones/1", nil), 200).object(t); z["name"] != "Zone 1" {
-		t.Errorf("zone name %v changed although the configuration was not saved", z["name"])
+	if z, ok, err := e.db.Zone(context.Background(), 1); err != nil || !ok {
+		t.Fatalf("read zone: ok=%v err=%v", ok, err)
+	} else if name, _ := z.Get("name"); name != "Zone 1" {
+		t.Errorf("zone name %v changed although the configuration was not saved", name)
 	}
-	if e.cfg.Get().Loxone.Host != "lox:80" {
+	if got := e.cfg.Get(); got.Weather != before.Weather || got.Initialized != before.Initialized {
 		t.Error("configuration in memory changed")
 	}
 }
@@ -420,12 +428,12 @@ func TestMQTTSettingsAreEnvironmentManaged(t *testing.T) {
 	if s["enabled"] != true || s["baseTopic"] != "irrigation" || s["password"] != nil || s["username"] != nil {
 		t.Errorf("status %v", s)
 	}
-	data, err := os.ReadFile(e.cfgPath)
+	data, err := e.db.AppConfig(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), `"mqtt"`) || strings.Contains(string(data), "mqtt-secret") {
-		t.Errorf("MQTT runtime settings were persisted: %s", data)
+	if _, ok := data["app.mqtt.password"]; ok || data["app.weather.api_key"] != "owm-key" {
+		t.Errorf("database app settings contain MQTT secrets or lost weather key: %v", data)
 	}
 }
 

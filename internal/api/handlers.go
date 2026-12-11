@@ -286,7 +286,7 @@ func (s *server) getSettingsConfig(w http.ResponseWriter, r *http.Request) {
 
 // msgConfigNotSaved is the error of a failed configuration write; it holds
 // no details of the file or its content (BE-07).
-const msgConfigNotSaved = "Konfiguration konnte nicht gespeichert werden"
+const msgConfigNotSaved = "Konfiguration konnte nicht in der Datenbank gespeichert werden"
 
 // postSettingsConfig saves weather settings and zone names. Device settings
 // are runtime-only and cannot be changed through this endpoint.
@@ -322,23 +322,12 @@ func (s *server) postSettingsConfig(w http.ResponseWriter, r *http.Request) {
 		c.Initialized = true
 		return nil
 	}
-	var cfgErr error
-	err = s.Store.InTx(r.Context(), func(tx *store.Tx) error {
-		if err := tx.UpdateZoneNames(r.Context(), zones); err != nil {
-			return err
-		}
-		_, cfgErr = s.Config.Update(update)
-		return cfgErr
+	_, err = s.Config.UpdateInTx(r.Context(), update, func(tx *store.Tx) error {
+		return tx.UpdateZoneNames(r.Context(), zones)
 	})
-	switch {
-	case cfgErr != nil:
-		s.Logger.Error("configuration not saved", "error", cfgErr)
+	if err != nil {
+		s.Logger.Error("configuration transaction failed", "error", err)
 		failure(w, http.StatusInternalServerError, msgConfigNotSaved)
-		return
-	case err != nil:
-		// The commit failed after the file was written: report it as a
-		// partial failure instead of success.
-		s.internalError(w, r, fmt.Errorf("zone names not saved: %w", err), true)
 		return
 	}
 	s.Logger.Info("configuration saved", "zones", len(zones))

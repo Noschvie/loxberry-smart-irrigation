@@ -63,6 +63,12 @@ services:
       IRRIGATION_CONFIG_FILE: /data/config.json
       IRRIGATION_TIMEZONE: Europe/Vienna
       IRRIGATION_LOG_LEVEL: debug
+      IRRIGATION_LOXONE_HOST: devicesim:8081
+      IRRIGATION_LOXONE_USERNAME: conformance
+      IRRIGATION_LOXONE_PASSWORD: conformance
+      IRRIGATION_MQTT_ENABLED: "true"
+      IRRIGATION_MQTT_BROKER: mqtt://mosquitto:1883
+      IRRIGATION_MQTT_BASE_TOPIC: irrigation
     volumes:
       - certs:/certs:ro
       - ./config.json:/fixtures/config.json:ro

@@ -18,9 +18,10 @@ import (
 // zones, sequences and schedules with every column, as the Node backend
 // exports them. Sequence steps and schedule days are decoded arrays.
 type Backup struct {
-	Zones     []Row `json:"zones"`
-	Sequences []Row `json:"sequences"`
-	Schedules []Row `json:"schedules"`
+	Zones     []Row             `json:"zones"`
+	Sequences []Row             `json:"sequences"`
+	Schedules []Row             `json:"schedules"`
+	Settings  map[string]string `json:"settings,omitempty"`
 }
 
 // Export reads zones (by id), sequences (newest first) and schedules (by
@@ -36,6 +37,11 @@ func (s *Store) Export(ctx context.Context) (Backup, error) {
 			return err
 		}
 		b.Schedules, err = queryRows(ctx, tx, `SELECT `+s.selectList("schedules", "")+` FROM schedules ORDER BY time`)
+		if err != nil {
+			return err
+		}
+		b.Settings, err = readAppConfig(ctx, tx)
+		delete(b.Settings, "app.schema_version")
 		return err
 	})
 	if err != nil {
@@ -94,7 +100,7 @@ type ImportResult struct {
 // entries keep the name, zone_id becomes NULL). Entries without id are
 // skipped like in the Node backend. Invalid entries fail with a
 // ValidationError before anything changes.
-func (s *Store) Import(ctx context.Context, zones, sequences, schedules []map[string]any) (ImportResult, error) {
+func (s *Store) Import(ctx context.Context, zones, sequences, schedules []map[string]any, settings map[string]string) (ImportResult, error) {
 	res := ImportResult{Zones: len(zones), Sequences: len(sequences), Schedules: len(schedules)}
 	zoneIDs, err := importIDs("zones", zones)
 	if err != nil {
@@ -125,6 +131,11 @@ func (s *Store) Import(ctx context.Context, zones, sequences, schedules []map[st
 	}
 
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		if settings != nil {
+			if err := (&Tx{tx: tx}).SetAppConfig(ctx, settings); err != nil {
+				return fmt.Errorf("application settings: %w", err)
+			}
+		}
 		for _, q := range []string{`DELETE FROM schedules`, `DELETE FROM sequences`} {
 			if _, err := tx.ExecContext(ctx, q); err != nil {
 				return err
@@ -308,7 +319,6 @@ var resetObjects = []string{
 	"DROP TABLE IF EXISTS sequences",
 	"DROP TABLE IF EXISTS zones",
 	"DROP TABLE IF EXISTS users",
-	"DROP TABLE IF EXISTS config",
 	"DROP TABLE IF EXISTS settings",
 	"DROP TABLE IF EXISTS weather_log",
 	"DROP TABLE IF EXISTS winter_mode",

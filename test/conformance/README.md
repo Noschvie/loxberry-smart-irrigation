@@ -12,7 +12,10 @@ nur noch in der Repository-Historie (Stand vor der Stilllegung: `2968276`).
 Loxone, Tasmota, MQTT und die Wetterdienste werden simuliert; das Backend
 vertraut der Test-CA ueber `SSL_CERT_FILE`. Eine reale Bewaesserung kann
 dadurch nicht ausgeloest werden. Die Konfiguration `env/config.json` wird
-bei jedem Start frisch kopiert.
+bei jedem Start frisch kopiert; Loxone und MQTT werden in `env/compose.yaml`
+ueber Umgebungsvariablen fuer die simulierten Dienste konfiguriert.
+Der Fehlerfall einer getrennten MQTT-Verbindung wird im API-Test
+`TestZoneStartMQTTNotConnected` mit dem echten MQTT-Aktor geprueft.
 
 ```sh
 docker compose -f test/conformance/env/compose.yaml up -d --build --wait

@@ -39,7 +39,7 @@ func (s *server) busy() bool {
 	return false
 }
 
-// backupExport writes zones, sequences and schedules as a JSON file into
+// backupExport writes zones, sequences, schedules and application settings as a JSON file into
 // the export directory and reports its path; with ?download=1 the export
 // itself is the answer (Node backend: routes/backup.js).
 func (s *server) backupExport(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +48,7 @@ func (s *server) backupExport(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, r, err, true)
 		return
 	}
+	delete(b.Settings, "app.schema_version")
 	exportedAt := s.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	data := map[string]any{
 		"exported_at": exportedAt,
@@ -96,7 +97,7 @@ func writeExport(dir, path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("export file: %w", err)
 	}
-	if err := os.Chmod(tmp.Name(), 0o640); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
 		return fmt.Errorf("export file: %w", err)
 	}
 	return os.Rename(tmp.Name(), path)
@@ -134,11 +135,32 @@ func (s *server) backupImport(w http.ResponseWriter, r *http.Request) {
 		}
 		lists[name] = entries
 	}
+	var appSettings map[string]string
+	if raw, present := data["settings"]; present {
+		values, ok := raw.(map[string]any)
+		if !ok {
+			failure(w, http.StatusBadRequest, "Ungültiges JSON: data.settings muss ein Objekt sein")
+			return
+		}
+		appSettings = make(map[string]string, len(values))
+		for key, value := range values {
+			text, ok := value.(string)
+			if !ok {
+				failure(w, http.StatusBadRequest, fmt.Sprintf("Ungültiges JSON: data.settings.%s muss eine Zeichenkette sein", key))
+				return
+			}
+			appSettings[key] = text
+		}
+		if _, err := appconfig.FromSettings(appSettings); err != nil {
+			failure(w, http.StatusBadRequest, "Ungültiges JSON: Anwendungseinstellungen: "+err.Error())
+			return
+		}
+	}
 	if s.busy() {
 		failure(w, http.StatusConflict, msgBusy)
 		return
 	}
-	res, err := s.Store.Import(r.Context(), lists["zones"], lists["sequences"], lists["schedules"])
+	res, err := s.Store.Import(r.Context(), lists["zones"], lists["sequences"], lists["schedules"], appSettings)
 	var ve *store.ValidationError
 	switch {
 	case errors.As(err, &ve):
@@ -148,6 +170,12 @@ func (s *server) backupImport(w http.ResponseWriter, r *http.Request) {
 		s.Logger.Error("import failed", "error", err)
 		failure(w, http.StatusInternalServerError, "Datenbank-Transaktion fehlgeschlagen: "+err.Error())
 		return
+	}
+	if appSettings != nil {
+		if err := s.Config.ReplaceFromSettings(appSettings); err != nil {
+			s.internalError(w, r, err, false)
+			return
+		}
 	}
 	if s.OnSchedulesChanged != nil {
 		s.OnSchedulesChanged()

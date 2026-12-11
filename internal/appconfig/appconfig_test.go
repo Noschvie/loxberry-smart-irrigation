@@ -5,269 +5,175 @@
 package appconfig
 
 import (
-	"encoding/json"
-	"errors"
+	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Noschvie/smart-irrigation-service/internal/store"
 )
 
-const nodeConfig = `{
+const legacyConfig = `{
   "initialized": true,
   "setup_complete": true,
-  "loxone": { "host": "lox:80", "username": "u", "password": "secret" },
+  "loxone": { "host": "lox:80", "username": "u", "password": "legacy-secret" },
   "weather": {
-    "provider": "open-meteo",
-    "apiKey": "",
+    "provider": "openweathermap",
+    "apiKey": "weather-secret",
     "location": { "latitude": 48.2, "longitude": 16.37 },
-    "rain": { "thresholdMm": 3, "forecastDays": 1 },
+    "rain": { "thresholdMm": 3, "forecastDays": 2 },
     "temperature": { "minimumCelsius": 4 }
   },
-  "mqtt": {
-    "enabled": true,
-    "broker": "mqtt://mosquitto:1883",
-    "username": "",
-    "password": "pw",
-    "baseTopic": "garden"
-  }
+  "mqtt": { "enabled": true, "password": "mqtt-secret" }
 }`
 
-func writeTemp(t *testing.T, content string) string {
+func openDB(t *testing.T) (*store.Store, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "config.json")
-	if content != "" {
-		if err := os.WriteFile(path, []byte(content), 0o640); err != nil {
-			t.Fatal(err)
-		}
+	path := filepath.Join(t.TempDir(), "irrigation.db")
+	db, err := store.Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return path
+	t.Cleanup(func() { _ = db.Close() })
+	return db, path
 }
 
-func TestLoadNodeFile(t *testing.T) {
-	path := writeTemp(t, nodeConfig)
-	s, res, err := Load(path)
+func TestLoadDatabaseMigratesLegacyFileOnce(t *testing.T) {
+	db, _ := openDB(t)
+	legacyPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(legacyPath, []byte(legacyConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, result, err := LoadDatabase(context.Background(), db, legacyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Created || !res.Migrated {
-		t.Errorf("result %+v, want removal of legacy device settings", res)
+	got := cfg.Get()
+	if !result.Migrated || !result.DeviceSettingsRemoved || !result.LegacyFileRemoved {
+		t.Errorf("migration result %+v", result)
 	}
-	c := s.Get()
-	if !c.Initialized || c.Loxone.Host != "" || c.MQTT.Enabled || c.MQTT.Broker != "" ||
-		c.MQTT.BaseTopic != DefaultBaseTopic || c.Weather.Rain.ThresholdMm != 3 ||
-		c.Weather.Temperature.MinimumCelsius != 4 ||
-		string(c.Extra["setup_complete"]) != "true" {
-		t.Errorf("config %+v", c)
+	if got.Weather.APIKey != "weather-secret" || got.Weather.Rain.ThresholdMm != 3 ||
+		got.Weather.Location.Latitude != 48.2 || !got.Initialized {
+		t.Errorf("migrated config %+v", got)
 	}
-	data, err := os.ReadFile(path)
+	if _, err := os.Stat(legacyPath); !os.IsNotExist(err) {
+		t.Errorf("legacy config file still exists: %v", err)
+	}
+	values, err := db.AppConfig(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, removed := range []string{`"loxone"`, `"mqtt"`, "secret", "mqttPassword"} {
-		if strings.Contains(string(data), removed) {
-			t.Errorf("migrated configuration still contains %q: %s", removed, data)
-		}
+	if values["app.weather.api_key"] != "weather-secret" || values["app.initialized"] != "true" ||
+		values["app.schema_version"] != settingsVersion || strings.Contains(strings.Join(mapValues(values), " "), "legacy-secret") {
+		t.Errorf("database settings %+v", values)
 	}
-}
+	if got.Loxone.Host != "" || got.MQTT.Enabled {
+		t.Errorf("device settings should not migrate from JSON: %+v", got)
+	}
 
-func TestLoadMissingCreatesDefaults(t *testing.T) {
-	path := writeTemp(t, "")
-	s, res, err := Load(path)
+	// A stale file at the migration path cannot override the database after
+	// migration; it is removed without being loaded.
+	if err := os.WriteFile(legacyPath, []byte(`{"initialized":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, result, err := LoadDatabase(context.Background(), db, legacyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Created {
-		t.Error("file not reported as created")
+	if result.Migrated || reloaded.Get().Weather.APIKey != "weather-secret" {
+		t.Errorf("database settings were not authoritative: result=%+v config=%+v", result, reloaded.Get())
 	}
-	c := s.Get()
-	if c.Initialized || c.Weather.Provider != "open-meteo" || c.Weather.Location.Latitude != 48.70 ||
-		c.MQTT.Broker != "" || c.MQTT.BaseTopic != DefaultBaseTopic || c.MQTT.Enabled {
-		t.Errorf("defaults %+v", c)
-	}
-	fi, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
-		t.Errorf("new file mode %v, want 0600", fi.Mode().Perm())
-	}
-}
-
-func TestLoadLegacyWeather(t *testing.T) {
-	path := writeTemp(t, `{"weather":{"lat":47.1,"lon":15.4,"rainAmountThreshold":5,"enabled":true}}`)
-	s, res, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.Migrated {
-		t.Error("legacy weather not reported")
-	}
-	w := s.Get().Weather
-	if w.Location.Latitude != 47.1 || w.Location.Longitude != 15.4 || w.Rain.ThresholdMm != 5 || w.Rain.ForecastDays != 1 {
-		t.Errorf("weather %+v", w)
-	}
-	// Written back in the new format.
-	data, _ := os.ReadFile(path)
-	var back struct {
-		Weather map[string]any `json:"weather"`
-	}
-	if err := json.Unmarshal(data, &back); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := back.Weather["lat"]; ok {
-		t.Errorf("old key lat still in file: %s", data)
-	}
-	if _, ok := back.Weather["location"]; !ok {
-		t.Errorf("location missing in file: %s", data)
+	if _, err := os.Stat(legacyPath); !os.IsNotExist(err) {
+		t.Errorf("stale config file was not removed: %v", err)
 	}
 }
 
-func TestLoadInvalid(t *testing.T) {
-	for _, content := range []string{"{", "[]", "null"} {
-		if _, _, err := Load(writeTemp(t, content)); err == nil {
-			t.Errorf("content %q accepted", content)
-		}
-	}
-}
-
-// TestUpdatePersists: mutable application settings remain in JSON after restart.
-func TestUpdatePersists(t *testing.T) {
-	path := writeTemp(t, nodeConfig)
-	s, _, err := Load(path)
+func TestLoadDatabaseDefaultsWithoutLegacyFile(t *testing.T) {
+	db, _ := openDB(t)
+	cfg, result, err := LoadDatabase(context.Background(), db, filepath.Join(t.TempDir(), "missing.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.SetRuntimeSettings(Loxone{Host: "lox:80", Username: "u", Password: "secret"},
-		MQTT{Enabled: true, Broker: "mqtt://mosquitto:1883", Username: "mq", Password: "pw", BaseTopic: "garden"})
-	if _, err := s.Update(func(c *Config) error {
+	if result.Migrated || cfg.Get().Initialized || cfg.Get().Weather.Provider != DefaultProvider {
+		t.Errorf("defaults %+v, result %+v", cfg.Get(), result)
+	}
+	reloaded, _, err := LoadDatabase(context.Background(), db, "")
+	if err != nil || reloaded.Get().Weather.Location.Latitude != DefaultLatitude {
+		t.Errorf("database defaults %+v, %v", reloaded, err)
+	}
+}
+
+func TestUpdatePersistsKeyValuesAndKeepsRuntimeSettingsOut(t *testing.T) {
+	db, _ := openDB(t)
+	cfg, _, err := LoadDatabase(context.Background(), db, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.SetRuntimeSettings(Loxone{Host: "lox", Username: "user", Password: "password"},
+		MQTT{Enabled: true, Broker: "mqtt://broker", Username: "user", Password: "mqtt-secret", BaseTopic: "garden"})
+	if _, err := cfg.Update(func(c *Config) error {
+		c.Initialized = true
+		c.Weather.Provider = "openweathermap"
+		c.Weather.APIKey = "owm-key"
 		c.Weather.Rain.ThresholdMm = 5
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s2, _, err := Load(path)
+	values, err := db.AppConfig(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := s2.Get()
-	if c.Weather.Rain.ThresholdMm != 5 {
-		t.Errorf("after restart weather %+v, want threshold 5", c.Weather)
+	if values["app.initialized"] != "true" || values["app.weather.api_key"] != "owm-key" ||
+		values["app.weather.rain_threshold_mm"] != "5" || values["app.schema_version"] != settingsVersion {
+		t.Errorf("stored settings %+v", values)
 	}
-	if c.MQTT.Enabled || c.MQTT.BaseTopic != DefaultBaseTopic || c.MQTT.Broker != "" || c.Loxone.Host != "" ||
-		string(c.Extra["setup_complete"]) != "true" {
-		t.Errorf("after restart %+v", c)
+	for key, value := range values {
+		if strings.Contains(key, "loxone") || strings.Contains(key, "mqtt") ||
+			strings.Contains(value, "mqtt-secret") || strings.Contains(value, "password") {
+			t.Errorf("runtime secret persisted in %s=%q", key, value)
+		}
 	}
-	fi, _ := os.Stat(path)
-	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640 {
-		t.Errorf("mode %v, want the mode of the old file 0640", fi.Mode().Perm())
-	}
-	// No temporary files are left.
-	entries, _ := os.ReadDir(filepath.Dir(path))
-	if len(entries) != 1 {
-		t.Errorf("directory holds %d entries, want only config.json", len(entries))
+	reloaded, _, err := LoadDatabase(context.Background(), db, "")
+	if err != nil || reloaded.Get().Weather.APIKey != "owm-key" || reloaded.Get().Weather.Rain.ThresholdMm != 5 {
+		t.Errorf("reloaded config %+v, %v", reloaded, err)
 	}
 }
 
-// TestUpdateWriteError: a failed write reaches the caller and changes
-// nothing, neither in memory nor on disk (BE-07).
-func TestUpdateWriteError(t *testing.T) {
-	path := writeTemp(t, nodeConfig)
-	s, _, err := Load(path)
+func TestFromSettingsRejectsInvalidValues(t *testing.T) {
+	valid := (Config{Initialized: true, Weather: NormalizeWeather(nil)}).Settings()
+	valid["app.weather.provider"] = "not-a-provider"
+	if _, err := FromSettings(valid); err == nil {
+		t.Fatal("invalid provider accepted")
+	}
+	valid = (Config{Initialized: true, Weather: NormalizeWeather(nil)}).Settings()
+	valid["app.weather.latitude"] = "NaN"
+	if _, err := FromSettings(valid); err == nil {
+		t.Fatal("NaN latitude accepted")
+	}
+	valid = (Config{Initialized: true, Weather: NormalizeWeather(nil)}).Settings()
+	valid["app.mqtt.password"] = "secret"
+	if _, err := FromSettings(valid); err == nil {
+		t.Fatal("unknown device setting accepted")
+	}
+}
+
+func TestParseLegacyWeather(t *testing.T) {
+	cfg, migrated, removed, err := Parse([]byte(`{"weather":{"lat":47.1,"lon":15.4,"rainAmountThreshold":5}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.writeFile = func(string, []byte) error { return errors.New("no space left on device") }
-	_, err = s.Update(func(c *Config) error {
-		c.MQTT.BaseTopic = "lost"
-		return nil
-	})
-	if !errors.Is(err, ErrWrite) {
-		t.Fatalf("Update: %v, want ErrWrite", err)
-	}
-	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "pw") {
-		t.Errorf("error contains a secret: %v", err)
-	}
-	if s.Get().MQTT.BaseTopic != DefaultBaseTopic {
-		t.Error("configuration in memory changed although the file was not written")
-	}
-	data, _ := os.ReadFile(path)
-	if strings.Contains(string(data), "secret") || strings.Contains(string(data), "mqttPassword") {
-		t.Error("device credentials remain in the file after migration")
+	if !migrated || removed || cfg.Weather.Location.Latitude != 47.1 ||
+		cfg.Weather.Location.Longitude != 15.4 || cfg.Weather.Rain.ThresholdMm != 5 {
+		t.Errorf("legacy parse %+v migrated=%v removed=%v", cfg, migrated, removed)
 	}
 }
 
-// TestUpdateReadOnlyDir uses the real write path: the directory is not
-// writable, so the temporary file cannot be created.
-func TestUpdateReadOnlyDir(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("directory permissions are not enforced the same way on Windows")
+func mapValues(values map[string]string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, value)
 	}
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	path := writeTemp(t, nodeConfig)
-	s, _, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Dir(path)
-	if err := os.Chmod(dir, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o700) })
-	if _, err := s.Update(func(c *Config) error { c.Initialized = false; return nil }); !errors.Is(err, ErrWrite) {
-		t.Fatalf("Update: %v, want ErrWrite", err)
-	}
-	if !s.Get().Initialized {
-		t.Error("configuration in memory changed")
-	}
-}
-
-func TestUpdateFnError(t *testing.T) {
-	s, _, err := Load(writeTemp(t, nodeConfig))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fail := errors.New("stop")
-	if _, err := s.Update(func(c *Config) error { c.Loxone.Host = "x"; return fail }); !errors.Is(err, fail) {
-		t.Fatalf("Update: %v", err)
-	}
-	if s.Get().Loxone.Host != "" {
-		t.Error("configuration changed after fn error")
-	}
-}
-
-func TestNormalizeWeather(t *testing.T) {
-	w := NormalizeWeather(map[string]any{
-		"provider": "openweathermap",
-		"apiKey":   "k",
-		"location": map[string]any{"latitude": 1.5},
-		"rain":     map[string]any{"thresholdMm": nil},
-	})
-	if w.Provider != "openweathermap" || w.APIKey != "k" || w.Location.Latitude != 1.5 ||
-		w.Location.Longitude != DefaultLongitude || w.Rain.ThresholdMm != DefaultRainMm ||
-		w.Temperature.MinimumCelsius != DefaultMinimumCelsius {
-		t.Errorf("weather %+v", w)
-	}
-	if w := NormalizeWeather(map[string]any{"provider": ""}); w.Provider != DefaultProvider {
-		t.Errorf("empty provider: %q", w.Provider)
-	}
-}
-
-func TestMarshalOrder(t *testing.T) {
-	c := Default()
-	c.Extra = map[string]json.RawMessage{"b": json.RawMessage(`1`), "a": json.RawMessage(`"x"`)}
-	b, err := json.Marshal(c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(b)
-	if !strings.HasPrefix(s, `{"initialized":false,"weather":`) || strings.Index(s, `"a":"x"`) > strings.Index(s, `"b":1`) {
-		t.Errorf("JSON %s", s)
-	}
-	if strings.Contains(s, `"mqtt"`) || strings.Contains(s, `"loxone"`) {
-		t.Errorf("runtime device settings serialized: %s", s)
-	}
+	return out
 }

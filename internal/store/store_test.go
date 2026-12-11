@@ -217,6 +217,25 @@ func TestOpenNewerSchema(t *testing.T) {
 	}
 }
 
+func TestResetPreservesApplicationSettings(t *testing.T) {
+	s, _ := openTemp(t)
+	ctx := context.Background()
+	values := map[string]string{"app.initialized": "true", "app.weather.api_key": "secret"}
+	if err := s.SaveAppConfig(ctx, values); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reset(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AppConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["app.initialized"] != "true" || got["app.weather.api_key"] != "secret" {
+		t.Errorf("reset lost application settings: %v", got)
+	}
+}
+
 func factors(t *testing.T, s *Store) [12]float64 {
 	t.Helper()
 	rows, err := s.SeasonalFactors(context.Background())

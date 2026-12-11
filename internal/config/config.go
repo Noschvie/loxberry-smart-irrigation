@@ -64,7 +64,7 @@ type Config struct {
 	WSPort int
 	// DBPath is the SQLite database file.
 	DBPath string
-	// ConfigFile is the JSON file of the application settings.
+	// ConfigFile is read only for one-time migration of legacy settings.
 	ConfigFile string
 	// Timezone is the one time zone of schedules, the daily check, the
 	// current month and the log lines (E-08).

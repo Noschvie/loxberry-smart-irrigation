@@ -5,12 +5,18 @@
 package conformance
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestMQTTStatus(t *testing.T) {
 	e := setup(t)
+	Eventually(t, 15*time.Second, "MQTT connected", func() bool {
+		status := e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t)
+		connected, _ := status.Get("connected")
+		return connected == true
+	})
 	e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t).
 		Kinds(t, "enabled", KBool, "connected", KBool, "broker", KString, "baseTopic", KString).
 		Equal(t, "enabled", true).Equal(t, "connected", true).Equal(t, "baseTopic", "irrigation").
@@ -19,15 +25,13 @@ func TestMQTTStatus(t *testing.T) {
 
 func TestMQTTConfig(t *testing.T) {
 	e := setup(t)
-	t.Cleanup(func() { e.restartMQTT(t) })
-	o := e.Call(t, "POST /mqtt/config", map[string]any{"enabled": true, "baseTopic": "irrigation"}).
-		Expect(t, 200).Object(t).Equal(t, "success", true)
-	o.Obj(t, "config").Kinds(t, "enabled", KBool, "connected", KBool, "broker", KString, "baseTopic", KString).
-		Equal(t, "baseTopic", "irrigation").Lacks(t, "password")
-	Eventually(t, 15*time.Second, "MQTT reconnected", func() bool {
-		v, _ := e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t).Get("connected")
-		return v == true
-	})
+	o := e.Call(t, "POST /mqtt/config", map[string]any{"enabled": false, "baseTopic": "other"}).
+		Expect(t, 409).Object(t).Failure(t)
+	if msg := o.Str(t, "error"); !strings.Contains(msg, "Umgebungsvariablen") {
+		t.Errorf("error %q does not explain environment-managed settings", msg)
+	}
+	e.Call(t, "GET /mqtt/status", nil).Expect(t, 200).Object(t).
+		Equal(t, "enabled", true).Equal(t, "connected", true).Equal(t, "baseTopic", "irrigation")
 }
 
 func TestMQTTTest(t *testing.T) {
