@@ -1,6 +1,17 @@
 * text=auto
 
-# Scripts and executable workflow definitions use Unix line endings.
+# Text and source files use LF even when core.autocrlf is enabled.
+*.css text eol=lf
+*.conf text eol=lf
+*.example text eol=lf
+*.go text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+*.templ text eol=lf
+*.txt text eol=lf
+*.svg text eol=lf
 *.be text eol=lf
 *.bat text eol=lf
 *.cmd text eol=lf
@@ -12,3 +23,8 @@
 *.sh text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+.*ignore text eol=lf
+.env* text eol=lf
+.gitattributes text eol=lf
+LICENSE text eol=lf
+Dockerfile* text eol=lf
