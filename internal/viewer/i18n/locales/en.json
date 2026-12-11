@@ -237,7 +237,6 @@
   "wall.condition.snow": "Snow",
   "wall.condition.thunderstorm": "Thunderstorm",
   "wall.condition.unknown": "Unknown",
-  "wall.schedule_zone": "Times in browser time, calculated in the scheduler time zone:",
   "dashboard.weather_ok": "Available",
   "dashboard.weather_refreshed": "Weather data reloaded.",
   "dashboard.weather_refresh_failed": "Weather data could not be refreshed",
