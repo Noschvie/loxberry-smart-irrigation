@@ -19,7 +19,9 @@ name: Release
 #                              image YYYY.MM.DD[.N] (no "v") and latest,
 #                              git tag vYYYY.MM.DD[.N],
 #                              main fast-forwarded, GitHub release
-#   pull request             → dry run without push (release files only)
+#   pull request             → dry run without push (release files only);
+#                              the tests of a pull request run in
+#                              conformance.yml, not a second time here
 #   weekly / manual run      → rebuild of development (edge) and of the
 #                              newest release tag (same tag, new digest),
 #                              so base image security updates arrive
@@ -62,9 +64,11 @@ on:
 permissions:
   contents: read
 
+# Releases and pushes to development run one after the other; a new push to
+# a pull request cancels the dry run of the previous commit.
 concurrency:
   group: release-${{ github.ref }}-${{ inputs.version }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE: ghcr.io/noschvie/smart-irrigation-service
@@ -181,9 +185,11 @@ jobs:
           echo "viewer_matrix=$(echo "[$items]" | jq -c '{include: map(select(.viewer))}')" >> "$GITHUB_OUTPUT"
           echo "Targets: [$items]"
 
+  # Not for pull requests: conformance.yml tests them already.
   conformance:
     name: tests ${{ matrix.version }}
     needs: targets
+    if: github.event_name != 'pull_request'
     strategy:
       matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
     uses: ./.github/workflows/conformance.yml
@@ -193,6 +199,8 @@ jobs:
   image:
     name: image ${{ matrix.version }}
     needs: [targets, conformance]
+    # Tests passed, or skipped for a pull request (dry run).
+    if: ${{ !cancelled() && needs.targets.result == 'success' && (needs.conformance.result == 'success' || needs.conformance.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -225,8 +233,14 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           # Always fresh base images.
+          # Fresh base images always; the layer cache (as in
+          # phylax-syslog-service) only for pushes to development and pull
+          # requests. Releases and the weekly rebuild build without cache
+          # and refresh it.
           pull: true
-          no-cache: true
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
           sbom: true
           provenance: mode=max
           build-args: |
@@ -302,7 +316,7 @@ jobs:
   viewer-image:
     name: viewer image ${{ matrix.version }}
     needs: [targets, conformance]
-    if: fromJSON(needs.targets.outputs.viewer_matrix).include[0] != null
+    if: ${{ !cancelled() && needs.targets.result == 'success' && (needs.conformance.result == 'success' || needs.conformance.result == 'skipped') && fromJSON(needs.targets.outputs.viewer_matrix).include[0] != null }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -336,7 +350,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           pull: true
-          no-cache: true
+          no-cache: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          cache-from: type=gha,scope=viewer
+          cache-to: type=gha,mode=max,scope=viewer
           sbom: true
           provenance: mode=max
           build-args: |
