@@ -201,7 +201,7 @@ footer {
   footer {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-    padding: 0 16px 16px;
+    padding: 0 16px 28px;
   }
 
   header {
@@ -224,7 +224,7 @@ footer {
   footer {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
-    padding: 0 44px 20px;
+    padding: 0 44px 32px;
   }
 }
 
