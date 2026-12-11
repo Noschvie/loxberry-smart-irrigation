@@ -28,6 +28,8 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     -o /out/viewer ./cmd/viewer
 
 FROM gcr.io/distroless/static-debian13:nonroot
+ARG VERSION=dev
+LABEL org.opencontainers.image.version="${VERSION}"
 COPY --from=build /out/viewer /usr/local/bin/viewer
 USER nonroot:nonroot
 ENV IRRIGATION_VIEWER_LISTEN_ADDR=:8080
