@@ -176,7 +176,11 @@ func owmCurrent(ws weatherSettings) map[string]any {
 }
 
 func owmForecast(r *http.Request, ws weatherSettings) map[string]any {
+	const maxCnt = 240
 	cnt := intParam(r, "cnt", 40)
+	if cnt > maxCnt {
+		cnt = maxCnt
+	}
 	start := time.Now().Truncate(3 * time.Hour).Add(3 * time.Hour)
 	list := make([]any, cnt)
 	for i := range cnt {
