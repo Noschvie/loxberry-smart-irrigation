@@ -18,14 +18,16 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-COPY webfrontend/ ./webfrontend/
-ARG TARGETOS TARGETARCH
+ARG TARGETOS
+ARG TARGETARCH
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/irrigationd ./cmd/irrigationd
 
 FROM debian:trixie-slim
+ARG VERSION=dev
+LABEL org.opencontainers.image.version="${VERSION}"
 # ca-certificates and tzdata are mandatory (pmss design 7.7).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tzdata \

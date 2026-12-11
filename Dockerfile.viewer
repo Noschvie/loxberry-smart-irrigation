@@ -20,13 +20,16 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/viewer/ ./cmd/viewer/
 COPY internal/viewer/ ./internal/viewer/
-ARG TARGETOS TARGETARCH
+ARG TARGETOS
+ARG TARGETARCH
 ARG VERSION=dev
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/viewer ./cmd/viewer
 
 FROM gcr.io/distroless/static-debian13:nonroot
+ARG VERSION=dev
+LABEL org.opencontainers.image.version="${VERSION}"
 COPY --from=build /out/viewer /usr/local/bin/viewer
 USER nonroot:nonroot
 ENV IRRIGATION_VIEWER_LISTEN_ADDR=:8080

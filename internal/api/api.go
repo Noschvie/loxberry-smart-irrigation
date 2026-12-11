@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"math"
 	"mime"
@@ -115,9 +114,6 @@ type Options struct {
 	// DatabaseReset serves POST /api/database/reset; off it answers 404 as
 	// the Node backend in production.
 	DatabaseReset bool
-	// Static holds the pages served outside /api (package webfrontend):
-	// html at /, wall-panel, static and docs; nil: none.
-	Static fs.FS
 	// Now returns the current time; tests set it.
 	Now func() time.Time
 }
@@ -231,10 +227,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/seasonal-factors/{month}", s.putSeasonalFactor)
 	mux.HandleFunc("POST /api/seasonal-factors/bulk", s.seasonalFactorsBulk)
 
-	// Unknown API paths answer 404 for every method (Express), not 405
-	// because of the static pages below.
+	// Unknown API paths answer 404 for every method (Express), not 405.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) })
-	s.staticRoutes(mux)
 }
 
 // middleware recovers from panics, limits request bodies and logs every

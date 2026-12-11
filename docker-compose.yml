@@ -21,10 +21,8 @@
 # the viewer, set IRRIGATION_WS_HOST_ADDR=127.0.0.1 so that the backend
 # WebSocket port is no longer reachable from the network, and bind port
 # 8030 to the LAN address (IRRIGATION_LAN_ADDR): port 8030 has NO login
-# (old GUI, REST API) and must never be reachable from the Internet
+# (REST API) and must never be reachable from the Internet
 # (stage 1 exception, web GUI spec 11.8).
-
-# http://bullendorf.sieben.neunzehn.at:8030/wall-panel/
 
 services:
   smartirrigation:
@@ -39,12 +37,12 @@ services:
       - IRRIGATION_CONFIG_FILE=/config/config.json
       - IRRIGATION_EXPORT_DIR=/data/exports
     ports:
-      # HTTP: REST API and old web GUI, without login. Bind to the LAN
+      # HTTP: REST API without login. Bind to the LAN
       # address of the host (IRRIGATION_LAN_ADDR); the default 0.0.0.0
       # (all interfaces) does not restrict anything.
       - "${IRRIGATION_LAN_ADDR:-0.0.0.0}:8030:3000"
-      # WebSocket of the old web GUI; the viewer does not need it on the
-      # host (IRRIGATION_WS_HOST_ADDR=127.0.0.1 closes it to the network).
+      # The viewer does not need the backend WebSocket on the host
+      # (IRRIGATION_WS_HOST_ADDR=127.0.0.1 closes it to the network).
       - "${IRRIGATION_WS_HOST_ADDR:-0.0.0.0}:3001:3001"
     networks:
       - irrigation-network

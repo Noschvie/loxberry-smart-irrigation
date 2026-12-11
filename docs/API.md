@@ -767,6 +767,7 @@ curl -X POST http://localhost:8030/api/backup/import \
 
 ## OpenAPI/Swagger
 
-Interactive API documentation available at:
-- Swagger UI: `/docs/swagger-ui.html`
-- OpenAPI Spec: `/docs/openapi.yaml`
+Interactive API documentation is available to administrators through the
+viewer, not the backend: Swagger UI at `BASE_PATH/api-docs` (also
+`BASE_PATH/docs/swagger-ui.html`) and the OpenAPI specification at
+`BASE_PATH/docs/openapi.yaml`. See [VIEWER.md](VIEWER.md).

@@ -7,9 +7,8 @@
 #
 #   PROBE_DIR=/srv/irrigation-probe docker compose -f deploy/probe/compose.yaml up -d --build
 #
-# Ports differ from the productive installation: REST and GUI on 8031,
-# WebSocket on 3002 (the old GUI asks the backend for the WebSocket port,
-# so it must not point at the productive 3001). The simulator shows what
+# Ports differ from the productive installation: REST on 8031 and WebSocket
+# on 3002. The backend no longer serves a GUI. The simulator shows what
 # the backend switched: http://127.0.0.1:18081/control/loxone/calls and
 # /control/tasmota/power.
 

@@ -39,7 +39,7 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 | `internal/mqtt` | Broker-Verbindung mit paho `autopaho` (wie PMSS): Senden, Tasmota-Rueckmeldungen, Feuchte, Befehle, Zonen- und Systemstatus |
 | `internal/scheduler` | Eigener Scheduler (E-02): Wochen- und Tageszeiten sowie Intervalle in einer IANA-Zeitzone (E-08), Sommer-/Winterzeit |
 | `internal/weather` | Wetter von Open-Meteo oder OpenWeatherMap, Cache, Ausfallfrist und Bewaesserungsregeln wie im Node-Backend |
-| `webfrontend` | eingebettete statische Seiten (alte Web-GUI, Wall-Panel, Icons, OpenAPI mit Swagger UI) |
+| `webfrontend/docs/openapi.yaml` | API-Spezifikation im Repository; die Auslieferung erfolgt nur durch den Viewer |
 | `internal/ws` | WebSocket-Server auf `IRRIGATION_WS_PORT`: `zone_update`, `moisture_update`, `mqtt_status` |
 | `internal/clock` | Uhr als Schnittstelle; Tests stellen eine kuenstliche Uhr vor, statt Laufzeiten abzuwarten |
 
@@ -375,10 +375,8 @@ Festlegungen (vom Product Owner am 2026-12-09 freigegeben):
   gespeicherten Zonen als `uncertain`.
 - **Daily-Check.** Siehe Abschnitt Daily-Check: Fehler stehen als `error`
   an der Zone; der Grund nennt die Zahl der Fehler.
-- **Alte Web-GUI.** Die mitgelieferte Seite (`webfrontend/html/index.html`)
-  wertet die Antwort des Zonen-Stopps aus und zeigt bei 502 den Fehler
-  statt "Zone gestoppt"; ein unbestaetigter Stopp wird als solcher
-  angezeigt. Start und Globalstopp werteten `success` schon aus.
+- **Oberflaeche.** Der Viewer wertet die API-Ergebnisse aus; die alte
+  Web-GUI wird vom Backend nicht mehr ausgeliefert.
 
 **MQTT.** Die Verbindung entsteht beim Start, wenn `mqtt.enabled` gesetzt
 ist, und nach `POST /api/mqtt/config` neu. Das Backend abonniert
@@ -719,7 +717,7 @@ Status unter Wintersperre) und die API-Konformitaetstests
 `GET /api/weather/complete`, `POST /api/weather/test`,
 `POST /api/weather/refresh`, `POST /api/weather/clear-cache`.
 
-## Restliche Routen und statische Seiten (Schritt 7)
+## Restliche Routen (Schritt 7)
 
 `POST /api/backup/export`, `POST /api/backup/import`,
 `POST /api/database/reset`, `GET /api/zones/control-stats`,
@@ -727,15 +725,10 @@ Status unter Wintersperre) und die API-Konformitaetstests
 `POST /api/mqtt/clear-retained`, `POST /api/tasmota/test`,
 `POST /api/tasmota/query-all`.
 
-**Statische Seiten.** Wie im Node-Backend liefert das Go-Backend die alte
-Web-GUI unter `/`, das Wall-Panel unter `/wall-panel/`, die Icons unter
-`/static/` und `openapi.yaml` mit Swagger UI unter `/docs/` aus. Die Dateien
-aus `webfrontend/` sind in das Programm eingebettet (`go:embed`); das Image
-braucht dafuer kein zusaetzliches Verzeichnis und das Root-Dateisystem
-bleibt read-only. Verzeichnisse ohne `index.html` werden nicht aufgelistet
-(404). Andere Methoden als GET und HEAD ausserhalb von `/api` und
-unbekannte `/api`-Pfade mit beliebiger Methode beantwortet das Backend mit
-404 wie Express. Die Seiten bleiben, bis der Viewer sie abloest.
+**Oberflaeche.** Das Backend liefert keine GUI, kein Wall-Panel und keine
+Dokumentationsseiten mehr aus; auch `/docs/openapi.yaml` antwortet mit 404.
+Diese Funktionen bietet der separate Viewer an ([VIEWER.md](VIEWER.md)).
+Unbekannte `/api`-Pfade antworten weiterhin mit 404.
 
 **Antwort-Header.** Wie im Node-Backend (`cors()`, `helmet()` ohne
 Content-Security-Policy) tragen alle Antworten

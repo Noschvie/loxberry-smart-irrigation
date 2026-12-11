@@ -32,8 +32,9 @@ Keycloak und GUI-Rollen umgehen. Port 8030 darf nicht aus dem Internet
 erreichbar sein. In **Stufe 2** werden die Maschinenzugriffe auf geschuetzte
 Service-Accounts umgestellt und der direkte Backend-Port wird geschlossen.
 Alte GUI-Links werden manuell angepasst; Weiterleitungen sind nicht vorgesehen.
-Die vom Go-Backend auf Port 8030 weiter ausgelieferte alte GUI bleibt bis zur
-Abnahme des Viewers als Rueckfall erhalten und entfaellt mit Stufe 2.
+Die alte GUI wurde gemaess aktualisiertem O-13 bereits entfernt; das Backend
+auf Port 8030 bietet keine Oberflaeche und keine Dokumentationsendpunkte mehr.
+Die Gesamtabnahme und die Service-Account-Migration bleiben offen.
 
 ## 2. Spezifikationen und Gestaltungsreferenzen
 
@@ -96,7 +97,7 @@ festgehalten:
   Konfiguration serverseitig nur Regen-Schwellwert und Prognosehorizont
   weiter (O-11).
 - Additive Funktionen des Go-Backends (BE-02, BE-09 bis BE-12) gehoeren zur
-  ersten Umsetzung (O-12); alte GUI bis zur Abnahme als Rueckfall (O-13);
+  ersten Umsetzung (O-12); alte GUI inzwischen entfernt (O-13);
   Viewer-Image im gemeinsamen Release (O-14).
 
 **Fertig, wenn:** Die fuer das Grundgeruest und den jeweiligen UI-Schritt
@@ -514,10 +515,9 @@ Host veroeffentlicht ist.
 - Die bisherige Compose-Konfiguration veroeffentlicht Backend-REST und
   WebSocket auf dem Host. Die LAN-Begrenzung fuer 8030 und das Schliessen
   des direkten WS-Ports muessen beim Deployment ausdruecklich umgesetzt werden.
-- Die alte GUI bleibt ueber Port 8030 in Stufe 1 als Rueckfall erreichbar
-  (O-13) und umgeht dabei die Anmeldung. Wenn der direkte WS-Port nicht mehr
-  veroeffentlicht wird, funktioniert dort die bisherige direkte
-  WebSocket-Liveverbindung nicht mehr.
+- Die alte GUI ist vor der Gesamtabnahme entfernt (O-13); ohne eingerichteten
+  Viewer gibt es keine Oberflaeche. Ein Rueckfall auf die alte GUI erfordert
+  eine bewusst geplante Rueckkehr zu einer frueheren Version.
 - Die Viewer-Anmeldung schuetzt den weiterhin direkt erreichbaren LAN-Port
   nicht. Diese Ausnahme endet erst nach Migration der Service-Accounts.
 - Backend-Issues, insbesondere BE-01 und BE-02, werden durch ein neues

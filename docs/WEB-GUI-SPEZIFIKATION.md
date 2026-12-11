@@ -3,9 +3,11 @@
 ## 1. Zweck, Geltungsbereich und Verbindlichkeit
 
 Diese Spezifikation beschreibt die Funktionen, Daten, Bedienablaeufe und
-Backend-Vertraege der vorhandenen Anwendung unter `webfrontend` sowie
-Gestaltungsvorgaben fuer deren Nachfolger. Sie ist die fachliche Grundlage fuer
-eine spaetere Web-GUI-Implementierung in Go.
+Backend-Vertraege der ehemaligen Anwendung unter `webfrontend` sowie
+Gestaltungsvorgaben fuer ihren Nachfolger. Die historische Oberflaeche ist
+nicht mehr im Repository enthalten; die OpenAPI-Datei bleibt erhalten.
+Der separate Go-Viewer ist die aktuelle Oberflaeche. Die OpenAPI-Datei im
+Repository und die eingebettete Viewer-Kopie muessen weiterhin uebereinstimmen.
 
 Das Go-Backend (`cmd/irrigationd`) verantwortet Bewaesserungssteuerung,
 Datenbank, Scheduler, MQTT-Anbindung und Wetterdienst. Der separate Go-Viewer
@@ -57,8 +59,8 @@ Die Pfade dienen als Bestandsreferenz. Neue Oberflaechenrouten sind noch
 festzulegen; die Backend-Pfade in Abschnitt 7 sind hingegen unveraenderlich.
 Alte GUI-Links und Bookmarks werden nicht automatisch uebernommen oder
 weitergeleitet, sondern muessen manuell auf die neue GUI angepasst werden.
-Die zunaechst weiterhin im LAN erreichbare alte GUI und die direkten
-API-Aufrufe auf Port 8030 bleiben davon unberuehrt (11.8).
+Die alten Oberflaechen und Dokumentationsendpunkte auf Port 8030 sind
+entfernt; direkte API-Aufrufe auf Port 8030 bleiben bestehen (11.8).
 
 | Bereich | Bestehender Pfad | Fachlicher Umfang |
 |---|---|---|
@@ -172,7 +174,7 @@ und keine als sicher ausgegebene naechste Ausfuehrung.
 optionale Erweiterung, keine automatische Erweiterung der
 Viewer-Positivliste aus 7.2; diese ist vor einer Viewer-Nutzung bewusst
 freizugeben. Fuer den Viewer ist sie mit O-26 fuer beide Rollen
-freigegeben. Die alte GUI bleibt unveraendert.
+freigegeben.
 
 ## 4. Dashboard und manuelle Steuerung
 
@@ -1217,7 +1219,7 @@ Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 | O-10 | Direkte API-Nutzer | Festgelegt nach 11.8: Zunaechst bleibt der Backend-REST-Port (8030) ohne Anmeldung im LAN zugaenglich, aber nicht aus dem Internet. Spaeter erfolgt die Absicherung ueber Keycloak-Service-Accounts mit getrennten Rollen `irrigation-api-read` und `irrigation-api-write` (11.10); danach wird der Port nicht mehr veroeffentlicht. |
 | O-11 | Dashboard-Werte fuer `irrigation-users` | Festgelegt 2026-12-09: Der Viewer liest `GET /api/settings/config` serverseitig und gibt an `irrigation-users` nur Regen-Schwellwert und Prognosehorizont weiter (4.4); die Gesamtkonfiguration bleibt Admins vorbehalten, der Backend-Vertrag bleibt unveraendert. |
 | O-12 | Funktionen des Go-Backends | Festgelegt 2026-12-09: Der Viewer laeuft direkt gegen das Go-Backend. Dessen additive Funktionen gehoeren zur ersten Umsetzung: Laufstatus und Historie (`/api/runs`, BE-11), WebSocket `zone_error` (BE-02), Gruende der Wettersperre `restriction` (BE-12), gekennzeichnete Regenwahrscheinlichkeiten `dailyPeriods` (BE-09) und Zeitzonen (BE-10). Die Rueckfallregeln fuer fehlende Felder bleiben fuer den Rueckfall auf das eingefrorene Node-Backend bestehen. |
-| O-13 | Alte Web-GUI auf Port 8030 | Festgelegt 2026-12-09: Das Go-Backend liefert die alte GUI vorerst weiter aus; sie bleibt bis zur Abnahme des Viewers als Rueckfall erhalten und wird mit Stufe 2 (11.8) entfernt. Bis dahin gilt die LAN-Ausnahme auch fuer sie. |
+| O-13 | Alte Web-GUI auf Port 8030 | Urspruenglich als Rueckfall bis Stufe 2 vorgesehen. Entscheidung 2026-12-11: GUI, Wall-Panel sowie Swagger- und OpenAPI-Endpunkte werden bereits jetzt aus dem Backend entfernt. Der Viewer bleibt der Zugang zur Oberflaeche und Dokumentation; ein Rueckfall auf die alte GUI mit dem aktuellen Backend-Image ist nicht mehr moeglich. |
 | O-14 | Image und Release | Festgelegt 2026-12-09: eigenes Image `ghcr.io/noschvie/smart-irrigation-viewer` aus diesem Repository, im selben Release-Workflow und mit derselben Datumsversion wie das Backend-Image `ghcr.io/noschvie/smart-irrigation-service` (11.8). |
 | O-15 | Namen der Umgebungsvariablen | Festgelegt 2026-12-09: Die Variablen des Viewers tragen wie alle Betriebsparameter des Projekts das Praefix `IRRIGATION_`: `IRRIGATION_BASE_PATH`, `IRRIGATION_OIDC_ISSUER_URL`, `IRRIGATION_OIDC_INTERNAL_URL`, `IRRIGATION_OIDC_CLIENT_ID`, `IRRIGATION_OIDC_CLIENT_SECRET`, `IRRIGATION_OIDC_CALLBACK_URL`, `IRRIGATION_OIDC_COOKIE_SECURE`; dazu `IRRIGATION_VIEWER_LISTEN_ADDR` (Standard `:8080`), `IRRIGATION_BACKEND_URL` und `IRRIGATION_BACKEND_WS_URL`. Die in 11.9 genannten Viewer-Namen ohne Praefix bezeichnen dieselben Werte. Uebersicht: [VIEWER.md](VIEWER.md#umgebungsvariablen). |
 | O-16 | Betrieb vor der Anmeldung | Festgelegt 2026-12-09: Solange die Keycloak-Anmeldung (Plan Schritt 3) nicht umgesetzt ist, gibt der Viewer keine Inhalte frei: jede Ansicht antwortet `503` mit Hinweis; nur `/healthz`, statische Dateien und die Sprachumschaltung sind erreichbar. Damit entsteht nie ein ungeschuetzter Zwischenstand. Mit Schritt 3 (#50) erledigt: anonyme Aufrufe werden seitdem zur Anmeldung umgeleitet. |
@@ -1240,7 +1242,7 @@ Layoutanforderung darf eine Aenderung der bestehenden Backend-API voraussetzen.
 | O-33 | Aktualisierung des Dashboards | Festgelegt 2026-12-09 (#55), vom Product Owner bestaetigt 2026-12-10: Zonen und Wetter nach 8.2 (30 Sekunden plus WebSocket bzw. 5 Minuten, nach Aktionen etwa 2 Sekunden). Zusaetzlich zu 8.2 werden MQTT-Status und Wintersperre alle 30 Sekunden abgefragt und MQTT nach jedem `mqtt_status`-Ereignis per REST neu gelesen, weil das Ereignis nicht sagt, ob MQTT aktiviert ist. Rueckmeldungen bleiben 8 Sekunden sichtbar (Bestand etwa 3 Sekunden, 3.2). Die Seite `/rain` hat wie im Bestand keinen periodischen Abruf; sie zeigt Datenstand des Backends und Zeitpunkt der letzten Aktualisierung durch die Seite getrennt. |
 | O-34 | Prognosefenster und Regenanalyse | Festgelegt 2026-12-09 (#55), vom Product Owner bestaetigt 2026-12-10: Die Werte aus `dailyPeriods` heissen „Naechste 24 h“, „24–48 h“ und „48–72 h“, darunter der Zeitraum von `start` bis `end`. Ohne `dailyPeriods` (Node-Backend) erscheinen die ersten drei Werte von `forecast.daily` als Heute/Morgen/Uebermorgen mit dem Hinweis, dass sie nicht gekennzeichnet sind und 0 % ein Platzhalter sein kann. Die Analyse der Regenvorhersage (6.1) nennt den ersten Niederschlag ueber 0,1 mm und den staerksten Wert ueber 5 mm mit der echten Uhrzeit des Eintrags statt einer Einordnung nach relativem Index; fehlende Stundenwerte zaehlen nicht als 0 und machen Summe und Analyse „unvollstaendig“. |
 | O-35 | Hinweise zu Stopp und Ventilzustand | Festgelegt 2026-12-09 (#55), vom Product Owner bestaetigt 2026-12-10: Start- und Stopp-Rueckmeldungen sprechen von einem angenommenen Auftrag; `confirmed:false` erscheint als Warnung „Geraet hat nicht bestaetigt“, `423` als Sperre durch die Wintersperre. Zonen mit `valve_state: "uncertain"` erhalten die Anzeige „Ventilzustand unklar“. Der globale Stopp nennt `unconfirmed_zones` und `failed_zones`. Die Grenztexte gelten fuer beide Backends: kein garantierter Not-Aus, weil Abschaltbefehle scheitern oder unbestaetigt bleiben koennen; das Go-Backend beendet beim Einzelstopp den ganzen Ablauf (E-04) und beim globalen Stopp auch Daily-Check und Sequenzen (BE-01), das eingefrorene Node-Backend nicht unbedingt (4.2, 4.3). |
-| O-36 | Compose und Hostbindungen | Festgelegt 2026-12-10 (#56), vom Product Owner bestaetigt 2026-12-10: Der Viewer steht als Profil `viewer` in der `docker-compose.yml` des Repositorys (`docker compose --profile viewer up -d`), Einstellungen in einer `.env` nach `.env.example`. Die Hostbindungen sind Variablen: `IRRIGATION_LAN_ADDR` (Port 8030), `IRRIGATION_WS_HOST_ADDR` (Backend-WebSocket 3001), `IRRIGATION_VIEWER_HOST_ADDR`/`_PORT` (Viewer, Standard `127.0.0.1:8080`). Ohne `.env` bleiben 8030 und 3001 wie bisher auf allen Interfaces, damit bestehende Installationen unveraendert laufen; die Vorlage fuer den Betrieb mit Viewer bindet 3001 nur an `127.0.0.1` (aus dem Netz nicht erreichbar, D03) und 8030 an die LAN-Adresse. Die alte GUI verliert damit ihre Live-Aktualisierung (5. Uebergangsrisiken des Plans). Erst mit der Einfuehrung der Stufe 1 (Schritt 11) werden die Standardwerte umgestellt. |
+| O-36 | Compose und Hostbindungen | Festgelegt 2026-12-10 (#56), vom Product Owner bestaetigt 2026-12-10: Der Viewer steht als Profil `viewer` in der `docker-compose.yml` des Repositorys (`docker compose --profile viewer up -d`), Einstellungen in einer `.env` nach `.env.example`. Die Hostbindungen sind Variablen: `IRRIGATION_LAN_ADDR` (Port 8030), `IRRIGATION_WS_HOST_ADDR` (Backend-WebSocket 3001), `IRRIGATION_VIEWER_HOST_ADDR`/`_PORT` (Viewer, Standard `127.0.0.1:8080`). Ohne `.env` bleiben 8030 und 3001 auf allen Interfaces; die Vorlage fuer den Betrieb mit Viewer bindet 3001 nur an `127.0.0.1` und 8030 an die LAN-Adresse. Seit O-13 ist ohne Viewer-Profil keine GUI verfuegbar. Erst mit der Einfuehrung der Stufe 1 (Schritt 11) werden die Standardwerte umgestellt. |
 | O-37 | Veroeffentlichung des Viewer-Images | Festgelegt 2026-12-10 (#56), vom Product Owner bestaetigt 2026-12-10: Das Viewer-Image wird ab Schritt 10 bei jedem Lauf des Release-Workflows mit denselben Tags wie das Backend-Image gepusht (`edge`, `sha-<commit>`, `development`; beim Release `YYYY.MM.DD` und `latest`; woechentlicher Neubau). Stände ohne `Dockerfile.viewer` (Release `v2026.12.09`) erhalten kein Viewer-Image. Die Release-Notizen nennen beide Images und dass Viewer und Backend mit gleicher Version zusammengehoeren. Bis zur Gesamtabnahme (Schritt 11) ist das Viewer-Image ein Vorabstand mit Platzhaltern fuer die Schritte 7 und 8. |
 | O-38 | Pruefung der Viewer-Images | Festgelegt 2026-12-10 (#56), vom Product Owner bestaetigt 2026-12-10: `test/viewer/image-check.sh` startet das Image je Plattform (arm64 emuliert mit QEMU) gegen eine simulierte Keycloak-Gegenstelle und prueft Architektur, Version, Benutzer ohne Root, Startverweigerung ohne Issuer und bei falscher Callback-URL, `/healthz` im Root und unter `BASE_PATH`, Weiterleitung zur Anmeldung, Cookie-Pfad, `401` fuer anonyme REST- und WebSocket-Aufrufe und den Healthcheck. Es laeuft in der CI fuer beide Plattformen und im Release-Workflow fuer jedes gepushte Image nach der Manifestpruefung. Die Hostports von Viewer und simulierter Keycloak-Gegenstelle sind ueber `VIEWER_PORT` (Standard 8080) und `KEYCLOAK_PORT` (Standard 18081) einstellbar, damit das Skript auch auf einem Zielrechner mit belegtem Port 8080 laeuft. Eine echte Keycloak-Instanz und der HTTPS-Proxy werden in der eigenen Umgebung geprueft (VIEWER.md, „Betrieb“). |
 | O-39 | Rollen und Bestaetigungen in Planung und Administration | Festgelegt 2026-12-10 (#57), vom Product Owner bestaetigt 2026-12-10: Sequenzen und Zeitplaene sehen beide Rollen; eine Sequenz starten duerfen beide Rollen (Positivliste O-23). Erstellen, Bearbeiten, Loeschen und Aktivieren/Deaktivieren bleiben `irrigation-admins` vorbehalten; `irrigation-users` erhalten diese Schaltflaechen nicht, der Viewer weist die Schreibaufrufe zusaetzlich serverseitig ab. Die Einstellungen (`/setup`) sind nur fuer Admins (11.10). Starten und Loeschen (Sequenz, Zeitplan, Zone) bestaetigt ein Dialog nach O-31 mit Name und, beim Start, Summe der Basislaufzeiten; Escape und Abbrechen senden nichts. Aktivieren/Deaktivieren und Feldwechsel speichern ohne Dialog. Die Startmeldung nennt `run_id` (BE-11) und dass der Start nur angenommen ist (A08). |
@@ -1291,9 +1293,9 @@ Betriebsmodell:
   Release-Hinweise der GUI nennen die kompatible Backend-Version; ein
   Beispiel-Compose mit beiden Diensten wird mitgeliefert.
 - Image-Name: `ghcr.io/noschvie/smart-irrigation-viewer`.
-- Das Go-Backend liefert die alte Web-GUI weiterhin unter `/` auf Port 8030
-  aus. Sie bleibt bis zur Abnahme des Viewers als Rueckfall erhalten und wird
-  mit Stufe 2 entfernt (O-13).
+- Das Go-Backend liefert seit O-13 keine alte Web-GUI, kein altes Wall-Panel
+  und keine Swagger-/OpenAPI-Endpunkte mehr aus. Die Viewer-Gesamtabnahme
+  und die Service-Account-Migration sind davon unabhaengig.
 
 Direkte REST-Aufrufe (README-Beispiele mit Port 8030, Automationen) werden
 in zwei Stufen behandelt:
@@ -1521,8 +1523,9 @@ Die Bestands- und Backend-Vertraege wurden statisch aus GUI-Code und
 implementierten Backend-Routen abgeleitet; sie sind kein Protokoll eines
 Live-Tests mit Ventilen oder Wetterprovidern. Die Gestaltungsvorgaben beziehen
 sich auf die festgehaltenen externen Viewer- und TasmoFleet-Staende.
-Lokale Quellpfade sind relativ zum Repository; Zeilen beziehen sich auf den
-oben genannten Smart-Irrigation-Stand.
+Die historischen GUI-Quellpfade beziehen sich auf den oben genannten
+Smart-Irrigation-Stand und sind in der Repository-Historie zu finden;
+Zeilen beziehen sich auf diesen Stand.
 
 | Thema | Primaere Quellen |
 |---|---|

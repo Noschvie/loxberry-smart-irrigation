@@ -3,7 +3,8 @@
 Web-based irrigation control for Loxone, Tasmota and MQTT with weather control and automatic scheduling.
 
 The backend is written in Go (`cmd/irrigationd`) and published as a multi-arch
-container image (`linux/amd64`, `linux/arm64`). The former Node.js backend
+container image (`linux/amd64`, `linux/arm64`). The web interface and wall
+panel are served separately by the authenticated Go viewer. The former Node.js backend
 is available in the repository history, not built or shipped from this branch.
 See [docs/GO-BACKEND.md](docs/GO-BACKEND.md).
 
@@ -27,6 +28,7 @@ See [docs/GO-BACKEND.md](docs/GO-BACKEND.md).
 ## Requirements
 
 - Docker with Compose
+- Keycloak and an HTTPS reverse proxy for the web viewer (see [docs/VIEWER.md](docs/VIEWER.md))
 - Loxone Miniserver (Gen1/Gen2/Go), Tasmota devices or a generic MQTT broker
 
 ## Quick Installation
@@ -49,11 +51,13 @@ Adjust:
 
 ```bash
 sudo chown -R 10001:10001 volumes/data volumes/config
-docker compose up -d
+cp .env.example .env
+# Configure Keycloak, HTTPS callback and host bindings in .env first.
+docker compose --profile viewer up -d
 ```
 
-`docker-compose.yml` starts the image
-`ghcr.io/noschvie/smart-irrigation-service:latest`. To pin a release, set
+The viewer profile starts both the backend and the viewer. Without the profile,
+only the backend API runs; the backend no longer serves a GUI. To pin a release, set
 `IRRIGATION_IMAGE_TAG` in a `.env` next to it, e.g.
 `IRRIGATION_IMAGE_TAG=2026.12.09`. Releases are date versions
 (`vYYYY.MM.DD`), see [docs/RELEASE.md](docs/RELEASE.md). Operating parameters
@@ -66,11 +70,8 @@ The database will be created automatically on first start.
 
 ### 4. Run Setup Wizard
 
-Open in the browser:
-
-```
-http://localhost:8030/setup.html
-```
+Open `BASE_PATH/setup` through the configured HTTPS reverse proxy and sign in
+to the viewer as an administrator.
 
 Configure:
 - Test Loxone connection
@@ -113,20 +114,21 @@ For soil moisture sensors:
 
 ## Usage
 
-After installation, the system is accessible at:
-
-```
-http://localhost:8030
-```
+After configuring the HTTPS reverse proxy, access the viewer at its configured
+URL. Port 8030 is the unauthenticated backend API, not a web interface; restrict
+it to the LAN and never expose it to the Internet.
 
 ### Main Pages
 
 - **Home:** `/` - Overview of all zones
-- **Setup:** `/setup.html` - Configuration & zone management
-- **MQTT:** `/mqtt-config.html` - MQTT broker settings
-- **Schedules:** `/schedules.html` - Automatic irrigation
-- **Logs:** `/logs.html` - Live system logs
-- **Help:** `/help.html` - API documentation
+- **Setup:** `/setup` - Configuration & zone management
+- **Planning:** `/sequences` and `/schedules`
+- **Rain forecast:** `/rain` - 24-hour forecast
+- **Logs:** `/logs` - Live system logs
+- **Wall panel:** `/wall-panel` - Read-only display
+- **Help:** `/help` - Usage and API documentation
+
+These paths are relative to the viewer's configured `BASE_PATH`.
 
 ### Main Functions
 
@@ -177,8 +179,10 @@ curl http://localhost:8030/api/weather/forecast
 
 ### Interactive Documentation
 
-- **Swagger UI:** `http://localhost:8030/docs/swagger-ui.html`
-- **OpenAPI Spec:** `http://localhost:8030/docs/openapi.yaml`
+- **Swagger UI:** `BASE_PATH/api-docs` on the viewer
+- **OpenAPI Spec:** `BASE_PATH/docs/openapi.yaml` on the viewer
+
+Both require the administrator role; neither is served on the backend port.
 
 👉 **[Full API Documentation →](docs/API.md)**
 
@@ -186,11 +190,7 @@ curl http://localhost:8030/api/weather/forecast
 
 ### Configuration
 
-Configure MQTT broker at:
-
-```
-http://localhost:8030/mqtt-config.html
-```
+Configure the MQTT broker in the viewer's setup page.
 
 ### Topics
 
@@ -292,10 +292,10 @@ Upload the required files to the Tasmota device's file system and ensure the cor
 
 ```
 cmd/irrigationd/      Go backend (entry point, wiring)
-cmd/viewer/           New web GUI (Smart Irrigation Viewer, in progress: docs/VIEWER.md)
+cmd/viewer/           Web GUI (Smart Irrigation Viewer: docs/VIEWER.md)
 internal/viewer/      Packages of the viewer (config, i18n, auth, web)
 internal/             Go packages (api, control, scheduler, weather, mqtt, store, ...)
-webfrontend/          Web GUI, wall panel and OpenAPI specification (embedded)
+webfrontend/docs/     Canonical OpenAPI specification
 config/               Example configuration
 test/conformance/     API conformance tests for the Go backend
 test/devicesim/       Device simulator (Loxone, Tasmota, MQTT, weather services)
@@ -315,7 +315,7 @@ Tasmota/              Berry scripts for the Tasmota controller
 ## Support
 
 - **GitHub Issues:** https://github.com/Noschvie/smart-irrigation-service/issues
-- **Documentation:** See `/help.html` in web app
+- **Documentation:** See `BASE_PATH/help` in the viewer
 
 ## Changelog
 
@@ -354,11 +354,13 @@ Developed by Noschvie
 git clone https://github.com/Noschvie/smart-irrigation-service.git
 cd smart-irrigation-service
 
-# Start the Go backend (image ghcr.io/noschvie/smart-irrigation-service)
-docker compose up -d
+# Configure .env, Keycloak and the HTTPS reverse proxy as in docs/VIEWER.md,
+# then start the backend and viewer.
+docker compose --profile viewer up -d
 ```
 
-Web Interface: `http://localhost:8030`
+Web interface: the configured HTTPS reverse-proxy URL for the viewer. The
+backend at port 8030 serves the API only.
 
 ### Volumes
 
