@@ -244,8 +244,8 @@ func TestPlanningAndSetupPagesRenderLocalizedFeatureViews(t *testing.T) {
 		{"/sequences", "en", []string{"planning-page", "data-kind=\"sequences\"", "Add step", "execution order"}},
 		{"/schedules", "de", []string{"planning-page", "data-kind=\"schedules\"", "Wochentage", "Zeitzone des Zeitplaners nicht verfügbar", "planning-confirm-dialog"}},
 		{"/schedules", "en", []string{"planning-page", "data-kind=\"schedules\"", "Weekdays", "scheduler time zone unavailable", "planning-confirm-dialog"}},
-		{"/setup", "de", []string{"setup-page", "Wetterkonfiguration", "Saisonale Faktoren", "Datenexport", "setup-confirm-dialog"}},
-		{"/setup", "en", []string{"setup-page", "Weather configuration", "Seasonal factors", "Data export", "setup-confirm-dialog"}},
+		{"/setup", "de", []string{"setup-page", `role="tablist"`, "Anlage", "Wetter", "Sensoren", "Bewässerung", "Daten &amp; Wartung", `data-setup-panel="system"`, "Wetterkonfiguration", "Saisonale Faktoren", "Datenexport", "setup-confirm-dialog"}},
+		{"/setup", "en", []string{"setup-page", `role="tablist"`, "System", "Weather", "Sensors", "Irrigation", "Data &amp; maintenance", `data-setup-panel="system"`, "Weather configuration", "Seasonal factors", "Data export", "setup-confirm-dialog"}},
 	}
 	for _, tc := range tests {
 		res := get(t, newHandler("/irrigation", fixed{admin}), "/irrigation"+tc.path, "Accept-Language", tc.language)

@@ -101,58 +101,75 @@ templ SetupPage(meta PageMeta) {
 			data-export-saved={ i18n.Text(ctx, "setup.export_saved") }
 		>
 			<div class="dashboard-feedback" role="status" aria-live="polite" data-feedback hidden></div>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.weather_title") }</h2>
-				<p class="field-hint">{ i18n.Text(ctx, "setup.weather_hint") }</p>
-				<form data-weather-form class="setup-grid"></form>
-				<div class="button-row">
-					<button class="button button-secondary" type="button" data-weather-test>{ i18n.Text(ctx, "setup.weather_test") }</button>
-					<button class="button button-primary" type="button" data-weather-save>{ i18n.Text(ctx, "setup.save") }</button>
-				</div>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.loxone_title") }</h2>
-				<p data-loxone-host>{ i18n.Text(ctx, "setup.loading") }</p>
-				<button class="button button-secondary" type="button" data-loxone-test>{ i18n.Text(ctx, "setup.connection_test") }</button>
-			</section>
-			<section class="panel">
-				<div class="section-heading">
-					<div><h2>{ i18n.Text(ctx, "setup.zones_title") }</h2></div>
-					<button class="button button-primary" type="button" data-add-zone>{ i18n.Text(ctx, "setup.add_zone") }</button>
-				</div>
-				<form data-zone-create class="setup-grid" hidden></form>
-				<div data-zones aria-busy="true"><p class="dashboard-empty">{ i18n.Text(ctx, "setup.loading") }</p></div>
-				<button class="button button-primary" type="button" data-zone-names-save>{ i18n.Text(ctx, "setup.save") }</button>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.winter") }</h2>
-				<p class="field-hint">{ i18n.Text(ctx, "setup.winter_note") }</p>
-				<label class="setup-check"><input type="checkbox" data-winter> { i18n.Text(ctx, "setup.winter") }</label>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.seasonal") }</h2>
-				<p class="field-hint">{ i18n.Text(ctx, "setup.seasonal_note") }</p>
-				<form data-seasonal-form class="setup-grid"></form>
-				<button class="button button-primary" type="button" data-seasonal-save>{ i18n.Text(ctx, "setup.save") }</button>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.daily") }</h2>
-				<form data-daily-form class="setup-grid"></form>
-				<button class="button button-primary" type="button" data-daily-save>{ i18n.Text(ctx, "setup.save") }</button>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.mqtt") }</h2>
-				<p data-mqtt-status>{ i18n.Text(ctx, "setup.loading") }</p>
-				<form data-mqtt-form class="setup-grid"></form>
-				<button class="button button-primary" type="button" data-mqtt-save>{ i18n.Text(ctx, "setup.save") }</button>
-				<div data-moisture-zones></div>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "setup.export") }</h2>
-				<p class="field-hint">{ i18n.Text(ctx, "setup.export_note") }</p>
-				<button class="button button-secondary" type="button" data-export>{ i18n.Text(ctx, "setup.create_export") }</button>
-				<p data-export-result role="status"></p>
-			</section>
+			<div class="setup-tabs" role="tablist" aria-label={ i18n.Text(ctx, "setup.tabs_aria") }>
+				<button class="setup-tab" type="button" role="tab" id="setup-tab-system" aria-controls="setup-panel-system" aria-selected="true" tabindex="0" data-setup-tab="system">{ i18n.Text(ctx, "setup.tab_system") }</button>
+				<button class="setup-tab" type="button" role="tab" id="setup-tab-weather" aria-controls="setup-panel-weather" aria-selected="false" tabindex="-1" data-setup-tab="weather">{ i18n.Text(ctx, "setup.tab_weather") }</button>
+				<button class="setup-tab" type="button" role="tab" id="setup-tab-sensors" aria-controls="setup-panel-sensors" aria-selected="false" tabindex="-1" data-setup-tab="sensors">{ i18n.Text(ctx, "setup.tab_sensors") }</button>
+				<button class="setup-tab" type="button" role="tab" id="setup-tab-irrigation" aria-controls="setup-panel-irrigation" aria-selected="false" tabindex="-1" data-setup-tab="irrigation">{ i18n.Text(ctx, "setup.tab_irrigation") }</button>
+				<button class="setup-tab" type="button" role="tab" id="setup-tab-maintenance" aria-controls="setup-panel-maintenance" aria-selected="false" tabindex="-1" data-setup-tab="maintenance">{ i18n.Text(ctx, "setup.tab_maintenance") }</button>
+			</div>
+			<div class="setup-tab-panel" role="tabpanel" id="setup-panel-system" aria-labelledby="setup-tab-system" data-setup-panel="system">
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.loxone_title") }</h2>
+					<p data-loxone-host>{ i18n.Text(ctx, "setup.loading") }</p>
+					<button class="button button-secondary" type="button" data-loxone-test>{ i18n.Text(ctx, "setup.connection_test") }</button>
+				</section>
+				<section class="panel">
+					<div class="section-heading">
+						<div><h2>{ i18n.Text(ctx, "setup.zones_title") }</h2></div>
+						<button class="button button-primary" type="button" data-add-zone>{ i18n.Text(ctx, "setup.add_zone") }</button>
+					</div>
+					<form data-zone-create class="setup-grid" hidden></form>
+					<div data-zones aria-busy="true"><p class="dashboard-empty">{ i18n.Text(ctx, "setup.loading") }</p></div>
+					<button class="button button-primary" type="button" data-zone-names-save>{ i18n.Text(ctx, "setup.save") }</button>
+				</section>
+			</div>
+			<div class="setup-tab-panel" role="tabpanel" id="setup-panel-weather" aria-labelledby="setup-tab-weather" data-setup-panel="weather" hidden>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.weather_title") }</h2>
+					<p class="field-hint">{ i18n.Text(ctx, "setup.weather_hint") }</p>
+					<form data-weather-form class="setup-grid"></form>
+					<div class="button-row">
+						<button class="button button-secondary" type="button" data-weather-test>{ i18n.Text(ctx, "setup.weather_test") }</button>
+						<button class="button button-primary" type="button" data-weather-save>{ i18n.Text(ctx, "setup.save") }</button>
+					</div>
+				</section>
+			</div>
+			<div class="setup-tab-panel" role="tabpanel" id="setup-panel-sensors" aria-labelledby="setup-tab-sensors" data-setup-panel="sensors" hidden>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.mqtt") }</h2>
+					<p data-mqtt-status>{ i18n.Text(ctx, "setup.loading") }</p>
+					<form data-mqtt-form class="setup-grid"></form>
+					<button class="button button-primary" type="button" data-mqtt-save>{ i18n.Text(ctx, "setup.save") }</button>
+					<div data-moisture-zones></div>
+				</section>
+			</div>
+			<div class="setup-tab-panel" role="tabpanel" id="setup-panel-irrigation" aria-labelledby="setup-tab-irrigation" data-setup-panel="irrigation" hidden>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.winter") }</h2>
+					<p class="field-hint">{ i18n.Text(ctx, "setup.winter_note") }</p>
+					<label class="setup-check"><input type="checkbox" data-winter> { i18n.Text(ctx, "setup.winter") }</label>
+				</section>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.seasonal") }</h2>
+					<p class="field-hint">{ i18n.Text(ctx, "setup.seasonal_note") }</p>
+					<form data-seasonal-form class="setup-grid"></form>
+					<button class="button button-primary" type="button" data-seasonal-save>{ i18n.Text(ctx, "setup.save") }</button>
+				</section>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.daily") }</h2>
+					<form data-daily-form class="setup-grid"></form>
+					<button class="button button-primary" type="button" data-daily-save>{ i18n.Text(ctx, "setup.save") }</button>
+				</section>
+			</div>
+			<div class="setup-tab-panel" role="tabpanel" id="setup-panel-maintenance" aria-labelledby="setup-tab-maintenance" data-setup-panel="maintenance" hidden>
+				<section class="panel">
+					<h2>{ i18n.Text(ctx, "setup.export") }</h2>
+					<p class="field-hint">{ i18n.Text(ctx, "setup.export_note") }</p>
+					<button class="button button-secondary" type="button" data-export>{ i18n.Text(ctx, "setup.create_export") }</button>
+					<p data-export-result role="status"></p>
+				</section>
+			</div>
 			@Dialog(DialogSpec{
 				ID:         "setup-confirm-dialog",
 				Title:      i18n.Text(ctx, "setup.delete_title"),
