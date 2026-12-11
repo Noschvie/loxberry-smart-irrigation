@@ -66,7 +66,8 @@ IRRIGATION_TEST_DATASET=bestand \
 
 `TestTiming*` prueft Zeitplaene, Daily-Check und Globalstopp auf der
 Backend-Uhr. Die Tests warten echte Minuten und veraendern Einstellungen;
-sie werden deshalb getrennt ausgefuehrt:
+sie werden deshalb getrennt ausgefuehrt. Die CI startet jeden der vier Tests
+in einem eigenen Job mit eigener Testumgebung, parallel:
 
 ```sh
 IRRIGATION_TEST_URL=http://127.0.0.1:13000 \
