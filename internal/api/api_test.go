@@ -9,7 +9,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -129,6 +128,10 @@ func newEnvWith(t *testing.T, act actuator.Actuator) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.SetRuntimeSettings(
+		appconfig.Loxone{Host: "lox:80", Username: "u", Password: "lox-secret"},
+		appconfig.MQTT{Enabled: true, Broker: "mqtt://mosquitto:1883", Username: "mq", Password: "mqtt-secret", BaseTopic: "irrigation"},
+	)
 	ring := logbuf.NewRing(logbuf.DefaultLines)
 	vienna, _ := time.LoadLocation("Europe/Vienna")
 	logger := slog.New(logbuf.NewHandler(slog.NewJSONHandler(io.Discard, nil), ring, vienna))
@@ -386,8 +389,8 @@ func TestSettingsConfigWriteError(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := expect(t, e.do("POST", "/api/settings/config", map[string]any{
-		"loxone": map[string]any{"host": "new", "username": "u", "password": "new-secret"},
-		"zones":  []any{map[string]any{"id": 1, "name": "Rasen"}},
+		"weather": map[string]any{"provider": "open-meteo"},
+		"zones":   []any{map[string]any{"id": 1, "name": "Rasen"}},
 	}), 500)
 	o := r.object(t)
 	if o["success"] != false || o["error"] != msgConfigNotSaved {
@@ -404,59 +407,38 @@ func TestSettingsConfigWriteError(t *testing.T) {
 	}
 }
 
-// TestMQTTConfigPersists: enabled and baseTopic are in the file after a
-// restart; broker and credentials stay (BE-04).
-func TestMQTTConfigPersists(t *testing.T) {
+func TestMQTTSettingsAreEnvironmentManaged(t *testing.T) {
 	e := newEnv(t)
-	o := expect(t, e.do("POST", "/api/mqtt/config", map[string]any{"enabled": false, "baseTopic": "garden"}), 200).object(t)
-	c := o["config"].(map[string]any)
-	if o["success"] != true || c["enabled"] != false || c["baseTopic"] != "garden" || c["username"] != "[SET]" || c["broker"] != "mqtt://mosquitto:1883" {
-		t.Errorf("response %v", o)
+	r := expect(t, e.do("POST", "/api/mqtt/config", map[string]any{"enabled": false, "baseTopic": "garden"}), 409)
+	if !strings.Contains(string(r.body), "Umgebungsvariablen") {
+		t.Errorf("environment-managed response %s", r.body)
 	}
-	if len(e.mqtt.applied) != 1 || e.mqtt.applied[0].BaseTopic != "garden" {
-		t.Errorf("MQTT not restarted with the new settings: %+v", e.mqtt.applied)
+	if len(e.mqtt.applied) != 0 || !e.cfg.Get().MQTT.Enabled || e.cfg.Get().MQTT.BaseTopic != "irrigation" {
+		t.Errorf("MQTT settings unexpectedly changed: config=%+v applied=%+v", e.cfg.Get().MQTT, e.mqtt.applied)
 	}
-	again, _, err := appconfig.Load(e.cfgPath)
+	s := expect(t, e.do("GET", "/api/mqtt/status", nil), 200).object(t)
+	if s["enabled"] != true || s["baseTopic"] != "irrigation" || s["password"] != nil || s["username"] != nil {
+		t.Errorf("status %v", s)
+	}
+	data, err := os.ReadFile(e.cfgPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := again.Get().MQTT
-	if m.Enabled || m.BaseTopic != "garden" || m.Broker != "mqtt://mosquitto:1883" || m.Password != "mqtt-secret" || m.Username != "mq" {
-		t.Errorf("after restart %+v", m)
-	}
-	s := expect(t, e.do("GET", "/api/mqtt/status", nil), 200).object(t)
-	if s["enabled"] != false || s["baseTopic"] != "garden" || s["password"] != nil {
-		t.Errorf("status %v", s)
-	}
-	// Only the given fields change.
-	expect(t, e.do("POST", "/api/mqtt/config", map[string]any{"enabled": true}), 200)
-	if m := e.cfg.Get().MQTT; !m.Enabled || m.BaseTopic != "garden" {
-		t.Errorf("partial update %+v", m)
+	if strings.Contains(string(data), `"mqtt"`) || strings.Contains(string(data), "mqtt-secret") {
+		t.Errorf("MQTT runtime settings were persisted: %s", data)
 	}
 }
 
-func TestMQTTConfigErrors(t *testing.T) {
+func TestLoxoneSettingsAreEnvironmentManaged(t *testing.T) {
 	e := newEnv(t)
-	e.mqtt.err = errors.New("broker unreachable")
-	o := expect(t, e.do("POST", "/api/mqtt/config", map[string]any{"baseTopic": "x"}), 500).object(t)
-	if o["success"] != false || !strings.Contains(o["error"].(string), "gespeichert") {
-		t.Errorf("restart error %v", o)
+	r := expect(t, e.do("POST", "/api/settings/config", map[string]any{
+		"loxone": map[string]any{"host": "other:80", "username": "other", "password": "other"},
+	}), 409)
+	if !strings.Contains(string(r.body), "Umgebungsvariablen") {
+		t.Errorf("environment-managed response %s", r.body)
 	}
-	if e.cfg.Get().MQTT.BaseTopic != "x" {
-		t.Error("saved settings lost after restart error")
-	}
-
-	e.mqtt.err = nil
-	os.RemoveAll(filepath.Dir(e.cfgPath))
-	r := expect(t, e.do("POST", "/api/mqtt/config", map[string]any{"baseTopic": "y"}), 500)
-	if o := r.object(t); o["error"] != msgConfigNotSaved || bytes.Contains(r.body, []byte("secret")) {
-		t.Errorf("write error %s", r.body)
-	}
-	if e.cfg.Get().MQTT.BaseTopic != "x" {
-		t.Error("configuration in memory changed after write error")
-	}
-	if len(e.mqtt.applied) != 1 {
-		t.Error("MQTT restarted although nothing was saved")
+	if e.cfg.Get().Loxone.Host != "lox:80" || e.cfg.Get().Loxone.Username != "u" {
+		t.Errorf("Loxone settings unexpectedly changed: %+v", e.cfg.Get().Loxone)
 	}
 }
 
@@ -534,7 +516,7 @@ func TestSeasonalFactors(t *testing.T) {
 
 func TestBadBody(t *testing.T) {
 	e := newEnv(t)
-	o := expect(t, e.do("POST", "/api/mqtt/config", "{not json"), 400).object(t)
+	o := expect(t, e.do("POST", "/api/settings/config", "{not json"), 400).object(t)
 	if o["success"] != false {
 		t.Errorf("bad JSON %v", o)
 	}

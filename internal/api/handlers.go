@@ -256,14 +256,14 @@ func (s *server) databaseSchema(w http.ResponseWriter, r *http.Request) {
 // --- settings ---
 
 // publicConfig is the configuration without secrets (GUI specification
-// 7.2): no Loxone and MQTT password, no weather API key.
+// 7.2): no Loxone or MQTT credentials, no weather API key.
 func (s *server) publicConfig(c appconfig.Config) map[string]any {
 	out := map[string]any{}
 	for k, v := range c.Extra {
 		out[k] = v
 	}
 	out["initialized"] = c.Initialized
-	out["loxone"] = map[string]any{"host": c.Loxone.Host, "username": c.Loxone.Username}
+	out["loxone"] = map[string]any{"host": c.Loxone.Host, "configured": c.Loxone.Host != ""}
 	out["weather"] = map[string]any{
 		"provider":         c.Weather.Provider,
 		"location":         c.Weather.Location,
@@ -274,7 +274,6 @@ func (s *server) publicConfig(c appconfig.Config) map[string]any {
 	out["mqtt"] = map[string]any{
 		"enabled":   c.MQTT.Enabled,
 		"broker":    c.MQTT.Broker,
-		"username":  c.MQTT.Username,
 		"baseTopic": c.MQTT.BaseTopic,
 		"connected": s.MQTT.Connected(),
 	}
@@ -289,14 +288,16 @@ func (s *server) getSettingsConfig(w http.ResponseWriter, r *http.Request) {
 // no details of the file or its content (BE-07).
 const msgConfigNotSaved = "Konfiguration konnte nicht gespeichert werden"
 
-// postSettingsConfig saves the setup: Loxone access, weather settings and
-// zone names. Zone names and file are saved together: the zone names are
-// written in a transaction that commits only after the file has been
-// written, so a write error changes nothing (BE-07).
+// postSettingsConfig saves weather settings and zone names. Device settings
+// are runtime-only and cannot be changed through this endpoint.
 func (s *server) postSettingsConfig(w http.ResponseWriter, r *http.Request) {
 	body, status, err := readBody(r)
 	if err != nil {
 		failure(w, status, err.Error())
+		return
+	}
+	if _, ok := body["loxone"]; ok {
+		failure(w, http.StatusConflict, "Loxone-Einstellungen werden über Umgebungsvariablen verwaltet; Backend nach Änderung neu starten")
 		return
 	}
 	var zones []store.ZoneName
@@ -307,9 +308,6 @@ func (s *server) postSettingsConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	update := func(c *appconfig.Config) error {
-		if lox, ok := body["loxone"].(map[string]any); ok {
-			c.Loxone = appconfig.Loxone{Host: str(lox["host"]), Username: str(lox["username"]), Password: str(lox["password"])}
-		}
 		if wm, ok := body["weather"].(map[string]any); ok {
 			submitted := map[string]any{}
 			for k, v := range wm {
@@ -480,49 +478,10 @@ func (s *server) mqttStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// mqttConfig saves enabled and baseTopic in the configuration file and then
-// restarts the connection (BE-04). Broker and credentials stay unchanged.
+// mqttConfig rejects runtime changes because MQTT settings are supplied by
+// environment variables and require a process restart to take effect.
 func (s *server) mqttConfig(w http.ResponseWriter, r *http.Request) {
-	body, status, err := readBody(r)
-	if err != nil {
-		failure(w, status, err.Error())
-		return
-	}
-	cfg, err := s.Config.Update(func(c *appconfig.Config) error {
-		if v, ok := body["enabled"]; ok {
-			c.MQTT.Enabled = appconfig.Truthy(v)
-		}
-		if v, ok := body["baseTopic"]; ok && v != nil {
-			c.MQTT.BaseTopic = jsString(v)
-		}
-		return nil
-	})
-	if err != nil {
-		s.Logger.Error("MQTT configuration not saved", "error", err)
-		failure(w, http.StatusInternalServerError, msgConfigNotSaved)
-		return
-	}
-	if err := s.MQTT.Apply(r.Context(), cfg.MQTT); err != nil {
-		// Saved, but not applied: say so instead of claiming success.
-		s.Logger.Error("MQTT restart failed", "error", err)
-		failure(w, http.StatusInternalServerError, "Konfiguration gespeichert, MQTT-Neustart fehlgeschlagen: "+err.Error())
-		return
-	}
-	s.Logger.Info("MQTT configuration saved", "enabled", cfg.MQTT.Enabled, "base_topic", cfg.MQTT.BaseTopic)
-	username := ""
-	if cfg.MQTT.Username != "" {
-		username = "[SET]"
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success": true,
-		"config": map[string]any{
-			"enabled":   cfg.MQTT.Enabled,
-			"connected": s.MQTT.Connected(),
-			"broker":    cfg.MQTT.Broker,
-			"baseTopic": cfg.MQTT.BaseTopic,
-			"username":  username,
-		},
-	})
+	failure(w, http.StatusConflict, "MQTT-Einstellungen werden über Umgebungsvariablen verwaltet; Backend nach Änderung neu starten")
 }
 
 // --- seasonal factors ---

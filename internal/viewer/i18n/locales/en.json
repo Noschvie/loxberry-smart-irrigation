@@ -343,6 +343,7 @@
   "setup.mqtt": "MQTT and moisture",
   "setup.base_topic": "Base topic",
   "setup.mqtt_status": "MQTT status",
+  "setup.mqtt_env_only": "The MQTT connection and base topic are configured through the backend environment variables.",
   "setup.connected": "Connected",
   "setup.disconnected": "Not connected",
   "setup.moisture": "Soil moisture",

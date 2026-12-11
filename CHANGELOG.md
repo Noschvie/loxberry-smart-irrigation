@@ -12,6 +12,13 @@ backend) used [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Changed
+- **Breaking:** Loxone- und MQTT-Verbindungsdaten, MQTT-Aktivierung und
+  Basis-Topic werden nur noch ueber `IRRIGATION_LOXONE_*` bzw.
+  `IRRIGATION_MQTT_*` konfiguriert. Alte `loxone`-/`mqtt`-Abschnitte in
+  `config.json` werden beim Start entfernt und nicht uebernommen; vor dem
+  Upgrade benoetigte Werte in `.env` eintragen. Die Setup-Seite zeigt MQTT-
+  Status und Basis-Topic nur noch an. Schreibversuche fuer Loxone- oder MQTT-
+  Laufzeitwerte ueber die API werden mit HTTP 409 abgelehnt.
 - CI schneller: Die API-Konformitaetstests laufen nach einem Merge nur noch
   einmal (ueber den Release-Workflow statt zusaetzlich direkt), die vier
   zeitabhaengigen Tests parallel statt nacheinander, und der Probelauf eines

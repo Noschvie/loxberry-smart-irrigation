@@ -12,8 +12,8 @@
 //	irrigationd healthcheck  check /api/health of a running backend (exit 0 or 1)
 //	irrigationd version      print the version
 //
-// Operating parameters come from environment variables IRRIGATION_* (see
-// package config); the application settings stay in the configuration file.
+// Operating and device connection settings come from environment variables
+// IRRIGATION_* (see package config); weather settings stay in the JSON file.
 package main
 
 import (
@@ -120,11 +120,15 @@ func serve(ctx context.Context, getenv func(string) string, stdout io.Writer, re
 		logger.Error("configuration file", "path", cfg.ConfigFile, "error", err)
 		return 1
 	}
+	appCfg.SetRuntimeSettings(cfg.Loxone, cfg.MQTT)
 	switch {
 	case res.Created:
 		logger.Warn("configuration file created with defaults", "path", cfg.ConfigFile)
+	case res.DeviceSettingsRemoved:
+		logger.Warn("file-based Loxone/MQTT settings removed; configure device settings with IRRIGATION_* environment variables",
+			"path", cfg.ConfigFile)
 	case res.Migrated:
-		logger.Info("legacy weather configuration converted", "path", cfg.ConfigFile)
+		logger.Info("legacy configuration migrated", "path", cfg.ConfigFile)
 	default:
 		logger.Info("configuration loaded", "path", cfg.ConfigFile)
 	}

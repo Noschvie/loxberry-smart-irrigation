@@ -1,11 +1,5 @@
 {
   "initialized": false,
-  "loxone": {
-    "hostname": "example-host",
-    "host": "192.168.7.244",
-    "username": "admin",
-    "password": "myPassword"
-  },
   "weather": {
     "provider": "open-meteo",
     "apiKey": "",
@@ -21,14 +15,5 @@
       "minimumCelsius": 5
     }
   },
-  "setup_complete": false,
-  "mqtt": {
-    "enabled": true,
-    "broker": "mqtt://localhost:1883",
-    "username": "mqtttUsername",
-    "password": "mqttPassword",
-    "baseTopic": "irrigation",
-    "testbroker": "mqtt://test-broker:1883",
-    "connected": false
-  }
+  "setup_complete": false
 }

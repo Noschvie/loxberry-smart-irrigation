@@ -203,8 +203,8 @@ func (s *server) zoneControlStats(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// setupTestConnection checks the stored Loxone access (the setup page saves
-// it first).
+// setupTestConnection checks the Loxone access supplied through environment
+// variables at backend startup.
 func (s *server) setupTestConnection(w http.ResponseWriter, r *http.Request) {
 	lox := s.Loxone
 	if lox == nil {

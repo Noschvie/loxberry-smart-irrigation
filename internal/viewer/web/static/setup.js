@@ -103,13 +103,6 @@ const SetupModel = (() => {
 		};
 	}
 
-	// mqttPayload sends the base topic only; the MQTT switch stays as it is
-	// (O-42).
-	function mqttPayload(baseTopic) {
-		const topic = String(baseTopic ?? "").trim();
-		return topic ? { body: { baseTopic: topic } } : { error: "baseTopic" };
-	}
-
 	// moisturePayload is the single-field PUT of 5.8.
 	function moisturePayload(key, value) {
 		if (key === "auto_water_enabled") return { body: { auto_water_enabled: value ? 1 : 0 } };
@@ -120,7 +113,7 @@ const SetupModel = (() => {
 
 	return {
 		weatherPayload, zoneNamesPayload, defaultDuration, zoneCreatePayload, suggestedOutput,
-		seasonalPayload, seasonalPercent, dailyCheckPayload, mqttPayload, moisturePayload,
+		seasonalPayload, seasonalPercent, dailyCheckPayload, moisturePayload,
 	};
 })();
 
@@ -503,23 +496,6 @@ if (typeof document !== "undefined") (() => {
 
 	function renderMqtt(status) {
 		renderMqttStatus(status);
-		const form = $("[data-mqtt-form]");
-		form.replaceChildren();
-		inputField(form, "baseTopic", t("baseTopic"), "text", status.baseTopic || "irrigation", { required: "" });
-	}
-
-	async function saveMqtt() {
-		const form = $("[data-mqtt-form]");
-		if (!form.reportValidity()) return;
-		const result = SetupModel.mqttPayload(form.elements.baseTopic.value);
-		if (result.error) { notify(t("error"), true); return; }
-		await action($("[data-mqtt-save]"), async () => {
-			await request("/api/mqtt/config", json(result.body));
-			notify(t("saveOk"));
-			// The connection restarts; read the status a moment later (5.8).
-			await new Promise(resolve => setTimeout(resolve, 1000));
-			renderMqttStatus(await request("/api/mqtt/status"));
-		});
 	}
 
 	function moistureText(zone) {
@@ -609,7 +585,6 @@ if (typeof document !== "undefined") (() => {
 	});
 	$("[data-seasonal-save]").addEventListener("click", saveSeasonal);
 	$("[data-daily-save]").addEventListener("click", saveDaily);
-	$("[data-mqtt-save]").addEventListener("click", saveMqtt);
 	$("[data-loxone-test]").addEventListener("click", event => action(event.currentTarget, async () => {
 		await request("/api/setup/test-connection", { method: "POST", headers: { "X-CSRF-Token": csrf } });
 		notify(t("connectionOk"));

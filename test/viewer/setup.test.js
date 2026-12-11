@@ -76,9 +76,7 @@ test("daily check in both modes (A16)", () => {
 	assert.equal(model.dailyCheckPayload({ enabled: false, time: "04:00", mode: "sequence", sequenceId: "" }).body.sequence_id, null);
 });
 
-test("MQTT and moisture send only the changed field (A17)", () => {
-	assert.deepEqual(model.mqttPayload(" garden ").body, { baseTopic: "garden" });
-	assert.equal(model.mqttPayload("").error, "baseTopic");
+test("moisture settings send only the changed field (A17)", () => {
 	assert.deepEqual(model.moisturePayload("moisture_threshold", "0").body, { moisture_threshold: 0 });
 	assert.deepEqual(model.moisturePayload("moisture_optimal", "60").body, { moisture_optimal: 60 });
 	assert.deepEqual(model.moisturePayload("auto_water_enabled", true).body, { auto_water_enabled: 1 });

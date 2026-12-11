@@ -966,29 +966,16 @@ paths:
     post:
       tags:
         - MQTT
-      summary: MQTT-Konfiguration aktualisieren
-      description: Aktualisiert die MQTT-Broker-Konfiguration
+      summary: MQTT-Konfiguration (nicht aenderbar)
+      description: MQTT-Einstellungen werden ausschliesslich ueber IRRIGATION_MQTT_* konfiguriert; dieser Endpunkt antwortet mit HTTP 409.
       operationId: updateMqttConfig
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MqttConfig'
       responses:
-        '200':
-          description: Konfiguration erfolgreich aktualisiert
+        '409':
+          description: MQTT-Einstellungen werden ueber Umgebungsvariablen verwaltet
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  config:
-                    $ref: '#/components/schemas/MqttStatus'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
+                $ref: '#/components/schemas/ErrorResponse'
 
   /mqtt/test:
     post:
@@ -1082,7 +1069,7 @@ paths:
       tags:
         - Settings
       summary: Konfiguration speichern
-      description: Speichert die System-Konfiguration
+      description: Speichert Wetter- und Zonenkonfiguration. Loxone-Werte werden ausschliesslich ueber IRRIGATION_LOXONE_* verwaltet.
       operationId: saveConfig
       requestBody:
         required: true
@@ -1099,6 +1086,12 @@ paths:
                 $ref: '#/components/schemas/SuccessResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Loxone-Einstellungen werden ausschliesslich ueber Umgebungsvariablen konfiguriert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -2511,16 +2504,6 @@ components:
           type: string
           example: "irrigation"
 
-    MqttConfig:
-      type: object
-      properties:
-        enabled:
-          type: boolean
-          example: true
-        baseTopic:
-          type: string
-          example: "irrigation"
-
     Config:
       type: object
       properties:
@@ -2529,10 +2512,10 @@ components:
           properties:
             host:
               type: string
-              example: "192.168.1.100"
-            username:
-              type: string
-              example: "admin"
+              description: Loxone host configured through IRRIGATION_LOXONE_HOST
+            configured:
+              type: boolean
+              description: Whether Loxone host, username and password are configured
         weather:
           type: object
           properties:
@@ -2579,15 +2562,6 @@ components:
     ConfigUpdate:
       type: object
       properties:
-        loxone:
-          type: object
-          properties:
-            host:
-              type: string
-            username:
-              type: string
-            password:
-              type: string
         weather:
           type: object
           properties:

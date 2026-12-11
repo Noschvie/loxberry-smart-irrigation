@@ -343,6 +343,7 @@
   "setup.mqtt": "MQTT und Feuchtigkeit",
   "setup.base_topic": "Basis-Topic",
   "setup.mqtt_status": "MQTT-Status",
+  "setup.mqtt_env_only": "MQTT-Verbindung und Basis-Topic werden über die Umgebungsvariablen des Backends konfiguriert.",
   "setup.connected": "Verbunden",
   "setup.disconnected": "Nicht verbunden",
   "setup.moisture": "Bodenfeuchtigkeit",

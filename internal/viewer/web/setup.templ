@@ -139,8 +139,7 @@ templ SetupPage(meta PageMeta) {
 				<section class="panel">
 					<h2>{ i18n.Text(ctx, "setup.mqtt") }</h2>
 					<p data-mqtt-status>{ i18n.Text(ctx, "setup.loading") }</p>
-					<form data-mqtt-form class="setup-grid"></form>
-					<button class="button button-primary" type="button" data-mqtt-save>{ i18n.Text(ctx, "setup.save") }</button>
+					<p class="field-hint">{ i18n.Text(ctx, "setup.mqtt_env_only") }</p>
 					<div data-moisture-zones></div>
 				</section>
 			</div>
