@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that tracked scripts and workflow definitions use LF line endings."""
+"""Verify that tracked source and configuration files use LF line endings."""
 
 import subprocess
 import sys
@@ -11,14 +11,27 @@ LINE_ENDING_SUFFIXES = {
     ".bat",
     ".cmd",
     ".cjs",
+    ".conf",
+    ".css",
+    ".example",
+    ".go",
     ".js",
+    ".json",
+    ".md",
     ".mjs",
+    ".mod",
     ".ps1",
     ".py",
     ".sh",
+    ".sum",
+    ".svg",
+    ".templ",
+    ".txt",
     ".yaml",
     ".yml",
 }
+
+LINE_ENDING_FILENAMES = {".dockerignore", ".gitattributes", ".gitignore", "LICENSE"}
 
 
 def main() -> int:
@@ -33,7 +46,12 @@ def main() -> int:
         if not raw_path:
             continue
         path = Path(raw_path.decode())
-        if path.suffix.lower() not in LINE_ENDING_SUFFIXES:
+        if (
+            path.suffix.lower() not in LINE_ENDING_SUFFIXES
+            and path.name not in LINE_ENDING_FILENAMES
+            and not path.name.startswith(".env")
+            and not path.name.startswith("Dockerfile")
+        ):
             continue
 
         content = path.read_bytes()
@@ -47,7 +65,7 @@ def main() -> int:
             print(f"::error file={path},line={line}::CR character found; use LF line endings")
         return 1
 
-    print("All tracked scripts and workflow definitions use LF line endings.")
+    print("All tracked source and configuration files use LF line endings.")
     return 0
 
 
