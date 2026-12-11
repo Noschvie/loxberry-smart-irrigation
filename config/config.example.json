@@ -14,6 +14,5 @@
     "temperature": {
       "minimumCelsius": 5
     }
-  },
-  "setup_complete": false
+  }
 }
