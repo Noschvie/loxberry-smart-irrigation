@@ -63,10 +63,19 @@ func weatherHandler(st *state, loc *time.Location) http.Handler {
 }
 
 func intParam(r *http.Request, name string, def int) int {
-	if v, err := strconv.Atoi(r.URL.Query().Get(name)); err == nil && v >= 0 {
-		return v
+	const maxParamValue = 240
+
+	v, err := strconv.Atoi(r.URL.Query().Get(name))
+	if err != nil {
+		return def
 	}
-	return def
+	if v < 0 {
+		return def
+	}
+	if v > maxParamValue {
+		return maxParamValue
+	}
+	return v
 }
 
 // openMeteo builds a response in the shape of api.open-meteo.com/v1/forecast
