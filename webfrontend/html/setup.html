@@ -948,7 +948,11 @@
 
     function showResult(elementId, message, isSuccess) {
         const element = document.getElementById(elementId);
-        element.innerHTML = `<div class="${isSuccess ? 'success' : 'error'}">${message}</div>`;
+        element.textContent = '';
+        const resultDiv = document.createElement('div');
+        resultDiv.className = isSuccess ? 'success' : 'error';
+        resultDiv.textContent = message;
+        element.appendChild(resultDiv);
     }
 
     async function createBackup() {
