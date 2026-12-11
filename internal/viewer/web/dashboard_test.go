@@ -50,13 +50,12 @@ func TestDashboardAndRainViews(t *testing.T) {
 				}
 			}
 			if tc.path == "/" {
+				if strings.Contains(res.body, `data-status="rest"`) {
+					t.Error("dashboard still contains service status tiles")
+				}
 				for _, want := range []string{
 					`data-csrf="csrf-a"`,
-					`data-status="rest"`,
-					`data-status="websocket"`,
-					`data-status="weather"`,
-					`data-status="mqtt"`,
-					`data-status="winter"`,
+					`data-live-status`,
 					`data-global-stop-confirm`,
 					`not a guaranteed emergency stop`,
 					`data-weather-refresh`,
@@ -66,6 +65,30 @@ func TestDashboardAndRainViews(t *testing.T) {
 				} {
 					if !strings.Contains(res.body, want) {
 						t.Errorf("dashboard missing %q", want)
+					}
+
+				}
+			}
+		}
+	}
+}
+
+func TestServicesView(t *testing.T) {
+	for _, base := range basePaths {
+		for _, identity := range []fixed{{admin}, {user}} {
+			for _, lang := range []string{"de", "en"} {
+				res := get(t, newHandler(base, identity), base+"/services", "Accept-Language", lang)
+				if res.code != http.StatusOK {
+					t.Fatalf("%s services (%s): %d", base, lang, res.code)
+				}
+				for _, want := range []string{
+					`data-services`, `data-live-status`, base + `/static/services.js`,
+					`href="` + base + `/services"`,
+					`data-status="rest"`, `data-status="websocket"`, `data-status="weather"`,
+					`data-status="mqtt"`, `data-status="winter"`,
+				} {
+					if !strings.Contains(res.body, want) {
+						t.Errorf("%s services (%s): missing %q", base, lang, want)
 					}
 				}
 			}

@@ -28,6 +28,7 @@ templ Layout(meta PageMeta) {
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/theme.js") }></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/htmx.min.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/app.js") } defer></script>
+			<script src={ assetURL(ctx, meta.AssetVersion, "/static/services.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/logs.js") } defer></script>
 			<script src={ assetURL(ctx, meta.AssetVersion, "/static/swagger.js") } defer></script>
 		</head>
@@ -165,10 +166,14 @@ templ languageSwitch(meta PageMeta) {
 	</div>
 }
 
-// statusBar shows only what the viewer actually knows (11.2): so far its
-// version. Backend, WebSocket, weather and MQTT follow with steps 4 and 6.
 templ statusBar(meta PageMeta) {
 	<footer class="status-bar" aria-label={ i18n.Text(ctx, "status.bar") }>
+		if meta.Current != nil && meta.Identity != nil && meta.Identity.HasAccess() {
+			<span class="status-live" data-live-status data-base={ basePathFrom(ctx) } data-connected={ i18n.Text(ctx, "dashboard.connected") } data-disconnected={ i18n.Text(ctx, "dashboard.disconnected") } data-loading={ i18n.Text(ctx, "dashboard.loading") } role="status">
+				<span class="status-live-dot" aria-hidden="true"></span>
+				<span>{ i18n.Text(ctx, "dashboard.websocket") }: <span data-live-text>{ i18n.Text(ctx, "dashboard.loading") }</span></span>
+			</span>
+		}
 		<span class="status-version" title={ i18n.Text(ctx, "status.version") }>{ meta.Version }</span>
 	</footer>
 }

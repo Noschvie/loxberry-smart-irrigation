@@ -111,14 +111,6 @@ templ DashboardPage(meta PageMeta) {
 			data-label-day-2={ i18n.Text(ctx, "dashboard.day_2") }
 			data-label-daily-unmarked={ i18n.Text(ctx, "dashboard.daily_unmarked") }
 		>
-			<section class="status-strip" role="group" aria-label={ i18n.Text(ctx, "dashboard.system_status") }>
-				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.rest") }</span><span class="status status-neutral" data-status="rest">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
-				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.websocket") }</span><span class="status status-neutral" data-status="websocket">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
-				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.weather_service") }</span><span class="status status-neutral" data-status="weather">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
-				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.mqtt") }</span><span class="status status-neutral" data-status="mqtt">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
-				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.winter") }</span><span class="status status-neutral" data-status="winter">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
-			</section>
-
 			<div class="dashboard-feedback" role="status" aria-live="polite" data-feedback hidden></div>
 
 			<section class="panel dashboard-zones" aria-labelledby="zones-title">

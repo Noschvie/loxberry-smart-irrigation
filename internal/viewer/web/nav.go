@@ -33,6 +33,7 @@ var pages = []Page{
 	{Key: "sequences", Path: "/sequences", Group: "planning", Step: 7},
 	{Key: "schedules", Path: "/schedules", Group: "planning", Step: 7},
 	{Key: "setup", Path: "/setup", Group: "settings", AdminOnly: true, Step: 7},
+	{Key: "services", Path: "/services", Group: "system", Step: 8},
 	{Key: "logs", Path: "/logs", Group: "system", AdminOnly: true, Step: 8},
 	{Key: "wallpanel", Path: "/wall-panel", Group: "system", Step: 9},
 	{Key: "help", Path: "/help", Group: "help", Step: 8},

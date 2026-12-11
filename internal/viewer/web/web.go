@@ -199,6 +199,9 @@ func (h *handler) view(p Page) http.HandlerFunc {
 		case "setup":
 			h.render(w, r, http.StatusOK, SetupPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
+		case "services":
+			h.render(w, r, http.StatusOK, ServicesPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
+			return
 		case "logs":
 			h.render(w, r, http.StatusOK, LogsPage(h.meta(r, i18n.Text(r.Context(), p.TitleKey()), &p, id)))
 			return
