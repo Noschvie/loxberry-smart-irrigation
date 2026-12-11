@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Noschvie
+// Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
+
+package web
+
+import "github.com/Noschvie/smart-irrigation-service/internal/viewer/i18n"
+
+templ ServicesPage(meta PageMeta) {
+	@Layout(meta) {
+		<div class="page-heading"><div><h1>{ meta.Title }</h1></div></div>
+		<div
+			data-services
+			data-base={ basePathFrom(ctx) }
+			data-connected={ i18n.Text(ctx, "dashboard.connected") }
+			data-disconnected={ i18n.Text(ctx, "dashboard.disconnected") }
+			data-unavailable={ i18n.Text(ctx, "dashboard.unavailable") }
+			data-weather-ok={ i18n.Text(ctx, "dashboard.weather_ok") }
+			data-weather-degraded={ i18n.Text(ctx, "dashboard.weather_degraded") }
+			data-weather-unavailable={ i18n.Text(ctx, "dashboard.weather_unavailable") }
+			data-weather-suspended={ i18n.Text(ctx, "dashboard.weather_suspended") }
+			data-weather-unknown={ i18n.Text(ctx, "dashboard.weather_unknown") }
+			data-mqtt-connected={ i18n.Text(ctx, "dashboard.mqtt_connected") }
+			data-mqtt-disconnected={ i18n.Text(ctx, "dashboard.mqtt_disconnected") }
+			data-mqtt-disabled={ i18n.Text(ctx, "dashboard.mqtt_disabled") }
+			data-winter-enabled={ i18n.Text(ctx, "dashboard.winter_enabled") }
+			data-winter-disabled={ i18n.Text(ctx, "dashboard.winter_disabled") }
+		>
+			<section class="status-strip" role="group" aria-label={ i18n.Text(ctx, "dashboard.system_status") }>
+				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.rest") }</span><span class="status status-neutral" data-status="rest">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
+				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.websocket") }</span><span class="status status-neutral" data-status="websocket">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
+				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.weather_service") }</span><span class="status status-neutral" data-status="weather">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
+				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.mqtt") }</span><span class="status status-neutral" data-status="mqtt">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
+				<div class="status-item"><span>{ i18n.Text(ctx, "dashboard.winter") }</span><span class="status status-neutral" data-status="winter">{ i18n.Text(ctx, "dashboard.loading") }</span></div>
+			</section>
+		</div>
+	}
+}

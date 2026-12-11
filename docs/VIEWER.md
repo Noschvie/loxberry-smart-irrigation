@@ -65,8 +65,9 @@ am 2026-12-10 abgenommen:
   wie das Backend-Image (Schritt 10); Compose-Profil `viewer`. Einzelheiten
   unter [Betrieb](#betrieb).
 
-Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln,
-Regenvorhersage und getrennte Systemstatus; `BASE_PATH/rain` enthaelt die
+Das Dashboard unter `BASE_PATH/` zeigt Zonensteuerung, Wetterregeln und
+Regenvorhersage; `BASE_PATH/services` zeigt getrennte Systemstatus und
+`BASE_PATH/rain` enthaelt die
 stuendliche Regenvorhersage mit manueller Aktualisierung. Einzelheiten unter
 [Dashboard und Wetter](#dashboard-und-wetter). Planung und Administration
 sind unter `BASE_PATH/sequences`, `BASE_PATH/schedules` und `BASE_PATH/setup`
@@ -317,8 +318,10 @@ Plan Schritt 6 (#55); Festlegungen O-32 bis O-35 (Spezifikation 11.7, vom
 Product Owner bestaetigt). Das Dashboard (`/`) zeigt alle gelieferten Zonen in der
 Reihenfolge des Backends mit Name, Aktivstatus, Ventilbezeichnung, letzter
 Bewaesserung (relativ), Bodenfeuchtigkeit und manuellem Start oder Stopp, dazu
-den globalen Stopp mit Bestaetigungsdialog. Getrennte Statusanzeigen fuer
-REST, Live-Verbindung (WebSocket), Wetterdienst, MQTT und Wintersperre (V07).
+den globalen Stopp mit Bestaetigungsdialog. Unter System > Services stehen
+die getrennten Statusanzeigen fuer REST, Live-Verbindung (WebSocket),
+Wetterdienst, MQTT und Wintersperre (V07). Die Statusleiste zeigt den
+WebSocket-Verbindungszustand auf allen normalen Viewer-Seiten.
 
 - **Start und Stopp:** Start ist genau ein `POST /api/zones/{id}/start` mit
   `{}` (Backend-Standarddauer), Stopp ein `POST .../stop` ohne Body, jeweils
@@ -365,6 +368,10 @@ zusaetzlich nach `mqtt_status`. Nach Verbindungsabbruch oder Close-Code
 REST ab; nach `1008` oder `401` fuehrt sie zur Anmeldung (O-25). Beim
 Verlassen der Seite (HTMX-Navigation) enden Timer und Verbindung; nach
 Ruhezustand oder Tab-Wechsel wird neu geladen, ohne doppelte Timer.
+Die Services-Seite fragt REST, Wetter, MQTT und Wintersperre alle 30 Sekunden
+ab; MQTT wird auch nach `mqtt_status` aktualisiert. Die seitenuebergreifende
+WebSocket-Verbindung fuer die Statusleiste verbindet sich nach einem
+Abbruch erneut.
 
 Die Seite `/rain` (6.1) laedt `GET /api/weather/forecast-hourly` beim
 Einstieg und auf Knopfdruck (vorher `POST /api/weather/refresh`), ohne

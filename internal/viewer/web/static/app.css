@@ -621,6 +621,10 @@ h1 { margin-bottom: 4px; font: 600 var(--fs-h1) / 1.2 var(--font-sans); letter-s
 	font-size: var(--fs-small);
 }
 .status-version { margin-left: auto; padding-left: 16px; border-left: 1px solid var(--line); font-family: var(--font-mono), monospace; white-space: nowrap; }
+.status-live { display: inline-flex; align-items: center; gap: 6px; }
+.status-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.status-live[data-state="connected"] .status-live-dot { background: var(--good); }
+.status-live[data-state="disconnected"] .status-live-dot { background: var(--bad); }
 .app-shell:has(> .status-bar) .page-body { padding-bottom: calc(var(--sb-h) + 24px); }
 
 @media (max-width: 44.99rem) {
