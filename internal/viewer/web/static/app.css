@@ -147,7 +147,10 @@ button { font: inherit; }
    A header with the top bar, a scrollable <main>, the status bar fixed to the
    bottom. Below 45rem the pages move into a second header row that scrolls
    sideways (S-6). */
-.app-shell { display: flex; height: 100vh; height: 100dvh; min-height: 260px; flex-direction: column; }
+.app-shell { display: flex; height: 100vh; min-height: 260px; flex-direction: column; }
+@supports (height: 100dvh) {
+	.app-shell { height: 100dvh; }
+}
 
 .sr-only {
 	position: absolute;

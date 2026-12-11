@@ -152,7 +152,9 @@ func TestCSSTouchTargets(t *testing.T) {
 func TestShellScrollsContentWithoutOuterScrollbar(t *testing.T) {
 	css := appCSS(t)
 	for _, want := range []string{
-		".app-shell { display: flex; height: 100vh; height: 100dvh;",
+		".app-shell { display: flex; height: 100vh;",
+		"@supports (height: 100dvh) {",
+		".app-shell { height: 100dvh; }",
 		"html { scrollbar-width: none; }",
 		"html::-webkit-scrollbar, .main-content::-webkit-scrollbar { display: none; }",
 	} {
