@@ -145,7 +145,7 @@ func apiPermission(method string, requestURL *url.URL) (adminOnly, allowed bool)
 	case "/api/settings/config":
 		return true, method == http.MethodGet || method == http.MethodPost
 	case "/api/setup/test-connection", "/api/weather/test",
-		"/api/seasonal-factors/bulk", "/api/mqtt/config", "/api/backup/export":
+		"/api/seasonal-factors/bulk", "/api/backup/export":
 		return true, method == http.MethodPost
 	case "/api/settings/daily-check":
 		return true, method == http.MethodGet || method == http.MethodPost

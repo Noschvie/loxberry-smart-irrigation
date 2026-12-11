@@ -42,10 +42,9 @@ nano volumes/config/config.json
 ```
 
 Adjust:
-- Loxone Miniserver IP address
-- Loxone username and password
+- Loxone Miniserver URL or host, username and password (in `.env`)
 - Required for automatic irrigation: weather provider, location, rain threshold and minimum temperature
-- Optional: MQTT broker details
+- Optional: MQTT broker details (in `.env`; MQTT is disabled by default)
 
 ### 2. Start the service
 
@@ -74,15 +73,22 @@ Open `BASE_PATH/setup` through the configured HTTPS reverse proxy and sign in
 to the viewer as an administrator.
 
 Configure:
-- Test Loxone connection
+- Test the Loxone connection (configure its host and credentials in `.env`)
 - Select and successfully test a weather provider and configure weather restrictions (required for automatic irrigation)
 - Name zones and assign valves
 - Set the default watering duration per zone
-- Optional: Configure MQTT broker
+- Optional: Configure MQTT broker in `.env`; the Setup page shows connection status and base topic.
 
 The Weather Service is required for automatic irrigation. If weather data has not yet been received after startup, or has been unavailable for two hours, scheduled and moisture-based automatic watering is suspended. Manual watering remains independent of weather restrictions; the winter lock still blocks all watering.
 
 Existing weather settings are migrated automatically: legacy `lat`/`lon` become `location.latitude`/`location.longitude`, and `rainAmountThreshold` is retained as `rain.thresholdMm` because the existing scheduler interpreted it as millimeters of forecast precipitation over the next 24 hours. The old `rainThreshold` setting was a rain-probability percentage and is not reused as a millimeter threshold.
+
+Loxone and MQTT connection settings are supplied only through the
+`IRRIGATION_LOXONE_*` and `IRRIGATION_MQTT_*` variables in `.env`; they are no
+longer read from `config.json`. On startup, legacy `loxone` and `mqtt` entries
+are removed from that file and logged. Set the environment variables before
+starting the service; the Setup page displays device status but does not edit
+these settings.
 
 ## Loxone Configuration
 

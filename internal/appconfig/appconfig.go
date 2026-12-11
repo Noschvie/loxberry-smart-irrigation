@@ -2,10 +2,9 @@
 // Copyright (c) 2026 Noschvie
 // Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
-// Package appconfig holds the application settings that the API reads and
-// changes: Loxone access, weather provider and location, MQTT broker. They
-// stay in the JSON file of the Node backend (config/config.json), so an
-// existing installation keeps its settings (plan E-11).
+// Package appconfig holds application settings changed through the API.
+// Weather settings are persisted in JSON; Loxone and MQTT values are runtime
+// settings supplied by environment variables and are never serialized.
 //
 // The file is written atomically (temporary file and rename) and write
 // errors reach the caller (BE-07). The settings in memory change only after
@@ -33,7 +32,6 @@ const (
 	DefaultRainMm         = 2
 	DefaultForecastDays   = 1
 	DefaultMinimumCelsius = 5
-	DefaultBroker         = "mqtt://localhost:1883"
 	DefaultBaseTopic      = "irrigation"
 )
 
@@ -42,6 +40,15 @@ type Loxone struct {
 	Host     string `json:"host"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+}
+
+// SetRuntimeSettings installs device connection settings from the process
+// environment without writing them to the application configuration file.
+func (s *Store) SetRuntimeSettings(loxone Loxone, mqtt MQTT) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.Loxone = loxone
+	s.cfg.MQTT = mqtt
 }
 
 // Location of the weather forecast.
@@ -94,7 +101,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		Weather: NormalizeWeather(nil),
-		MQTT:    MQTT{Broker: DefaultBroker, BaseTopic: DefaultBaseTopic},
+		MQTT:    MQTT{BaseTopic: DefaultBaseTopic},
 	}
 }
 
@@ -125,7 +132,7 @@ func (c Config) MarshalJSON() ([]byte, error) {
 	for _, kv := range []struct {
 		k string
 		v any
-	}{{"initialized", c.Initialized}, {"loxone", c.Loxone}, {"weather", c.Weather}, {"mqtt", c.MQTT}} {
+	}{{"initialized", c.Initialized}, {"weather", c.Weather}} {
 		if err := write(kv.k, kv.v); err != nil {
 			return nil, err
 		}
@@ -139,51 +146,44 @@ func (c Config) MarshalJSON() ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// Parse reads the file content. legacy reports a weather section in the old
-// format that Parse converted; the caller writes the file back.
-func Parse(data []byte) (cfg Config, legacy bool, err error) {
+// Parse reads the file content. rewrite reports legacy values that require
+// the caller to write the file back; deviceSettingsRemoved identifies
+// discarded file-based Loxone or MQTT settings.
+func Parse(data []byte) (cfg Config, rewrite, deviceSettingsRemoved bool, err error) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return Config{}, false, err
+		return Config{}, false, false, err
 	}
 	if raw == nil {
-		return Config{}, false, errors.New("configuration is not a JSON object")
+		return Config{}, false, false, errors.New("configuration is not a JSON object")
 	}
 	cfg = Default()
 	cfg.Extra = map[string]json.RawMessage{}
 	for k, v := range raw {
 		var val any
 		if err := json.Unmarshal(v, &val); err != nil {
-			return Config{}, false, fmt.Errorf("%s: %w", k, err)
+			return Config{}, false, false, fmt.Errorf("%s: %w", k, err)
 		}
 		switch k {
 		case "initialized":
 			cfg.Initialized = Truthy(val)
 		case "loxone":
-			m, _ := val.(map[string]any)
-			cfg.Loxone = Loxone{Host: str(m["host"]), Username: str(m["username"]), Password: str(m["password"])}
+			// Remove credentials from installations migrating from the old
+			// file-based device configuration.
+			rewrite = true
+			deviceSettingsRemoved = true
 		case "weather":
 			m, _ := val.(map[string]any)
 			cfg.Weather = NormalizeWeather(m)
-			legacy = isLegacyWeather(m)
+			rewrite = rewrite || isLegacyWeather(m)
 		case "mqtt":
-			m, _ := val.(map[string]any)
-			if v, ok := m["enabled"]; ok {
-				cfg.MQTT.Enabled = Truthy(v)
-			}
-			for key, dst := range map[string]*string{"broker": &cfg.MQTT.Broker, "username": &cfg.MQTT.Username, "password": &cfg.MQTT.Password} {
-				if v, ok := m[key]; ok {
-					*dst = str(v)
-				}
-			}
-			if v, ok := m["baseTopic"].(string); ok {
-				cfg.MQTT.BaseTopic = v
-			}
+			rewrite = true
+			deviceSettingsRemoved = true
 		default:
 			cfg.Extra[k] = v
 		}
 	}
-	return cfg, legacy, nil
+	return cfg, rewrite, deviceSettingsRemoved, nil
 }
 
 // isLegacyWeather is the check of the Node loader for the old weather
@@ -276,8 +276,9 @@ type Store struct {
 
 // LoadResult says what Load did besides reading.
 type LoadResult struct {
-	Created  bool // the file did not exist and was written with defaults
-	Migrated bool // the old weather format was converted and written back
+	Created               bool // the file did not exist and was written with defaults
+	Migrated              bool // a legacy format was rewritten
+	DeviceSettingsRemoved bool // file-based Loxone/MQTT settings were discarded
 }
 
 // Load reads the file at path. A missing file is created with the
@@ -295,12 +296,13 @@ func Load(path string) (*Store, LoadResult, error) {
 	case err != nil:
 		return nil, res, fmt.Errorf("read configuration: %w", err)
 	default:
-		cfg, legacy, err := Parse(data)
+		cfg, legacy, deviceSettingsRemoved, err := Parse(data)
 		if err != nil {
 			return nil, res, fmt.Errorf("configuration %s: %w", path, err)
 		}
 		s.cfg = cfg
 		res.Migrated = legacy
+		res.DeviceSettingsRemoved = deviceSettingsRemoved
 	}
 	if res.Created || res.Migrated {
 		if err := s.write(s.cfg); err != nil {

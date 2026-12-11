@@ -47,7 +47,7 @@ func TestAPIPermissionAllowlist(t *testing.T) {
 		{http.MethodGet, "/api/settings/daily-check", true, true},
 		{http.MethodPost, "/api/settings/daily-check", true, true},
 		{http.MethodGet, "/api/mqtt/status", false, true},
-		{http.MethodPost, "/api/mqtt/config", true, true},
+		{http.MethodPost, "/api/mqtt/config", false, false},
 		{http.MethodPost, "/api/backup/export", true, true},
 		{http.MethodGet, "/api/weather/complete", false, true},
 		{http.MethodGet, "/api/weather/current", false, true},

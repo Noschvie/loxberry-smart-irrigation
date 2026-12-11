@@ -29,7 +29,7 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 |---|---|
 | `cmd/irrigationd` | Programm: Start, Graceful Shutdown, Unterkommandos `healthcheck` und `version` |
 | `internal/config` | Betriebsparameter aus Umgebungsvariablen `IRRIGATION_*` (E-11) |
-| `internal/appconfig` | Fachkonfiguration in der JSON-Datei des Node-Backends (Loxone, Wetter, MQTT); atomar geschrieben (BE-07) |
+| `internal/appconfig` | Aenderbare Fachkonfiguration in der JSON-Datei des Node-Backends (Wetter); atomar geschrieben (BE-07). Loxone-/MQTT-Laufzeitwerte kommen aus `internal/config` |
 | `internal/store` | SQLite-Datenbank mit dem Schema des Node-Backends, versionierte Migrationen, Repository-Funktionen, Transaktionen (BE-08) |
 | `internal/logbuf` | `slog`-Handler: JSON auf stdout und Ringpuffer der letzten 2000 Zeilen fuer `GET /api/logs` (E-12) |
 | `internal/api` | REST-API unter `/api` mit `net/http` und `http.ServeMux` |
@@ -59,8 +59,18 @@ Rueckfall-Anleitung und ihr Stand vor der Stilllegung sind in
 | `IRRIGATION_MAX_REQUEST_BYTES` | `10485760` | Hoechstgroesse eines Request-Body (mindestens 1 MiB) |
 | `IRRIGATION_EXPORT_DIR` | `/data/exports` | Verzeichnis der Dateien von `POST /api/backup/export` |
 | `IRRIGATION_DATABASE_RESET` | `false` | `true` schaltet `POST /api/database/reset` frei; sonst 404 wie das Node-Backend im Betrieb |
+| `IRRIGATION_LOXONE_HOST` | leer | Loxone-Hostname, `host:port` oder HTTP(S)-URL; zusammen mit Benutzername und Passwort setzen |
+| `IRRIGATION_LOXONE_USERNAME` | leer | Loxone-Benutzername; alle drei Loxone-Werte muessen gesetzt sein, um Loxone zu konfigurieren |
+| `IRRIGATION_LOXONE_PASSWORD` | leer | Loxone-Passwort |
+| `IRRIGATION_MQTT_ENABLED` | `false` | MQTT beim Start aktivieren |
+| `IRRIGATION_MQTT_BROKER` | leer | Broker-URL (`mqtt`, `mqtts`, `tcp`, `ssl`, `ws` oder `wss`); bei aktiviertem MQTT erforderlich |
+| `IRRIGATION_MQTT_USERNAME` | leer | Optionaler MQTT-Benutzername |
+| `IRRIGATION_MQTT_PASSWORD` | leer | Optionales MQTT-Passwort |
+| `IRRIGATION_MQTT_BASE_TOPIC` | `irrigation` | MQTT-Basis-Topic ohne Wildcards `+`/`#` |
 
 Ungueltige Werte verhindern den Start; alle Fehler werden gemeinsam gemeldet.
+Loxone- und MQTT-Einstellungen werden ausschliesslich aus diesen
+Umgebungsvariablen geladen und nicht in `config.json` gespeichert.
 
 ## Container
 
@@ -131,6 +141,11 @@ den phylax-syslog-service (Plan 3.1).
   `rainAmountThreshold`) wird wie beim Node-Backend umgewandelt und
   zurueckgeschrieben. Eine unlesbare oder ungueltige Datei verhindert den
   Start; das Node-Backend lief in diesem Fall mit leerer Konfiguration weiter.
+- Alte `loxone`- und `mqtt`-Abschnitte werden beim Laden aus `config.json`
+  entfernt und die Datei wird bereinigt; ihre Werte werden nicht als Fallback
+  verwendet. Der Start protokolliert die Migration. Vor dem Start muessen
+  benoetigte Zugangsdaten daher als `IRRIGATION_LOXONE_*` bzw.
+  `IRRIGATION_MQTT_*` gesetzt werden.
 - Unbekannte Schluessel auf oberster Ebene (etwa `setup_complete`) bleiben
   erhalten.
 - Geschrieben wird atomar. Erst nach erfolgreichem Schreiben gilt die neue
@@ -143,10 +158,14 @@ den phylax-syslog-service (Plan 3.1).
   Datei bestaetigt, ein Schreibfehler aendert also nichts. Scheitert danach
   ausnahmsweise die Bestaetigung der Transaktion, meldet die API einen Fehler
   (Datei gespeichert, Zonennamen nicht) statt Erfolg.
-- `POST /api/mqtt/config` uebernimmt `enabled` und `baseTopic` in die Datei
-  (BE-04); Broker und Zugangsdaten bleiben unveraendert. Scheitert nach dem
-  Speichern der Neustart der MQTT-Verbindung, meldet die API HTTP 500 mit dem
-  Hinweis, dass die Konfiguration gespeichert ist.
+- `POST /api/mqtt/config` wird aus Kompatibilitaetsgruenden registriert, aendert
+  aber keine Einstellungen und antwortet mit HTTP 409: MQTT wird ausschliesslich
+  ueber `IRRIGATION_MQTT_*` konfiguriert. Der MQTT-Status zeigt den effektiven
+  Laufzeitstatus und das konfigurierte Basis-Topic; Zugangsdaten werden nicht
+  ausgegeben.
+- Loxone-Verbindungsdaten werden ebenfalls ausschliesslich ueber
+  `IRRIGATION_LOXONE_*` konfiguriert. `GET /api/settings/config` gibt den
+  konfigurierten Host ohne Zugangsdaten zurueck.
 
 ## Ablaufsteuerung und Aktoren (Schritt 4)
 

@@ -103,13 +103,6 @@ const SetupModel = (() => {
 		};
 	}
 
-	// mqttPayload sends the base topic only; the MQTT switch stays as it is
-	// (O-42).
-	function mqttPayload(baseTopic) {
-		const topic = String(baseTopic ?? "").trim();
-		return topic ? { body: { baseTopic: topic } } : { error: "baseTopic" };
-	}
-
 	// moisturePayload is the single-field PUT of 5.8.
 	function moisturePayload(key, value) {
 		if (key === "auto_water_enabled") return { body: { auto_water_enabled: value ? 1 : 0 } };
@@ -120,7 +113,7 @@ const SetupModel = (() => {
 
 	return {
 		weatherPayload, zoneNamesPayload, defaultDuration, zoneCreatePayload, suggestedOutput,
-		seasonalPayload, seasonalPercent, dailyCheckPayload, mqttPayload, moisturePayload,
+		seasonalPayload, seasonalPercent, dailyCheckPayload, moisturePayload,
 	};
 })();
 
@@ -134,6 +127,14 @@ if (typeof document !== "undefined") (() => {
 	const csrf = t("csrf");
 	const state = { config: null, zones: [], sequences: [], weatherTested: "" };
 	const $ = selector => root.querySelector(selector);
+	const weatherForm = $("[data-weather-form]");
+	const weatherTestButton = $("[data-weather-test]");
+	const weatherSaveButton = $("[data-weather-save]");
+	const zoneNamesSaveButton = $("[data-zone-names-save]");
+	const zoneCreateForm = $("[data-zone-create]");
+	const winterCheckbox = $("[data-winter]");
+	const seasonalSaveButton = $("[data-seasonal-save]");
+	const dailySaveButton = $("[data-daily-save]");
 	const tabs = [...root.querySelectorAll("[data-setup-tab]")];
 	const panels = [...root.querySelectorAll("[data-setup-panel]")];
 	function selectTab(tab, focus = false) {
@@ -254,8 +255,7 @@ if (typeof document !== "undefined") (() => {
 	// --- weather (5.3) ---
 
 	function weatherValues() {
-		const form = $("[data-weather-form]");
-		const value = name => form.elements.namedItem(name).value;
+		const value = name => weatherForm.elements.namedItem(name).value;
 		return {
 			provider: value("provider"), apiKey: value("apiKey"), latitude: value("latitude"), longitude: value("longitude"),
 			thresholdMm: value("thresholdMm"), forecastDays: value("forecastDays"), minimumCelsius: value("minimumCelsius"),
@@ -263,7 +263,7 @@ if (typeof document !== "undefined") (() => {
 	}
 
 	function renderWeather(config) {
-		const form = $("[data-weather-form]");
+		const form = weatherForm;
 		form.replaceChildren();
 		const weather = config.weather || {};
 		const provider = selectField(form, "provider", t("provider"), [
@@ -291,10 +291,10 @@ if (typeof document !== "undefined") (() => {
 	}
 
 	async function testWeather() {
-		if (!$("[data-weather-form]").reportValidity()) return;
+		if (!weatherForm.reportValidity()) return;
 		const result = SetupModel.weatherPayload(weatherValues());
 		if (result.error) { notify(t("error"), true); return; }
-		await action($("[data-weather-test]"), async () => {
+		await action(weatherTestButton, async () => {
 			state.weatherTested = "";
 			const data = await request("/api/weather/test", json({ weather: result.weather }));
 			state.weatherTested = JSON.stringify(result.weather);
@@ -305,17 +305,17 @@ if (typeof document !== "undefined") (() => {
 	// saveWeather sends only values that passed the test unchanged; a failed
 	// test therefore never leads to a configuration POST (A10).
 	async function saveWeather() {
-		if (!$("[data-weather-form]").reportValidity()) return;
+		if (!weatherForm.reportValidity()) return;
 		const result = SetupModel.weatherPayload(weatherValues());
 		if (result.error) { notify(t("error"), true); return; }
 		if (state.weatherTested !== JSON.stringify(result.weather)) { notify(t("weatherRequired"), true); return; }
-		await action($("[data-weather-save]"), async () => {
+		await action(weatherSaveButton, async () => {
 			await request("/api/settings/config", json({
 				weather: result.weather,
 				zones: state.zones.map(zone => ({ id: zone.id, name: zone.name })),
 			}));
 			state.weatherTested = "";
-			const keyInput = $("[data-weather-form]").elements.namedItem("apiKey");
+			const keyInput = weatherForm.elements.namedItem("apiKey");
 			if (result.weather.apiKey) keyInput.placeholder = "••••••••";
 			keyInput.value = "";
 			notify(t("saveOk"));
@@ -384,7 +384,7 @@ if (typeof document !== "undefined") (() => {
 		const names = state.zones.map(zone => ({ id: zone.id, name: $(`[data-zone-name="${CSS.escape(String(zone.id))}"]`)?.value ?? zone.name }));
 		const result = SetupModel.zoneNamesPayload(names);
 		if (result.error) { notify(t("zoneNameRequired"), true); return; }
-		await action($("[data-zone-names-save]"), async () => {
+		await action(zoneNamesSaveButton, async () => {
 			await request("/api/settings/config", json(result.body));
 			for (const zone of state.zones) zone.name = result.body.zones.find(item => String(item.id) === String(zone.id))?.name ?? zone.name;
 			renderMoistureZones();
@@ -393,7 +393,7 @@ if (typeof document !== "undefined") (() => {
 	}
 
 	function renderZoneCreate() {
-		const form = $("[data-zone-create]");
+		const form = zoneCreateForm;
 		form.replaceChildren();
 		inputField(form, "name", t("zoneName"), "text", "", { required: "", maxlength: "120" });
 		inputField(form, "position", t("position"), "text", "unbekannt");
@@ -448,7 +448,7 @@ if (typeof document !== "undefined") (() => {
 		if (!form.reportValidity()) return;
 		const result = SetupModel.seasonalPayload([...form.querySelectorAll("[data-factor]")].map(input => input.value));
 		if (result.error) { notify(t("error"), true); return; }
-		await action($("[data-seasonal-save]"), async () => {
+		await action(seasonalSaveButton, async () => {
 			await request("/api/seasonal-factors/bulk", json(result.body));
 			notify(t("saveOk"));
 		});
@@ -489,7 +489,7 @@ if (typeof document !== "undefined") (() => {
 			mode: form.elements.mode.value, sequenceId: form.elements.sequence_id.value,
 		});
 		if (result.error) { notify(t(result.error === "sequence" ? "sequenceRequired" : "error"), true); return; }
-		await action($("[data-daily-save]"), async () => {
+		await action(dailySaveButton, async () => {
 			await request("/api/settings/daily-check", json(result.body));
 			notify(t("saveOk"));
 		});
@@ -503,23 +503,6 @@ if (typeof document !== "undefined") (() => {
 
 	function renderMqtt(status) {
 		renderMqttStatus(status);
-		const form = $("[data-mqtt-form]");
-		form.replaceChildren();
-		inputField(form, "baseTopic", t("baseTopic"), "text", status.baseTopic || "irrigation", { required: "" });
-	}
-
-	async function saveMqtt() {
-		const form = $("[data-mqtt-form]");
-		if (!form.reportValidity()) return;
-		const result = SetupModel.mqttPayload(form.elements.baseTopic.value);
-		if (result.error) { notify(t("error"), true); return; }
-		await action($("[data-mqtt-save]"), async () => {
-			await request("/api/mqtt/config", json(result.body));
-			notify(t("saveOk"));
-			// The connection restarts; read the status a moment later (5.8).
-			await new Promise(resolve => setTimeout(resolve, 1000));
-			renderMqttStatus(await request("/api/mqtt/status"));
-		});
 	}
 
 	function moistureText(zone) {
@@ -571,7 +554,7 @@ if (typeof document !== "undefined") (() => {
 			state.sequences = Array.isArray(sequences) ? sequences : [];
 			renderWeather(config);
 			$("[data-loxone-host]").textContent = `${t("host")}: ${config.loxone?.host || t("notConfigured")}`;
-			$("[data-winter]").checked = Boolean(winter.enabled);
+			winterCheckbox.checked = Boolean(winter.enabled);
 			renderSeasonal(seasonal);
 			renderDaily(daily);
 			renderMqtt(mqtt);
@@ -583,18 +566,17 @@ if (typeof document !== "undefined") (() => {
 		}
 	}
 
-	$("[data-weather-test]").addEventListener("click", testWeather);
-	$("[data-weather-save]").addEventListener("click", saveWeather);
-	$("[data-zone-names-save]").addEventListener("click", saveZoneNames);
+	weatherTestButton.addEventListener("click", testWeather);
+	weatherSaveButton.addEventListener("click", saveWeather);
+	zoneNamesSaveButton.addEventListener("click", saveZoneNames);
 	$("[data-add-zone]").addEventListener("click", () => {
-		const form = $("[data-zone-create]");
 		renderZoneCreate();
-		form.hidden = false;
-		form.elements.name.focus();
+		zoneCreateForm.hidden = false;
+		zoneCreateForm.elements.name.focus();
 	});
-	$("[data-zone-create]").addEventListener("submit", createZone);
+	zoneCreateForm.addEventListener("submit", createZone);
 	// The winter lock is saved at once and is no global stop (5.5, A14).
-	$("[data-winter]").addEventListener("change", async event => {
+	winterCheckbox.addEventListener("change", async event => {
 		const checkbox = event.currentTarget;
 		const enabled = checkbox.checked;
 		await action(checkbox, async () => {
@@ -607,9 +589,8 @@ if (typeof document !== "undefined") (() => {
 			}
 		});
 	});
-	$("[data-seasonal-save]").addEventListener("click", saveSeasonal);
-	$("[data-daily-save]").addEventListener("click", saveDaily);
-	$("[data-mqtt-save]").addEventListener("click", saveMqtt);
+	seasonalSaveButton.addEventListener("click", saveSeasonal);
+	dailySaveButton.addEventListener("click", saveDaily);
 	$("[data-loxone-test]").addEventListener("click", event => action(event.currentTarget, async () => {
 		await request("/api/setup/test-connection", { method: "POST", headers: { "X-CSRF-Token": csrf } });
 		notify(t("connectionOk"));

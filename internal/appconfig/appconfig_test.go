@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -50,14 +51,24 @@ func TestLoadNodeFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Created || res.Migrated {
-		t.Errorf("result %+v, want plain load", res)
+	if res.Created || !res.Migrated {
+		t.Errorf("result %+v, want removal of legacy device settings", res)
 	}
 	c := s.Get()
-	if !c.Initialized || c.Loxone.Password != "secret" || c.Weather.Rain.ThresholdMm != 3 ||
-		c.Weather.Temperature.MinimumCelsius != 4 || !c.MQTT.Enabled || c.MQTT.BaseTopic != "garden" ||
+	if !c.Initialized || c.Loxone.Host != "" || c.MQTT.Enabled || c.MQTT.Broker != "" ||
+		c.MQTT.BaseTopic != DefaultBaseTopic || c.Weather.Rain.ThresholdMm != 3 ||
+		c.Weather.Temperature.MinimumCelsius != 4 ||
 		string(c.Extra["setup_complete"]) != "true" {
 		t.Errorf("config %+v", c)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, removed := range []string{`"loxone"`, `"mqtt"`, "secret", "mqttPassword"} {
+		if strings.Contains(string(data), removed) {
+			t.Errorf("migrated configuration still contains %q: %s", removed, data)
+		}
 	}
 }
 
@@ -72,14 +83,14 @@ func TestLoadMissingCreatesDefaults(t *testing.T) {
 	}
 	c := s.Get()
 	if c.Initialized || c.Weather.Provider != "open-meteo" || c.Weather.Location.Latitude != 48.70 ||
-		c.MQTT.Broker != DefaultBroker || c.MQTT.BaseTopic != "irrigation" || c.MQTT.Enabled {
+		c.MQTT.Broker != "" || c.MQTT.BaseTopic != DefaultBaseTopic || c.MQTT.Enabled {
 		t.Errorf("defaults %+v", c)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("new file mode %v, want 0600", fi.Mode().Perm())
 	}
 }
@@ -121,16 +132,17 @@ func TestLoadInvalid(t *testing.T) {
 	}
 }
 
-// TestUpdatePersists: a saved change is there after a restart (BE-04, BE-07).
+// TestUpdatePersists: mutable application settings remain in JSON after restart.
 func TestUpdatePersists(t *testing.T) {
 	path := writeTemp(t, nodeConfig)
 	s, _, err := Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetRuntimeSettings(Loxone{Host: "lox:80", Username: "u", Password: "secret"},
+		MQTT{Enabled: true, Broker: "mqtt://mosquitto:1883", Username: "mq", Password: "pw", BaseTopic: "garden"})
 	if _, err := s.Update(func(c *Config) error {
-		c.MQTT.Enabled = false
-		c.MQTT.BaseTopic = "irr2"
+		c.Weather.Rain.ThresholdMm = 5
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -140,16 +152,15 @@ func TestUpdatePersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := s2.Get()
-	if c.MQTT.Enabled || c.MQTT.BaseTopic != "irr2" {
-		t.Errorf("after restart mqtt %+v, want enabled false, baseTopic irr2", c.MQTT)
+	if c.Weather.Rain.ThresholdMm != 5 {
+		t.Errorf("after restart weather %+v, want threshold 5", c.Weather)
 	}
-	// Broker, credentials and unknown keys are unchanged.
-	if c.MQTT.Broker != "mqtt://mosquitto:1883" || c.MQTT.Password != "pw" || c.Loxone.Password != "secret" ||
+	if c.MQTT.Enabled || c.MQTT.BaseTopic != DefaultBaseTopic || c.MQTT.Broker != "" || c.Loxone.Host != "" ||
 		string(c.Extra["setup_complete"]) != "true" {
 		t.Errorf("after restart %+v", c)
 	}
 	fi, _ := os.Stat(path)
-	if fi.Mode().Perm() != 0o640 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640 {
 		t.Errorf("mode %v, want the mode of the old file 0640", fi.Mode().Perm())
 	}
 	// No temporary files are left.
@@ -178,18 +189,21 @@ func TestUpdateWriteError(t *testing.T) {
 	if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "pw") {
 		t.Errorf("error contains a secret: %v", err)
 	}
-	if s.Get().MQTT.BaseTopic != "garden" {
+	if s.Get().MQTT.BaseTopic != DefaultBaseTopic {
 		t.Error("configuration in memory changed although the file was not written")
 	}
 	data, _ := os.ReadFile(path)
-	if string(data) != nodeConfig {
-		t.Error("file changed")
+	if strings.Contains(string(data), "secret") || strings.Contains(string(data), "mqttPassword") {
+		t.Error("device credentials remain in the file after migration")
 	}
 }
 
 // TestUpdateReadOnlyDir uses the real write path: the directory is not
 // writable, so the temporary file cannot be created.
 func TestUpdateReadOnlyDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions are not enforced the same way on Windows")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
@@ -220,7 +234,7 @@ func TestUpdateFnError(t *testing.T) {
 	if _, err := s.Update(func(c *Config) error { c.Loxone.Host = "x"; return fail }); !errors.Is(err, fail) {
 		t.Fatalf("Update: %v", err)
 	}
-	if s.Get().Loxone.Host != "lox:80" {
+	if s.Get().Loxone.Host != "" {
 		t.Error("configuration changed after fn error")
 	}
 }
@@ -250,7 +264,10 @@ func TestMarshalOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	if !strings.HasPrefix(s, `{"initialized":false,"loxone":`) || strings.Index(s, `"a":"x"`) > strings.Index(s, `"b":1`) {
+	if !strings.HasPrefix(s, `{"initialized":false,"weather":`) || strings.Index(s, `"a":"x"`) > strings.Index(s, `"b":1`) {
 		t.Errorf("JSON %s", s)
+	}
+	if strings.Contains(s, `"mqtt"`) || strings.Contains(s, `"loxone"`) {
+		t.Errorf("runtime device settings serialized: %s", s)
 	}
 }

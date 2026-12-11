@@ -2,10 +2,8 @@
 // Copyright (c) 2026 Noschvie
 // Smart Irrigation Service – https://github.com/Noschvie/smart-irrigation-service
 
-// Package config reads the operating parameters of the backend from
-// environment variables with the prefix IRRIGATION_ (plan E-11). The
-// application settings that the API changes (Loxone, weather, MQTT) are not
-// here: they stay in the configuration file, see package appconfig.
+// Package config reads operating and device connection settings from
+// environment variables with the prefix IRRIGATION_.
 package config
 
 import (
@@ -13,9 +11,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Noschvie/smart-irrigation-service/internal/appconfig"
 )
 
 // Environment variables read by Load.
@@ -32,6 +33,14 @@ const (
 	EnvMaxRequestBytes   = "IRRIGATION_MAX_REQUEST_BYTES"
 	EnvExportDir         = "IRRIGATION_EXPORT_DIR"
 	EnvDatabaseReset     = "IRRIGATION_DATABASE_RESET"
+	EnvLoxoneHost        = "IRRIGATION_LOXONE_HOST"
+	EnvLoxoneUsername    = "IRRIGATION_LOXONE_USERNAME"
+	EnvLoxonePassword    = "IRRIGATION_LOXONE_PASSWORD"
+	EnvMQTTEnabled       = "IRRIGATION_MQTT_ENABLED"
+	EnvMQTTBroker        = "IRRIGATION_MQTT_BROKER"
+	EnvMQTTUsername      = "IRRIGATION_MQTT_USERNAME"
+	EnvMQTTPassword      = "IRRIGATION_MQTT_PASSWORD"
+	EnvMQTTBaseTopic     = "IRRIGATION_MQTT_BASE_TOPIC"
 )
 
 // Defaults match the container layout: one writable volume at /data.
@@ -43,6 +52,7 @@ const (
 	DefaultTimezone        = "Europe/Vienna"
 	DefaultMaxRequestBytes = 10 << 20
 	DefaultExportDir       = "/data/exports"
+	DefaultMQTTBaseTopic   = "irrigation"
 )
 
 // Config holds the operating parameters.
@@ -73,6 +83,10 @@ type Config struct {
 	// DatabaseReset enables POST /api/database/reset (off: 404, as the
 	// Node backend in production).
 	DatabaseReset bool
+	// Loxone and MQTT are runtime-only device settings from the environment;
+	// they are never read from or written to the application JSON file.
+	Loxone appconfig.Loxone
+	MQTT   appconfig.MQTT
 }
 
 // Load reads and validates the configuration. All errors are reported
@@ -106,6 +120,42 @@ func Load(getenv func(string) string) (*Config, error) {
 		ShutdownTimeout:   duration(EnvShutdownTimeout, 10*time.Second),
 		ReadHeaderTimeout: duration(EnvReadHeaderTimeout, 10*time.Second),
 		IdleTimeout:       duration(EnvIdleTimeout, 120*time.Second),
+	}
+
+	cfg.Loxone = appconfig.Loxone{
+		Host:     strings.TrimSpace(getenv(EnvLoxoneHost)),
+		Username: strings.TrimSpace(getenv(EnvLoxoneUsername)),
+		Password: getenv(EnvLoxonePassword),
+	}
+	if cfg.Loxone.Host != "" || cfg.Loxone.Username != "" || cfg.Loxone.Password != "" {
+		if cfg.Loxone.Host == "" || cfg.Loxone.Username == "" || cfg.Loxone.Password == "" {
+			errs = append(errs, fmt.Errorf("%s, %s and %s must all be set when configuring Loxone",
+				EnvLoxoneHost, EnvLoxoneUsername, EnvLoxonePassword))
+		} else if !validLoxoneHost(cfg.Loxone.Host) {
+			errs = append(errs, fmt.Errorf("%s must be a hostname, host:port, or HTTP(S) URL", EnvLoxoneHost))
+		}
+	}
+
+	cfg.MQTT = appconfig.MQTT{
+		Broker:    strings.TrimSpace(getenv(EnvMQTTBroker)),
+		Username:  strings.TrimSpace(getenv(EnvMQTTUsername)),
+		Password:  getenv(EnvMQTTPassword),
+		BaseTopic: get(EnvMQTTBaseTopic, DefaultMQTTBaseTopic),
+	}
+	if v := get(EnvMQTTEnabled, "false"); v != "" {
+		enabled, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q is not true or false", EnvMQTTEnabled, v))
+		} else {
+			cfg.MQTT.Enabled = enabled
+		}
+	}
+	if cfg.MQTT.Enabled && !validMQTTBroker(cfg.MQTT.Broker) {
+		errs = append(errs, fmt.Errorf("%s must be a valid mqtt(s), tcp, ssl, or ws(s) URL when %s is true",
+			EnvMQTTBroker, EnvMQTTEnabled))
+	}
+	if strings.ContainsAny(cfg.MQTT.BaseTopic, "+#\x00") {
+		errs = append(errs, fmt.Errorf("%s must be a publishable MQTT topic prefix without wildcards", EnvMQTTBaseTopic))
 	}
 
 	if _, port, err := net.SplitHostPort(cfg.ListenAddr); err != nil || port == "" {
@@ -158,4 +208,50 @@ func Load(getenv func(string) string) (*Config, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func validMQTTBroker(broker string) bool {
+	u, err := url.Parse(broker)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "mqtt", "mqtts", "tcp", "ssl", "ws", "wss":
+		return true
+	default:
+		return false
+	}
+}
+
+func validLoxoneHost(host string) bool {
+	if strings.Contains(host, "://") {
+		u, err := url.Parse(host)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Host == "" || u.User != nil || u.Path != "" && u.Path != "/" ||
+			u.RawQuery != "" || u.Fragment != "" {
+			return false
+		}
+		return validHostPort(u.Host)
+	}
+	if strings.ContainsAny(host, "/?#@") {
+		return false
+	}
+	return validHostPort(host)
+}
+
+func validHostPort(host string) bool {
+	u, err := url.Parse("http://" + host)
+	if err != nil || u.Host == "" || u.User != nil || u.Hostname() == "" {
+		return false
+	}
+	if strings.HasSuffix(host, ":") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	return true
 }
