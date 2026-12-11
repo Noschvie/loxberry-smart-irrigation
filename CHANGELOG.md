@@ -11,6 +11,8 @@ backend) used [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v2026.12.11] - 2026-12-11
+
 ### Changed
 - **Breaking:** Wetterkonfiguration und `initialized` werden nicht mehr in
   `config.json`, sondern als `app.*`-Key/Value-Eintraege in SQLite gespeichert.
