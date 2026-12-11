@@ -940,7 +940,7 @@
                             if (msg.type === 'zone_update') {
                                 console.log('🔄 Zone Update:', msg.data);
                                 updateZoneStatus(msg.data.zone_id, msg.data.is_active);
-                                console.log(`Zone ${msg.data.zone_id} Update:`, msg.data.is_active ? 'AN' : 'AUS');
+                                console.log('Zone %s Update:', msg.data.zone_id, msg.data.is_active ? 'AN' : 'AUS');
                             }
 
                             if (msg.type === 'moisture_update') {
