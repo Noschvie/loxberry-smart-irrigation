@@ -66,9 +66,12 @@ const PlanningModel = (() => {
 
 if (typeof module !== "undefined" && module.exports) module.exports = PlanningModel;
 
-if (typeof document !== "undefined") (() => {
+if (typeof document !== "undefined") {
+const initialized = new WeakSet();
+function initPlanning() {
 	const root = document.querySelector(".planning-page[data-base]");
-	if (!root) return;
+	if (!root || initialized.has(root)) return;
+	initialized.add(root);
 	const label = key => root.dataset[key];
 	const base = label("base");
 	const csrf = label("csrf");
@@ -425,4 +428,7 @@ if (typeof document !== "undefined") (() => {
 		if (button) perform(button.dataset.action, button.dataset.id, button);
 	});
 	load();
-})();
+}
+document.addEventListener("DOMContentLoaded", initPlanning);
+document.addEventListener("htmx:afterSettle", initPlanning);
+}
