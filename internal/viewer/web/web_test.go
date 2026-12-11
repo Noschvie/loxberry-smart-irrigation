@@ -300,6 +300,27 @@ func TestPlanningScriptsLoadedOnceInShell(t *testing.T) {
 	}
 }
 
+func TestDashboardPrioritizesRainWarningAndCollapsesForecasts(t *testing.T) {
+	res := get(t, newHandler("", fixed{admin}), "/")
+	if res.code != http.StatusOK {
+		t.Fatalf("dashboard: %d", res.code)
+	}
+	warning := strings.Index(res.body, `data-rain-warning`)
+	weather := strings.Index(res.body, `class="weather-grid"`)
+	if warning < 0 || weather < 0 || warning > weather {
+		t.Error("rain warning should appear before the weather details")
+	}
+	for _, forecast := range []string{`<details class="forecast-summary">`, `<details class="daily-forecast">`} {
+		if !strings.Contains(res.body, forecast) {
+			t.Errorf("dashboard is missing collapsed forecast %s", forecast)
+		}
+	}
+	if strings.Contains(res.body, `<details class="forecast-summary" open>`) ||
+		strings.Contains(res.body, `<details class="daily-forecast" open>`) {
+		t.Error("forecast details should be collapsed by default")
+	}
+}
+
 func TestLogsHelpAndAPIDocumentation(t *testing.T) {
 	for _, base := range basePaths {
 		h := newHandler(base, fixed{admin})
@@ -307,10 +328,10 @@ func TestLogsHelpAndAPIDocumentation(t *testing.T) {
 			path, language string
 			want           []string
 		}{
-			{"/logs", "de", []string{"data-log-list", "Alle 5 Sekunden", "Die Suche durchsucht nur die geladenen Zeilen"}},
-			{"/logs", "en", []string{"data-log-list", "Every 5 seconds", "Search only covers the loaded lines"}},
-			{"/help", "de", []string{"Loxone-Einrichtung", "/dev/sps/io/", "MQTT-Einrichtung", "/moisture/zone/", "Port 8030", "Fehlerbehebung", "/api-docs"}},
-			{"/help", "en", []string{"Loxone setup", "/dev/sps/io/", "MQTT setup", "/moisture/zone/", "port 8030", "Troubleshooting", "/api-docs"}},
+			{"/logs", "de", []string{"logs-query", "logs-actions", "data-log-list", "Alle 5 Sekunden", "Die Suche durchsucht nur die geladenen Zeilen"}},
+			{"/logs", "en", []string{"logs-query", "logs-actions", "data-log-list", "Every 5 seconds", "Search only covers the loaded lines"}},
+			{"/help", "de", []string{`details class="panel help-topic" open`, "Loxone-Einrichtung", "/dev/sps/io/", "MQTT-Einrichtung", "/moisture/zone/", "Port 8030", "Fehlerbehebung", "/api-docs"}},
+			{"/help", "en", []string{`details class="panel help-topic" open`, "Loxone setup", "/dev/sps/io/", "MQTT setup", "/moisture/zone/", "port 8030", "Troubleshooting", "/api-docs"}},
 			{"/api-docs", "de", []string{"swagger-document", "OpenAPI-Datei", "tatsächlich implementierten Backend-Routen"}},
 			{"/api-docs", "en", []string{"swagger-document", "OpenAPI file", "implemented backend routes"}},
 		} {
@@ -325,6 +346,9 @@ func TestLogsHelpAndAPIDocumentation(t *testing.T) {
 			}
 			if tc.path == "/api-docs" && !strings.Contains(res.body, `body hx-boost="false"`) {
 				t.Errorf("%s (%s) must be a full navigation to keep the scoped CSP", tc.path, tc.language)
+			}
+			if tc.path == "/help" && strings.Count(res.body, `<details class="panel help-topic"`) != 6 {
+				t.Errorf("%s (%s) must render six collapsible help topics", tc.path, tc.language)
 			}
 			if strings.Contains(res.body, "page.placeholder") {
 				t.Errorf("%s (%s) still renders the placeholder", tc.path, tc.language)

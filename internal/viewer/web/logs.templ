@@ -27,25 +27,29 @@ templ LogsPage(meta PageMeta) {
 			data-label-clear-message={ i18n.Text(ctx, "logs.clear_message") }
 		>
 			<div class="logs-toolbar">
-				<label>
-					<span>{ i18n.Text(ctx, "logs.lines") }</span>
-					<select data-lines>
-						<option value="50">50</option>
-						<option value="100" selected>{ "100" }</option>
-						<option value="200">200</option>
-						<option value="500">500</option>
-					</select>
-				</label>
-				<label class="logs-filter">
-					<span>{ i18n.Text(ctx, "logs.filter") }</span>
-					<input type="search" data-filter placeholder={ i18n.Text(ctx, "logs.filter_placeholder") }/>
-				</label>
-				<button class="button button-secondary" type="button" data-refresh>{ i18n.Text(ctx, "logs.refresh") }</button>
-				<label class="logs-auto">
-					<input type="checkbox" data-auto/>
-					<span>{ i18n.Text(ctx, "logs.auto") }</span>
-				</label>
-				<button class="button button-secondary" type="button" data-clear>{ i18n.Text(ctx, "logs.clear") }</button>
+				<div class="logs-query">
+					<label class="logs-lines">
+						<span>{ i18n.Text(ctx, "logs.lines") }</span>
+						<select data-lines>
+							<option value="50">50</option>
+							<option value="100" selected>{ "100" }</option>
+							<option value="200">200</option>
+							<option value="500">500</option>
+						</select>
+					</label>
+					<label class="logs-filter">
+						<span>{ i18n.Text(ctx, "logs.filter") }</span>
+						<input type="search" data-filter placeholder={ i18n.Text(ctx, "logs.filter_placeholder") }/>
+					</label>
+				</div>
+				<div class="logs-actions">
+					<button class="button button-secondary" type="button" data-refresh>{ i18n.Text(ctx, "logs.refresh") }</button>
+					<label class="logs-auto">
+						<input type="checkbox" data-auto/>
+						<span>{ i18n.Text(ctx, "logs.auto") }</span>
+					</label>
+					<button class="button button-secondary" type="button" data-clear>{ i18n.Text(ctx, "logs.clear") }</button>
+				</div>
 			</div>
 			<p class="field-hint">{ i18n.Text(ctx, "logs.note") }</p>
 			<p class="logs-feedback" role="status" aria-live="polite" data-feedback>{ i18n.Text(ctx, "logs.loading") }</p>
@@ -63,17 +67,17 @@ templ HelpPage(meta PageMeta) {
 			</div>
 		</div>
 		<div class="help-page">
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.features.title") }</h2>
+			<details class="panel help-topic" open>
+				<summary><h2>{ i18n.Text(ctx, "help.features.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.features.text") }</p>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.loxone.title") }</h2>
+			</details>
+			<details class="panel help-topic">
+				<summary><h2>{ i18n.Text(ctx, "help.loxone.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.loxone.text") }</p>
 				<p>{ i18n.Text(ctx, "help.loxone.detail") }</p>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.mqtt.title") }</h2>
+			</details>
+			<details class="panel help-topic">
+				<summary><h2>{ i18n.Text(ctx, "help.mqtt.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.mqtt.text") }</p>
 				<p>{ i18n.Text(ctx, "help.mqtt.topics") }</p>
 				<ul class="help-topics">
@@ -82,9 +86,9 @@ templ HelpPage(meta PageMeta) {
 					<li>{ i18n.Text(ctx, "help.mqtt.topic_status") }</li>
 					<li>{ i18n.Text(ctx, "help.mqtt.topic_tasmota") }</li>
 				</ul>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.api.title") }</h2>
+			</details>
+			<details class="panel help-topic">
+				<summary><h2>{ i18n.Text(ctx, "help.api.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.api.text") }</p>
 				<p>{ i18n.Text(ctx, "help.api.detail") }</p>
 				if meta.Identity != nil && meta.Identity.IsAdmin() {
@@ -92,15 +96,15 @@ templ HelpPage(meta PageMeta) {
 				} else {
 					<p>{ i18n.Text(ctx, "help.api_admin") }</p>
 				}
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.automation.title") }</h2>
+			</details>
+			<details class="panel help-topic">
+				<summary><h2>{ i18n.Text(ctx, "help.automation.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.automation.text") }</p>
-			</section>
-			<section class="panel">
-				<h2>{ i18n.Text(ctx, "help.troubleshooting.title") }</h2>
+			</details>
+			<details class="panel help-topic">
+				<summary><h2>{ i18n.Text(ctx, "help.troubleshooting.title") }</h2></summary>
 				<p>{ i18n.Text(ctx, "help.troubleshooting.text") }</p>
-			</section>
+			</details>
 			<p><a href={ appURL(ctx, "/") }>{ i18n.Text(ctx, "help.home") }</a></p>
 		</div>
 	}

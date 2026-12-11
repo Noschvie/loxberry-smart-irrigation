@@ -59,7 +59,8 @@ func TestDashboardAndRainViews(t *testing.T) {
 					`data-global-stop-confirm`,
 					`not a guaranteed emergency stop`,
 					`data-weather-refresh`,
-					`<details class="forecast-summary" open>`,
+					`<details class="forecast-summary">`,
+					`<details class="daily-forecast">`,
 					`data-daily-hint hidden`,
 					`data-label-valve-uncertain="Valve state unclear"`,
 				} {

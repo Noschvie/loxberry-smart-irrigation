@@ -146,6 +146,7 @@ templ DashboardPage(meta PageMeta) {
 						<a class="button button-secondary" href={ appURL(ctx, "/rain") }>{ i18n.Text(ctx, "dashboard.forecast_details") }</a>
 					</div>
 				</div>
+				<div class="dashboard-warning" data-rain-warning role="status" hidden></div>
 				<div class="weather-grid">
 					<div class="weather-current">
 						<div class="weather-primary">
@@ -168,18 +169,17 @@ templ DashboardPage(meta PageMeta) {
 						<p class="field-hint">{ i18n.Text(ctx, "dashboard.weather_rules_only") }</p>
 					</div>
 				</div>
-				<div class="dashboard-warning" data-rain-warning role="status" hidden></div>
-				<details class="forecast-summary" open>
+				<details class="forecast-summary">
 					<summary><h3>{ i18n.Text(ctx, "dashboard.next_24h") }</h3></summary>
 					<p data-rain-summary>{ i18n.Text(ctx, "dashboard.loading") }</p>
 					<div class="hourly-bars" data-hourly-bars role="group" aria-label={ i18n.Text(ctx, "dashboard.next_24h") }></div>
 					<p><a href={ appURL(ctx, "/rain") }>{ i18n.Text(ctx, "dashboard.forecast_details") }</a></p>
 				</details>
-				<div class="daily-forecast">
-					<h3>{ i18n.Text(ctx, "dashboard.period_forecast") }</h3>
+				<details class="daily-forecast">
+					<summary><h3>{ i18n.Text(ctx, "dashboard.period_forecast") }</h3></summary>
 					<div class="daily-periods" data-daily-periods>{ i18n.Text(ctx, "dashboard.loading") }</div>
 					<p class="field-hint" data-daily-hint hidden>{ i18n.Text(ctx, "dashboard.daily_unmarked") }</p>
-				</div>
+				</details>
 			</section>
 
 			@Dialog(DialogSpec{
