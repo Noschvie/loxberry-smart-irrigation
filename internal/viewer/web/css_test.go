@@ -34,7 +34,7 @@ func TestWallPanelIpadLayoutAndTouchTargets(t *testing.T) {
 	css := wallPanelCSS(t)
 	for _, want := range []string{
 		`src: url("geist-latin.woff2")`,
-		`font-family: var(--font-sans);`,
+		`font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;`,
 		`grid-template-columns: repeat(2, minmax(0, 1fr));`,
 		`grid-template-columns: repeat(4, minmax(0, 1fr));`,
 		`@media (min-width: 601px) and (max-width: 1023px)`,

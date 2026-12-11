@@ -18,8 +18,8 @@
   --border:  rgba(26,23,20,.10);
   --radius:  16px;
   --shadow:  0 2px 16px rgba(26,23,20,.06), 0 1px 4px rgba(26,23,20,.08);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  --font-sans: "Geist";
+  --font-mono: "Geist Mono";
 }
 
 @font-face {
@@ -75,7 +75,7 @@ html {
 }
 
 body {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   background: var(--bg);
   color: var(--ink);
   height: 100vh;
@@ -114,7 +114,7 @@ header {
 }
 
 .date-day {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(1.5rem, 4vw, 3.4rem);
   font-weight: 500;
   line-height: 1;
@@ -168,7 +168,7 @@ main {
 }
 
 .clock-time {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(3rem, 12vw, 11rem);
   font-weight: 500;
   line-height: 0.88;
@@ -333,7 +333,7 @@ footer {
 }
 
 .panel-main {
-  font-family: var(--font-sans);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   font-size: 2rem;
   font-weight: 500;
   line-height: 1;
@@ -359,7 +359,7 @@ footer {
 }
 
 .temp-unit {
-  font-family: var(--font-mono);
+  font-family: var(--font-mono), ui-monospace, Menlo, monospace;
   font-size: 0.85rem;
   color: var(--ink-3);
 }
